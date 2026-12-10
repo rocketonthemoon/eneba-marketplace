@@ -1,0 +1,310 @@
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  background-color: var(--color-bg-primary);
+  color: var(--color-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  cursor: pointer;
+  font-family: inherit;
+}
+
+a {
+  font-family: inherit;
+}
+
+/* Shell wrapper centers fixed 1440px / 390px Weft artboards cleanly inside any desktop/mobile viewport */
+.weft-viewport-shell {
+  width: 100%;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background-color: var(--color-bg-primary);
+  overflow-x: hidden;
+}
+
+.weft-viewport-shell--portal {
+  background-color: var(--color-portal-bg);
+}
+
+.weft-desktop-frame {
+  width: 100%;
+  max-width: 1440px;
+  display: flex;
+  flex-direction: column;
+}
+
+@keyframes eneba-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes eneba-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.eneba-spinner-ring {
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  border: 5px solid rgba(255, 255, 255, 0.22);
+  border-top-color: var(--color-cashback);
+  animation: eneba-spin 0.85s linear infinite;
+}
+
+.eneba-spinner {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-top-color: #ffffff;
+  animation: eneba-spin 0.75s linear infinite;
+  flex-shrink: 0;
+}
+
+.eneba-spinner--sm {
+  width: 16px;
+  height: 16px;
+  border-width: 2px;
+}
+
+.eneba-spinner--dark {
+  border-color: rgba(0, 0, 0, 0.22);
+  border-top-color: #000000;
+}
+
+.eneba-skeleton-bar {
+  height: 26px;
+  width: 240px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.18) 50%, rgba(255, 255, 255, 0.08) 100%);
+  background-size: 200% 100%;
+  animation: eneba-shimmer 1.4s ease-in-out infinite;
+}
+
+.eneba-skeleton-card {
+  width: 188px;
+  height: 410px;
+  background-color: #1f0a4d;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.eneba-desktop-only {
+  display: flex;
+}
+
+.eneba-mobile-only {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .eneba-desktop-only {
+    display: none !important;
+  }
+  .eneba-mobile-only {
+    display: flex !important;
+  }
+  .eneba-section {
+    padding-top: 20px !important;
+    padding-bottom: 20px !important;
+  }
+  .eneba-section-title {
+    font-size: var(--fs-22) !important;
+    line-height: 26px !important;
+  }
+  .eneba-skeleton-card {
+    width: 100% !important;
+    height: 138px !important;
+  }
+  .eneba-genre-tile {
+    width: calc(50% - 7px) !important;
+    height: 120px !important;
+  }
+  .eneba-sidebar-col,
+  .eneba-filter-aside,
+  .eneba-featured-box {
+    width: 100% !important;
+  }
+}
+
+.eneba-card-mobile {
+  width: 100%;
+  background-color: var(--color-bg-card);
+  border: 1px solid var(--color-border-card);
+  padding: 12px;
+  display: flex;
+  gap: 12px;
+  position: relative;
+  box-sizing: border-box;
+}
+
+.eneba-card-mobile--cashback {
+  border-color: var(--color-border-cashback);
+}
+
+/* Fixed-height slide-up hover reveal on Eneba product cards matching live eneba.com */
+.eneba-card-drawer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--color-bg-card);
+  transform: translateY(96px);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.eneba-card--disabled .eneba-card-drawer {
+  transform: translateY(0);
+}
+
+.eneba-card:hover .eneba-card-drawer,
+.eneba-card:focus-within .eneba-card-drawer {
+  transform: translateY(0);
+}
+
+.eneba-card .eneba-card-media img {
+  transition: filter 0.22s ease;
+}
+
+.eneba-card:hover .eneba-card-media img,
+.eneba-card:focus-within .eneba-card-media img {
+  filter: brightness(0.72);
+}
+
+.eneba-card:hover .eneba-card-hover-corner,
+.eneba-card:focus-within .eneba-card-hover-corner {
+  opacity: 1 !important;
+}
+
+.weft-desktop-frame > div {
+  width: 100% !important;
+  max-width: 1440px;
+}
+
+.weft-mobile-frame {
+  display: none;
+  width: 390px;
+  max-width: 100%;
+  flex-direction: column;
+}
+
+@media (max-width: 640px) {
+  .weft-desktop-frame--has-mobile {
+    display: none;
+  }
+  .weft-mobile-frame {
+    display: flex;
+  }
+}
+
+.eneba-page { font-family: var(--font-sans); background-color: var(--color-bg-primary); color: var(--color-text); display: flex; flex-direction: column; width: 100%; }
+.eneba-container { width: 100%; max-width: 1240px; margin-left: auto; margin-right: auto; padding-left: var(--space-10); padding-right: var(--space-10); display: flex; flex-direction: column; }
+.eneba-header { width: 100%; background-color: var(--color-bg-primary); display: flex; flex-direction: column; }
+.eneba-header-top { width: 100%; max-width: 1240px; height: 97px; margin-left: auto; margin-right: auto; padding-left: var(--space-10); padding-right: var(--space-10); display: flex; align-items: center; justify-content: space-between; gap: var(--space-10); }
+.eneba-search-box { width: 550px; height: 57px; border: 1px solid var(--color-border-white); border-radius: var(--radius-0); padding-left: 14px; padding-right: 14px; display: flex; align-items: center; gap: var(--space-6); background-color: transparent; }
+.eneba-search-box:hover { border-color: var(--color-yellow); }
+.eneba-search-box--focused { border: 2px solid var(--color-yellow); background-color: var(--color-bg-card); }
+.eneba-search-text { font-family: var(--font-sans); font-size: var(--fs-19); font-weight: 800; line-height: 19px; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; }
+.eneba-search-text--active { color: var(--color-text); }
+.eneba-nav-bar { width: 100%; height: 50px; background-color: var(--color-bg-nav); display: flex; align-items: center; }
+.eneba-nav-inner { width: 100%; max-width: 1240px; height: 50px; margin-left: auto; margin-right: auto; padding-left: var(--space-10); padding-right: var(--space-10); display: flex; align-items: center; gap: var(--space-3); }
+.eneba-nav-link { height: 50px; padding-left: var(--space-5); padding-right: var(--space-5); display: flex; align-items: center; gap: var(--space-4); font-family: var(--font-sans); font-size: var(--fs-16); font-weight: 600; line-height: 16px; color: var(--color-text-secondary); white-space: nowrap; text-decoration: none; }
+.eneba-nav-link:hover, .eneba-nav-link--active { color: var(--color-yellow); background-color: var(--color-bg-card); }
+.eneba-section { width: 100%; padding-top: var(--space-20); padding-bottom: var(--space-20); display: flex; flex-direction: column; background-color: var(--color-bg-primary); }
+.eneba-section--alt { background-color: var(--color-bg-section-alt); }
+.eneba-section-title-row { display: flex; align-items: center; gap: var(--space-4); margin-bottom: var(--space-10); }
+.eneba-section-title { font-family: var(--font-sans); font-size: var(--fs-30); font-weight: 800; line-height: 37.5px; color: var(--color-text); }
+.eneba-qcat-item { width: 100px; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); color: var(--color-text); font-family: var(--font-sans); font-size: var(--fs-12); font-weight: 800; line-height: 14px; text-align: center; white-space: nowrap; text-decoration: none; }
+.eneba-qcat-item:hover { color: var(--color-yellow); }
+.eneba-card { width: 188px; height: 410px; background-color: var(--color-bg-card); border: 1px solid var(--color-border-card); border-radius: var(--radius-0); display: flex; flex-direction: column; overflow: hidden; position: relative; flex-shrink: 0; box-sizing: border-box; }
+.eneba-card--cashback { border-color: var(--color-border-cashback); }
+.eneba-card--lg { width: 224px; height: 469px; }
+.eneba-card--disabled { opacity: 0.65; }
+.eneba-card:hover { border-color: var(--color-yellow); }
+.eneba-card-media { width: 100%; height: 252px; position: relative; overflow: hidden; background-color: var(--color-bg-card); display: flex; flex-shrink: 0; }
+.eneba-card-media--lg { height: 311px; }
+.eneba-card-platform { width: 100%; height: 24px; background-color: rgba(0, 0, 0, 0.58); backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; gap: var(--space-3); font-family: var(--font-sans); font-size: var(--fs-10); font-weight: 800; line-height: 10px; color: var(--color-text-platform); position: absolute; top: -24px; left: 0; right: 0; }
+.eneba-cashback-pill { position: absolute; left: 0; top: -58px; height: 24px; padding-left: var(--space-4); padding-right: var(--space-5); background-color: var(--color-cashback); color: var(--color-text-dark); display: flex; align-items: center; gap: var(--space-2); font-family: var(--font-sans); font-size: var(--fs-11); font-weight: 800; line-height: 11px; letter-spacing: 0.3px; }
+.eneba-card-body { height: 158px; padding: 12px 15px 12px 15px; display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-3); background-color: var(--color-bg-card); box-sizing: border-box; }
+.eneba-card-hover-actions { height: 96px; padding: 2px 15px 14px 15px; display: flex; flex-direction: column; gap: 8px; background-color: var(--color-bg-card); box-sizing: border-box; }
+.eneba-card-title { font-family: var(--font-sans); font-size: var(--fs-12); font-weight: 800; line-height: 18px; color: var(--color-text); height: 36px; overflow: hidden; min-height: 36px; }
+.eneba-card-region { font-family: var(--font-sans); font-size: var(--fs-12); font-weight: 800; line-height: 12px; color: var(--color-teal); }
+.eneba-card-region--warn { color: var(--color-danger); }
+.eneba-card-price-row { display: flex; align-items: center; gap: var(--space-3); }
+.eneba-card-price { font-family: var(--font-sans); font-size: var(--fs-22); font-weight: 800; line-height: 22px; color: var(--color-text); }
+.eneba-card-from { font-family: var(--font-sans); font-size: var(--fs-12); font-weight: 800; line-height: 12px; color: var(--color-text-muted); }
+.eneba-card-discount { font-family: var(--font-sans); font-size: var(--fs-12); font-weight: 800; line-height: 12px; color: var(--color-lime); }
+.eneba-card-cashback-text { font-family: var(--font-sans); font-size: var(--fs-12); font-weight: 800; line-height: 18px; color: var(--color-lime); }
+.eneba-btn-outline { width: 194px; height: 35px; border: 1px solid var(--color-border-white); border-radius: var(--radius-0); background-color: transparent; color: var(--color-text); font-family: var(--font-sans); font-size: var(--fs-15); font-weight: 800; line-height: 15px; display: flex; align-items: center; justify-content: center; text-decoration: none; }
+.eneba-btn-outline:hover { background-color: rgba(255, 255, 255, 0.12); }
+.eneba-btn-outline--full { width: 100%; }
+.eneba-btn-primary { width: 100%; height: 35px; background-color: var(--color-yellow); color: var(--color-text-black); border-radius: var(--radius-0); font-family: var(--font-sans); font-size: var(--fs-15); font-weight: 800; line-height: 15px; display: flex; align-items: center; justify-content: center; border: none; text-decoration: none; }
+.eneba-btn-primary:hover { background-color: var(--color-yellow-hover); }
+.eneba-btn-primary--muted { background-color: var(--color-bg-tile); color: var(--color-text); }
+.eneba-btn-teal { height: 36px; padding-left: var(--space-12); padding-right: var(--space-12); background-color: var(--color-teal-bright); color: var(--color-text-black); border-radius: var(--radius-0); font-family: var(--font-sans); font-size: var(--fs-13); font-weight: 800; display: flex; align-items: center; justify-content: center; border: none; text-decoration: none; }
+.eneba-btn-teal:hover { background-color: var(--color-teal); }
+.eneba-egift-card { width: 188px; height: 266px; border-radius: var(--radius-0); overflow: hidden; flex-shrink: 0; box-shadow: var(--shadow-tile); display: flex; text-decoration: none; }
+.eneba-egift-card:hover { box-shadow: 0px 10px 24px rgba(0, 0, 0, 0.35); }
+.eneba-genre-tile { width: 154px; height: 140px; background-color: var(--color-bg-tile); box-shadow: var(--shadow-tile); border-radius: var(--radius-0); padding: 15px 5px 12px 5px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; color: var(--color-text); flex-shrink: 0; text-decoration: none; }
+.eneba-genre-tile:hover { background-color: var(--color-bg-tile-hover); }
+.eneba-footer { width: 100%; background-color: var(--color-bg-footer); color: var(--color-text); padding-top: var(--space-20); padding-bottom: var(--space-16); display: flex; flex-direction: column; }
+.eneba-footer-heading { font-family: var(--font-sans); font-size: var(--fs-14); font-weight: 800; line-height: 20px; color: var(--color-text); margin-bottom: var(--space-6); }
+.eneba-footer-link { font-family: var(--font-sans); font-size: var(--fs-12); font-weight: 400; line-height: 24px; color: var(--color-text-secondary); text-decoration: none; }
+.eneba-footer-link:hover { color: var(--color-text); }
+.eneba-icon-btn { display: flex; align-items: center; justify-content: center; border: none; background-color: transparent; color: var(--color-text); text-decoration: none; padding: 0; }
+.eneba-icon-btn:hover { color: var(--color-yellow); }
+.eneba-badge-deal { height: 24px; padding-left: var(--space-6); padding-right: var(--space-6); border: 1px solid var(--color-teal); border-radius: var(--radius-pill); color: var(--color-teal-bright); font-family: var(--font-sans); font-size: var(--fs-12); font-weight: 800; display: inline-flex; align-items: center; width: fit-content; }
+.eneba-offer-row { width: 100%; background-color: var(--color-bg-section-alt); border: 1px solid var(--color-border-subtle); padding: var(--space-10); display: flex; align-items: center; justify-content: space-between; gap: var(--space-10); }
+.eneba-offer-row:hover { background-color: var(--color-bg-offer-hover); border-color: var(--color-yellow); }
+.eneba-featured-box { width: 350px; background-color: var(--color-bg-tile); box-shadow: var(--shadow-tile); padding: var(--space-10); display: flex; flex-direction: column; gap: var(--space-8); }
+.eneba-payment-option { width: 100%; background-color: var(--color-bg-card); border: 1px solid var(--color-border-subtle); padding: var(--space-10); display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
+.eneba-payment-option:hover { border-color: var(--color-text); }
+.eneba-payment-option--selected { border: 2px solid var(--color-yellow); background-color: var(--color-bg-selected); }
+.eneba-checkout-step { width: 24px; height: 24px; border-radius: var(--radius-pill); background-color: var(--color-bg-tile); color: var(--color-text-secondary); font-size: var(--fs-12); font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.eneba-checkout-step--active { background-color: var(--color-teal); color: var(--color-text-black); }
+.eneba-panel { background-color: var(--color-bg-card); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-0); padding: var(--space-12); display: flex; flex-direction: column; gap: var(--space-8); }
+.eneba-panel--alt { background-color: var(--color-bg-section-alt); }
+.eneba-input { height: 44px; background-color: var(--color-bg-input); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-0); padding-left: var(--space-8); padding-right: var(--space-8); display: flex; align-items: center; justify-content: space-between; font-family: var(--font-sans); font-size: var(--fs-14); font-weight: 600; color: var(--color-text); }
+.eneba-input:hover { border-color: var(--color-yellow); }
+.eneba-settings-tab { height: 44px; padding-left: var(--space-8); padding-right: var(--space-8); display: flex; align-items: center; gap: var(--space-6); background-color: transparent; border: none; border-left: 3px solid transparent; font-family: var(--font-sans); font-size: var(--fs-14); font-weight: 600; color: var(--color-text-secondary); text-decoration: none; }
+.eneba-settings-tab:hover { background-color: var(--color-bg-selected); color: var(--color-text); }
+.eneba-settings-tab--active { background-color: var(--color-bg-selected); border-left: 3px solid var(--color-yellow); color: var(--color-yellow); font-weight: 800; }
+.eneba-status-pill { height: 24px; padding-left: var(--space-5); padding-right: var(--space-5); border: 1px solid var(--color-teal); border-radius: var(--radius-0); color: var(--color-cashback); font-family: var(--font-sans); font-size: var(--fs-11); font-weight: 800; display: inline-flex; align-items: center; width: fit-content; flex-shrink: 0; }
+.eneba-chip-btn { height: 44px; padding-left: var(--space-8); padding-right: var(--space-8); background-color: var(--color-bg-section-alt); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-0); color: var(--color-text); font-family: var(--font-sans); font-size: var(--fs-14); font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+.eneba-chip-btn:hover { border-color: var(--color-yellow); }
+.eneba-chip-btn--active { background-color: var(--color-yellow); border-color: var(--color-yellow); color: var(--color-text-black); }
+.eneba-portal-topbar { width: 100%; height: 70px; background-color: var(--color-portal-header); padding-left: var(--space-12); padding-right: var(--space-12); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+.eneba-portal-sidebar { width: 240px; background-color: var(--color-portal-sidebar); display: flex; flex-direction: column; padding-top: var(--space-4); padding-bottom: var(--space-12); flex-shrink: 0; }
+.eneba-portal-nav-item { width: 100%; min-height: 48px; padding-left: var(--space-10); padding-right: var(--space-8); display: flex; align-items: center; justify-content: space-between; color: var(--color-text); font-family: var(--font-sans); font-size: var(--fs-14); font-weight: 600; text-decoration: none; }
+.eneba-portal-nav-item:hover { background-color: var(--color-portal-sidebar-active); }
+.eneba-portal-nav-item--active { background-color: var(--color-portal-sidebar-active); font-weight: 800; }
+.eneba-portal-subnav-item { width: 100%; min-height: 34px; padding: 5px var(--space-8) 5px 50px; display: flex; align-items: center; color: var(--color-text-secondary); font-family: var(--font-sans); font-size: var(--fs-13); font-weight: 400; line-height: 18px; text-decoration: none; }
+.eneba-portal-subnav-item:hover { color: var(--color-text); }
+.eneba-portal-subnav-item--active { color: var(--color-text); font-weight: 800; }
+.eneba-portal-card { width: 100%; background-color: var(--color-portal-card); box-shadow: var(--shadow-portal-card); border-radius: var(--radius-0); display: flex; flex-direction: column; }
+.eneba-portal-h1 { font-family: var(--font-sans); font-size: var(--fs-18); font-weight: 800; line-height: 24px; letter-spacing: 0.4px; color: var(--color-portal-text); margin: 0; }
+.eneba-portal-banner { width: 100%; min-height: 44px; background-color: var(--color-portal-amber-bg); padding: var(--space-5) var(--space-8); display: flex; align-items: center; gap: var(--space-5); color: var(--color-portal-amber-text); font-family: var(--font-sans); font-size: var(--fs-13); font-weight: 600; }
+.eneba-portal-btn-purple { height: 40px; padding-left: var(--space-10); padding-right: var(--space-10); background-color: var(--color-portal-purple); color: var(--color-text); border: none; border-radius: var(--radius-0); font-family: var(--font-sans); font-size: var(--fs-13); font-weight: 800; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.eneba-portal-icon-sq { width: 36px; height: 36px; border: 1px solid var(--color-portal-purple); background-color: var(--color-portal-card); color: var(--color-portal-purple); display: flex; align-items: center; justify-content: center; border-radius: var(--radius-0); flex-shrink: 0; }
+.eneba-portal-field { height: 40px; background-color: var(--color-portal-card); border: 1px solid var(--color-portal-border); padding-left: var(--space-6); padding-right: var(--space-6); display: flex; align-items: center; justify-content: space-between; font-family: var(--font-sans); font-size: var(--fs-13); color: var(--color-portal-text); }
+.eneba-portal-footer { width: 100%; background-color: var(--color-portal-footer); color: var(--color-portal-text); padding: var(--space-12) var(--space-16); display: flex; flex-direction: column; gap: var(--space-10); }
