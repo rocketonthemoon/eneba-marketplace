@@ -5,6 +5,11 @@
 * for storage cloudflare R2 free tier
 * for payment we will be using MOR payments provioder
 
+Preliminary App Roles:
+* User
+* Admin
+* Merchant
+
 TO-DOs:
 * need to find effective cachinmg strategies
 * need to make CI pipeline
