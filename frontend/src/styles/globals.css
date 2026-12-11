@@ -20,28 +20,6 @@ a {
   font-family: inherit;
 }
 
-/* Shell wrapper centers fixed 1440px / 390px Weft artboards cleanly inside any desktop/mobile viewport */
-.weft-viewport-shell {
-  width: 100%;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  background-color: var(--color-bg-primary);
-  overflow-x: hidden;
-}
-
-.weft-viewport-shell--portal {
-  background-color: var(--color-portal-bg);
-}
-
-.weft-desktop-frame {
-  width: 100%;
-  max-width: 1440px;
-  display: flex;
-  flex-direction: column;
-}
-
 @keyframes eneba-spin {
   to {
     transform: rotate(360deg);
@@ -194,27 +172,6 @@ a {
 .eneba-card:hover .eneba-card-hover-corner,
 .eneba-card:focus-within .eneba-card-hover-corner {
   opacity: 1 !important;
-}
-
-.weft-desktop-frame > div {
-  width: 100% !important;
-  max-width: 1440px;
-}
-
-.weft-mobile-frame {
-  display: none;
-  width: 390px;
-  max-width: 100%;
-  flex-direction: column;
-}
-
-@media (max-width: 640px) {
-  .weft-desktop-frame--has-mobile {
-    display: none;
-  }
-  .weft-mobile-frame {
-    display: flex;
-  }
 }
 
 .eneba-page { font-family: var(--font-sans); background-color: var(--color-bg-primary); color: var(--color-text); display: flex; flex-direction: column; width: 100%; }
