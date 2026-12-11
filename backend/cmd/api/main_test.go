@@ -212,7 +212,9 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 
 	var out bytes.Buffer
 	done := make(chan error, 1)
-	go func() { done <- run(ctx, []string{"-dir", repoMigrations}, getenvOf(serveEnv(dsn, port)), &out) }()
+	env := serveEnv(dsn, port)
+	env["RATE_LIMIT_PER_MINUTE"] = "2" // the two diag calls below use it up
+	go func() { done <- run(ctx, []string{"-dir", repoMigrations}, getenvOf(env), &out) }()
 
 	base := "http://127.0.0.1:" + port
 	waitFor(t, base+"/healthz")
@@ -242,6 +244,15 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 		if resp.StatusCode != http.StatusOK {
 			t.Errorf("GET %s = %d, want 200", path, resp.StatusCode)
 		}
+	}
+	// RATE_LIMIT_PER_MINUTE reaches the server: the third /api call is refused.
+	resp, err := http.Get(base + "/api/diag/forwarded")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusTooManyRequests {
+		t.Errorf("third /api call = %d, want 429", resp.StatusCode)
 	}
 
 	cancel() // what SIGTERM does

@@ -2,7 +2,8 @@
 // (specification/implementation.md, roadmap PR 3). They answer questions only
 // the live Render stack can: does a cookie survive the static site's /api/*
 // rewrite, and how many proxies append to X-Forwarded-For. Each echoes only the
-// caller's own request. Roadmap PR 4 removes the package.
+// caller's own request. The package is removed once the live Render checks
+// are done, with roadmap PR 19 ("Live services come last").
 package diag
 
 import (

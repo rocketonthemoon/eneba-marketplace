@@ -28,12 +28,13 @@ func TestLoad_Valid(t *testing.T) {
 		t.Fatalf("Load() error = %v", err)
 	}
 	want := config.Config{
-		AppEnv:           "dev",
-		DatabaseURL:      "postgres://eneba:eneba@localhost:5432/eneba?sslmode=disable",
-		FrontendOrigin:   "http://localhost:5173",
-		PaymentProvider:  "mock",
-		TrustedProxyHops: 0,
-		Port:             "8080",
+		AppEnv:             "dev",
+		DatabaseURL:        "postgres://eneba:eneba@localhost:5432/eneba?sslmode=disable",
+		FrontendOrigin:     "http://localhost:5173",
+		PaymentProvider:    "mock",
+		TrustedProxyHops:   0,
+		Port:               "8080",
+		RateLimitPerMinute: 60,
 	}
 	if cfg != want {
 		t.Errorf("Load() = %+v, want %+v", cfg, want)
@@ -47,6 +48,16 @@ func TestLoad_PortOverride(t *testing.T) {
 	cfg, err := config.Load(getenv(env))
 	if err != nil || cfg.Port != "9000" {
 		t.Fatalf("Load() = %+v, %v; want port 9000", cfg, err)
+	}
+}
+
+func TestLoad_RateLimitOverride(t *testing.T) {
+	t.Parallel()
+	env := validEnv()
+	env["RATE_LIMIT_PER_MINUTE"] = "120"
+	cfg, err := config.Load(getenv(env))
+	if err != nil || cfg.RateLimitPerMinute != 120 {
+		t.Fatalf("Load() = %+v, %v; want 120 per minute", cfg, err)
 	}
 }
 
@@ -73,6 +84,8 @@ func TestLoad_Rejects(t *testing.T) {
 		{name: "non-numeric TRUSTED_PROXY_HOPS", change: map[string]string{"TRUSTED_PROXY_HOPS": "two"}, wantErr: []string{"TRUSTED_PROXY_HOPS"}},
 		{name: "FRONTEND_ORIGIN with a path", change: map[string]string{"FRONTEND_ORIGIN": "http://localhost:5173/app"}, wantErr: []string{"FRONTEND_ORIGIN"}},
 		{name: "bad PORT", change: map[string]string{"PORT": "eighty"}, wantErr: []string{"PORT"}},
+		{name: "zero RATE_LIMIT_PER_MINUTE", change: map[string]string{"RATE_LIMIT_PER_MINUTE": "0"}, wantErr: []string{"RATE_LIMIT_PER_MINUTE"}},
+		{name: "non-numeric RATE_LIMIT_PER_MINUTE", change: map[string]string{"RATE_LIMIT_PER_MINUTE": "lots"}, wantErr: []string{"RATE_LIMIT_PER_MINUTE"}},
 		// Production guards (edge case 6.3, operations.md §1).
 		{
 			name:    "mock payments in production",

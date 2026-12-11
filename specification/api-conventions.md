@@ -175,6 +175,8 @@ Every browser call reaches the API through two proxies: the static site's `/api/
 
 **Rule:** the client IP is the entry **`TRUSTED_PROXY_HOPS` from the right** of `X-Forwarded-For` ([operations.md §1](./operations.md)). Each trusted proxy appends the address it received the request from, so entries the client added itself sit further left and are ignored. The value is measured on the walking-skeleton deploy and covered by a test with a forged header.
 
+**How it counts:** a token bucket per key. A client may send the whole minute's allowance at once, and then earns one request back every `60 / limit` seconds (one per second at 60). `Retry-After` is the wait for the next one, rounded up to whole seconds. "Everything else" is set by `RATE_LIMIT_PER_MINUTE` ([operations.md §1](./operations.md)).
+
 **Limit and upgrade path:** the limiter lives in process memory, so it resets on restart and isn't shared between instances. When we run more than one instance, move counters to Redis.
 
 ---

@@ -15,6 +15,7 @@ const (
 	CodeNotFound           = "NOT_FOUND"
 	CodeMethodNotAllowed   = "METHOD_NOT_ALLOWED"
 	CodePayloadTooLarge    = "PAYLOAD_TOO_LARGE"
+	CodeRateLimited        = "RATE_LIMITED"
 	CodeInternal           = "INTERNAL"
 	CodeServiceUnavailable = "SERVICE_UNAVAILABLE"
 )

@@ -141,13 +141,13 @@ curl -s https://eneba-web.onrender.com/api/diag/forwarded
 curl -s -H 'X-Forwarded-For: 198.51.100.1' https://eneba-api.onrender.com/api/diag/forwarded
 ```
 
-**Why the second one matters:** if calling the API directly gives a *smaller* count, a client could skip the static site and have the fake entry treated as their IP, which would let them dodge the rate limiter (roadmap PR 4 has to handle this).
+**Why the second one matters:** if calling the API directly gives a *smaller* count, a client could skip the static site and have the fake entry treated as their IP, which would let them dodge the rate limiter (handled with PR 19, see "What happens next").
 
 Then set the measured value: `eneba-api` → Environment → `TRUSTED_PROXY_HOPS` → Save (Render redeploys).
 
 ### Check 3 — The Postgres version
 
-`eneba-db` → **Info** shows the PostgreSQL version. Write down the **major** number (e.g. `17`). CI, `compose.yaml` and `dbtest` use 19 today and are pinned to Render's major in the next backend PR ([ci.md, open decision 1](./ci.md)).
+`eneba-db` → **Info** shows the PostgreSQL version. Write down the **major** number (e.g. `17`). CI, `compose.yaml` and `dbtest` use 19 today and are pinned to Render's major with PR 19 ([ci.md, open decision 1](./ci.md)).
 
 ### Check 4 — Response headers
 
@@ -183,8 +183,8 @@ Paste this table, filled in, into the conversation. The next PRs use it.
 
 | PR | Uses |
 |:--|:--|
-| Roadmap PR 4 (rate limiting) | `TRUSTED_PROXY_HOPS`, the direct-call finding, the Postgres major (pin CI, `compose.yaml`, `dbtest`); removes `/api/diag/*` |
-| Roadmap PR 6 (auth) | The cookie result; if it failed, the custom domain first |
+| The deploy work with roadmap PR 19 (live services come last, [implementation.md](./implementation.md)) | Sets the measured `TRUSTED_PROXY_HOPS`; handles the direct-call finding in the rate limiter; pins CI, `compose.yaml` and `dbtest` to the Postgres major; removes `/api/diag/*` |
+| Auth (roadmap PR 6, already built against a fake Google) | The cookie result; if it failed, the custom domain becomes a requirement |
 
 ---
 

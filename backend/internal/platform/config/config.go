@@ -27,6 +27,8 @@ type Config struct {
 	PaymentProvider  string // "stripe" or "mock"
 	TrustedProxyHops int    // proxies that append to X-Forwarded-For before the API
 	Port             string
+	// RateLimitPerMinute is the per-IP limit on /api routes (api-conventions.md §5).
+	RateLimitPerMinute int
 }
 
 // Load reads and validates the configuration. The error lists every problem
@@ -78,6 +80,14 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	if p, err := strconv.Atoi(cfg.Port); err != nil || p < 1 || p > 65535 {
 		problem("PORT", "must be a port number")
+	}
+	cfg.RateLimitPerMinute = 60
+	if v := getenv("RATE_LIMIT_PER_MINUTE"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			problem("RATE_LIMIT_PER_MINUTE", "must be a whole number, 1 or more")
+		}
+		cfg.RateLimitPerMinute = n
 	}
 
 	if cfg.AppEnv == EnvProduction {

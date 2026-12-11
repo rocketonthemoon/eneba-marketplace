@@ -130,12 +130,13 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	rt := httpserver.NewRouter()
 	rt.HandleFunc("GET /healthz", health.Live)
 	rt.Handle("GET /readyz", health.Ready(pool))
-	diag.Register(rt) // temporary: removed in roadmap PR 4
+	diag.Register(rt) // temporary: removed after the live Render checks (with PR 19)
 
 	srv := httpserver.NewServer(net.JoinHostPort("", cfg.Port), httpserver.NewHandler(httpserver.Options{
-		FrontendOrigin:   cfg.FrontendOrigin,
-		TrustedProxyHops: cfg.TrustedProxyHops,
-		Logger:           logger,
+		FrontendOrigin:     cfg.FrontendOrigin,
+		TrustedProxyHops:   cfg.TrustedProxyHops,
+		RateLimitPerMinute: cfg.RateLimitPerMinute,
+		Logger:             logger,
 	}, rt))
 
 	serveErr := make(chan error, 1)
