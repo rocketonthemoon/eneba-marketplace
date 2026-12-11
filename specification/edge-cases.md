@@ -117,7 +117,7 @@ Every edge case the MVP buying flow must handle. Organized by where in the journ
 | 8.5 | **API rate limit hit** (user refreshes aggressively, or a bot scrapes the catalog) | Resource exhaustion; real users can't access the site | In-process per-IP rate limiter in middleware (limits in [api-conventions.md §5](./api-conventions.md); webhooks and health checks exempt). The client IP comes from `X-Forwarded-For` at a fixed proxy position, never the leftmost entry. Return `429 RATE_LIMITED` with a `Retry-After` header; the SPA waits that long. |
 | 8.6 | **XSS via product data or user-submitted fields** | Script injection in another user's browser | Escape all dynamic content in React (JSX does this by default). Never use `dangerouslySetInnerHTML`. Sanitize `activation_steps` JSON before rendering. A strict Content-Security-Policy is the second layer ([api-conventions.md §9](./api-conventions.md)). |
 | 8.7 | **CORS misconfiguration** | Frontend can't talk to the backend, or any origin can | The MVP serves the API on the same origin (Render rewrite), so CORS is off. If it is ever needed, allowlist only the exact frontend origin — never `*` with credentials. |
-| 8.8 | **Cross-site request forgery** (another site makes the buyer's browser call our API) | Unwanted checkout or profile change | `SameSite=Lax` cookie + `Origin` check on every non-GET request ([api-conventions.md §4](./api-conventions.md)). |
+| 8.8 | **Cross-site request forgery** (another site makes the buyer's browser call our API) | Unwanted checkout or profile change | `SameSite=Lax` cookie + `Origin` check on every request other than GET and HEAD ([api-conventions.md §4](./api-conventions.md)). |
 
 ---
 

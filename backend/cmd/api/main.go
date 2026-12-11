@@ -1,12 +1,13 @@
 // Command api is the Eneba Marketplace backend.
 //
-// For now it has one subcommand:
+// Usage:
 //
+//	api                            serve the API (configuration from env, operations.md §1)
 //	api migrate [-dir db/migrations]
 //
-// It applies unapplied migration files in order and records them in
+// migrate applies unapplied migration files in order and records them in
 // schema_migrations (specification/operations.md §2). It reads the database
-// from DATABASE_URL. The HTTP server comes in roadmap PR 2.
+// from DATABASE_URL.
 package main
 
 import (
@@ -16,14 +17,24 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/config"
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database/migrate"
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/health"
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/httpserver"
 )
 
-const usage = "usage: api migrate [-dir db/migrations]"
+const usage = "usage: api | api migrate [-dir db/migrations]"
+
+// shutdownTimeout: Render sends SIGTERM on every deploy (api-conventions.md §8).
+const shutdownTimeout = 25 * time.Second
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -38,7 +49,7 @@ func main() {
 // run is main without the process globals, so tests can call it.
 func run(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return errors.New(usage)
+		return serve(ctx, getenv, stdout)
 	}
 	switch args[0] {
 	case "migrate":
@@ -73,5 +84,52 @@ func runMigrate(ctx context.Context, args []string, getenv func(string) string, 
 	}
 	logger := slog.New(slog.NewJSONHandler(stdout, nil))
 	logger.Info("migrations applied", "versions", migrate.Versions(applied), "dir", *dir)
+	return nil
+}
+
+// serve runs the HTTP server until ctx is cancelled (SIGTERM), then stops
+// accepting, lets in-flight requests finish for up to 25 s and closes the pool.
+func serve(ctx context.Context, getenv func(string) string, stdout io.Writer) error {
+	cfg, err := config.Load(getenv)
+	if err != nil {
+		return err
+	}
+	logger := slog.New(slog.NewJSONHandler(stdout, nil))
+
+	pool, err := database.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	rt := httpserver.NewRouter()
+	rt.HandleFunc("GET /healthz", health.Live)
+	rt.Handle("GET /readyz", health.Ready(pool))
+
+	srv := httpserver.NewServer(net.JoinHostPort("", cfg.Port), httpserver.NewHandler(httpserver.Options{
+		FrontendOrigin:   cfg.FrontendOrigin,
+		TrustedProxyHops: cfg.TrustedProxyHops,
+		Logger:           logger,
+	}, rt))
+
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- srv.ListenAndServe() }()
+	logger.Info("server started", "port", cfg.Port, "env", cfg.AppEnv)
+
+	select {
+	case err := <-serveErr:
+		return fmt.Errorf("serve: %w", err)
+	case <-ctx.Done():
+	}
+
+	logger.Info("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("shutdown: %w", err)
+	}
+	if err := <-serveErr; !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("serve: %w", err)
+	}
 	return nil
 }
