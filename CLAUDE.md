@@ -44,6 +44,25 @@ Load the matching skills **before** writing, reviewing, or refactoring code. The
 
 ---
 
+## Test-Driven Development (TDD)
+
+Write the test **before** the code. Tests come from the specs, so the code does what `specification/` says and nothing more.
+
+1. **Red:** write a test for the next small behavior, taken from a user story's acceptance criteria or an `edge-cases.md` row. Run it and **watch it fail** for the expected reason.
+2. **Green:** write the least code that makes it pass. Run the tests again.
+3. **Refactor:** clean up the code and the test with every test still green.
+4. Repeat for the next behavior. Commit at green, not at red.
+
+| Rule | Detail |
+|:--|:--|
+| Bug fixes start with a failing test | Reproduce the bug in a test first, then fix it. The test stays as a regression guard |
+| Backend | Go tests with `go test -race`; anything touching Postgres uses the Testcontainers `dbtest` helper, never mocks of SQL. Follow `golang-testing` (table-driven tests) |
+| Critical paths are tested first | Concurrent checkout race, webhook dedup, invalid HMAC, expired or banned session ([ci.md](./specification/ci.md)) |
+| Frontend | The frontend has no test runner yet. Adding one (for example Vitest) is a new dependency, so report and get approval first. Until then, keep logic in small pure functions that will be easy to test |
+| Never | Skip, disable or delete a failing test to get green. Fix the code or, if the spec changed, the test |
+
+---
+
 ## Git Workflow
 
 Never commit directly to `main`. Every change follows this flow:
