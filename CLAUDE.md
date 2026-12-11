@@ -4,6 +4,20 @@ For coding conventions, directory ownership, testing requirements, and project-w
 
 ---
 
+## Report First, Then Wait for Approval
+
+Before taking any action that changes something, give a **short report** and **wait for explicit approval** before going ahead. This covers creating, editing, or deleting files, running commands that change state, installing packages, committing, pushing, opening PRs, and spawning subagents.
+
+The report should cover:
+
+- **What** you plan to do (files, commands, or changes).
+- **Why**, in one line.
+- **Any choices** that need the user's decision.
+
+Reading files, searching, and answering questions need no approval. Approval covers only the plan that was shown. If the plan changes, report again and wait.
+
+---
+
 ## Specification Writing Style
 
 Specs in `specification/` must be **easy to read** for any team member, not just senior engineers.
