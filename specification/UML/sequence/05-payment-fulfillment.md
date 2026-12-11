@@ -2,7 +2,7 @@
 
 **Why this matters:** Shows the asynchronous half of a purchase — what happens after the buyer leaves our site — and how the webhook, the sweeper and the confirmation page interact.
 
-**Sources:** [04-cart-checkout.md](../../specification/userstories/04-cart-checkout.md) (US-4.4 – US-4.6) · [edge-cases.md §5](../../specification/edge-cases.md) · [event-sourcing.md §4](../../specification/event-sourcing.md)
+**Sources:** [04-cart-checkout.md](../../userstories/04-cart-checkout.md) (US-4.4 – US-4.6) · [edge-cases.md §5](../../edge-cases.md) · [event-sourcing.md §4](../../event-sourcing.md)
 
 ---
 

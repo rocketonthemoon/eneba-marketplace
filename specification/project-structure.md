@@ -41,7 +41,7 @@ eneba-marketplace/
 │   ├── migrations/       # 001_init.sql, 002_search.sql, ... (applied in order)
 │   └── seeds/            # SQL-only seed data, e.g. the admin account
 ├── specification/        # Source of truth: specs, user stories, ER
-├── UML/                  # Activity + sequence diagrams derived from the specs
+│   └── UML/              # Activity + sequence diagrams derived from the specs
 ├── changelogs/           # One HTML page per pushed branch
 ├── .github/
 │   ├── workflows/        # ci.yml, codeql.yml now; deploy.yml, backup.yml later (see ci.md)

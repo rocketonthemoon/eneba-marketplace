@@ -2,7 +2,7 @@
 
 **Why this matters:** Checkout spans the browser, our API, Postgres and the payment provider. The order of messages here is what guarantees that a retry never reserves twice and a crash never leaves keys stuck.
 
-**Sources:** [04-cart-checkout.md](../../specification/userstories/04-cart-checkout.md) · [edge-cases.md §4–5](../../specification/edge-cases.md) · [scope.md — Checkout flow](../../specification/scope.md) · [specs.md §5](../../specification/specs.md)
+**Sources:** [04-cart-checkout.md](../../userstories/04-cart-checkout.md) · [edge-cases.md §4–5](../../edge-cases.md) · [scope.md — Checkout flow](../../scope.md) · [specs.md §5](../../specs.md)
 
 ---
 

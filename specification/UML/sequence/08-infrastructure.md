@@ -2,7 +2,7 @@
 
 **Why this matters:** Shows how platform-level concerns (health probes, rate limiting, cold starts, seeding) interact with the app.
 
-**Sources:** [07-infrastructure.md](../../specification/userstories/07-infrastructure.md) · [edge-cases.md §8](../../specification/edge-cases.md) · [specs.md §4](../../specification/specs.md)
+**Sources:** [07-infrastructure.md](../../userstories/07-infrastructure.md) · [edge-cases.md §8](../../edge-cases.md) · [specs.md §4](../../specs.md)
 
 ---
 

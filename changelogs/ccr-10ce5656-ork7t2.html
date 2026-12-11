@@ -177,6 +177,7 @@ flowchart LR
     <tr><td>Testcontainers (<code>dbtest</code>)</td><td><code>dbtest.NewDatabase(t)</code> starts one <code>postgres:19</code> container per package, runs the migrations, and gives each test its own fresh database.</td></tr>
     <tr><td>Docker Compose</td><td><code>compose.yaml</code> and <code>.env.example</code>: local Postgres 19 for running the app. Tests don't use it.</td></tr>
     <tr><td>Versions</td><td>Go 1.24 → 1.27.5, Node 22 → 26 LTS, Postgres 16 → 19, Vite 6 → 8, TypeScript 5.9 → 6.0.3 (7 isn't supported by typescript-eslint yet), golangci-lint 2.16, govulncheck 1.11. ESLint added.</td></tr>
+    <tr><td>UML moved</td><td><code>UML/</code> now lives at <code>specification/UML/</code>, next to the specs it's drawn from. Links were updated and history kept (<code>git mv</code>). Push 1 above still uses the old path.</td></tr>
     <tr><td>Specs</td><td>New <code>specification/ci.md</code> (now / when code exists / later). <code>project-structure.md</code>, <code>specs.md</code> §7 and US-7.2 updated to match.</td></tr>
   </table>
 

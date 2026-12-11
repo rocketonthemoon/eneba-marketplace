@@ -2,7 +2,7 @@
 
 **Why this matters:** The decrypted key is the product the buyer paid for. These diagrams show the checks that stop anyone else from seeing it, and that stop reveals on unpaid orders.
 
-**Sources:** [05-key-reveal.md](../../specification/userstories/05-key-reveal.md) · [edge-cases.md §6](../../specification/edge-cases.md)
+**Sources:** [05-key-reveal.md](../../userstories/05-key-reveal.md) · [edge-cases.md §6](../../edge-cases.md)
 
 ---
 

@@ -2,7 +2,7 @@
 
 **Why this matters:** Shows that both the profile edit and the language switch go through one endpoint, `PATCH /api/account`, and where validation happens.
 
-**Sources:** [06-account.md](../../specification/userstories/06-account.md) · [edge-cases.md §7](../../specification/edge-cases.md)
+**Sources:** [06-account.md](../../userstories/06-account.md) · [edge-cases.md §7](../../edge-cases.md)
 
 ---
 
