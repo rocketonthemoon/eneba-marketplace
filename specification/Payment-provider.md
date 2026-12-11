@@ -37,7 +37,7 @@ These providers either explicitly support digital goods or have terms compatible
 
 | Provider | Monthly Cost | Transaction Fees | Game Key Fit | Best Use |
 | :--- | :--- | :--- | :--- | :--- |
-| **Paysera** (LT) | €0 (checkout plugin) ~€5/mo business account | 0% on LT bank transfers; ~1.3% + €0.15 on cards | **High** — if sourcing is legitimate and onboarding passes | **Primary LT/EUR rail for MVP** |
+| **Paysera** (LT) | €0 (checkout plugin) ~€5/mo business account | 0% on LT bank transfers; ~1.3% + €0.15 on cards | **High** — if sourcing is legitimate and onboarding passes | **Primary LT/EUR rail for launch** |
 | **PayOp** | €0 | ~2.4%+ on cards; ~$20 chargeback fee; rolling reserve | **High** — explicitly underwrites gaming and digital goods | **Day-1 cards + Paysafecard** |
 | **Montonio** (Baltics) | From €11.99/mo | €0.20/bank transaction | **Moderate–High** — strict AML screening; has ComplyPay for multi-vendor | **Baltic alternative** |
 | **Solidgate** | Custom (minimum monthly fee) | Custom | **High** — built for high-volume digital goods with 3DS cascading | **Scaling card processing** |
@@ -51,11 +51,16 @@ These providers either explicitly support digital goods or have terms compatible
 
 ### For development and staging
 
-Use a generic `PaymentProvider` Go interface (`backend/internal/payment/`) with a `Mock` or `StripeTest` adapter. This lets you test the full checkout flow without a real provider.
+Use a generic `PaymentProvider` Go interface (`backend/internal/payment/`) with two adapters:
 
-> **Note:** Rename `mor_*` columns in `001_init.sql` to `provider_*` — we may not use a Merchant-of-Record model.
+| Adapter | Used for |
+| :--- | :--- |
+| **`StripeTest`** | The MVP's real redirect + webhook flow (Stripe Test mode) |
+| **`Mock`** | Automated tests and local development without network access |
 
-### For MVP launch (Lithuania / EUR)
+Select one with `PAYMENT_PROVIDER` ([operations.md](./operations.md)). Order columns use provider-neutral names (`provider`, `provider_checkout_id`, `provider_payment_id`), so switching providers needs no schema change.
+
+### For a real launch (after the MVP, Lithuania / EUR)
 
 - **Primary:** **Paysera Open Banking (PIS)** — Lithuanian bank transfers (Swedbank, SEB, Luminor, Revolut) cost almost nothing and eliminate card chargebacks entirely.
 - **Optional cards:** **PayOp** — high-risk friendly, accepts digital key stores, no enterprise minimums.

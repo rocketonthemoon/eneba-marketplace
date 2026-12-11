@@ -52,7 +52,7 @@ Stories covering browsing, searching, filtering, and viewing product details.
 
 ### Acceptance Criteria
 
-- [ ] Filters available: product type (`game`, `dlc`, `giftcard`, `egift`), platform (`Steam`, `PlayStation`, `Xbox`, etc.), price range (min/max in EUR).
+- [ ] Filters available: product type (`game`, `dlc`, `giftcard`, `egift`), platform (`Steam`, `PlayStation`, `Xbox`, etc.), price range (min/max in EUR; the API takes cents, e.g. `min_price=1000` = €10.00).
 - [ ] An "In stock only" toggle hides products with zero available keys.
 - [ ] Filters are reflected in the URL query string (shareable/bookmarkable).
 - [ ] Filters combine with search — e.g., `?q=witcher&platform=Steam&in_stock=true`.
@@ -84,7 +84,7 @@ Stories covering browsing, searching, filtering, and viewing product details.
 ### Acceptance Criteria
 
 - [ ] The API returns 24 products per page by default.
-- [ ] The response includes a `next_cursor` and `has_more` flag.
+- [ ] The response includes a `nextCursor` and a `hasMore` flag.
 - [ ] Clicking "Load more" appends the next page of results below the current ones.
 - [ ] Changing filters, search, or sort resets to the first page.
 

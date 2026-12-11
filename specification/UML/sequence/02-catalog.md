@@ -23,13 +23,13 @@ sequenceDiagram
         SPA-->>Buyer: "Retrying…" banner
     end
     API->>API: Truncate q to 200 chars, validate filter enums (ignore unknown)
-    API->>DB: Full-text query on search_vector + filters (parameterized)
+    API->>DB: Full-text query on search_vector ('simple' dictionary) + filters (parameterized), LIMIT per_page + 1
     DB-->>API: Ranked rows
-    opt Fewer than 3 full-text results
-        API->>DB: Trigram query on title (excluding full-text ids)
+    opt First page and fewer than 3 full-text results
+        API->>DB: Trigram fallback: same filters, q <% title, ORDER BY word_similarity (hasMore = false)
         DB-->>API: Fuzzy matches
     end
-    API-->>SPA: 200 { products[], next_cursor, has_more }
+    API-->>SPA: 200 { products[], nextCursor, hasMore }
     alt products is empty
         SPA-->>Buyer: "No products found" + suggestions
     else Results
@@ -37,10 +37,10 @@ sequenceDiagram
     end
 
     Buyer->>SPA: Click "Load more"
-    SPA->>API: GET /api/products?...&cursor=next_cursor
-    API->>DB: Keyset query WHERE (sort_value, id) past cursor LIMIT 25
+    SPA->>API: GET /api/products?...&cursor=nextCursor
+    API->>DB: Keyset query WHERE (sort_value, id) past cursor LIMIT per_page + 1
     DB-->>API: Next rows
-    API-->>SPA: 200 { products[], next_cursor, has_more }
+    API-->>SPA: 200 { products[], nextCursor, hasMore }
     SPA-->>Buyer: Append to grid
 ```
 
@@ -59,7 +59,7 @@ sequenceDiagram
     Buyer->>SPA: Type "witch"
     SPA->>SPA: Debounce 250 ms
     SPA->>API: GET /api/products/autocomplete?q=witch
-    API->>DB: Trigram similarity on title, is_active = true, LIMIT 5
+    API->>DB: WHERE $1 <% title AND is_active ORDER BY word_similarity DESC LIMIT 5 (q under 2 chars → empty, no query)
     DB-->>API: Up to 5 rows
     API-->>SPA: 200 { suggestions[] }
     SPA-->>Buyer: Dropdown (cover, title, price)
@@ -86,7 +86,7 @@ sequenceDiagram
     SPA->>API: GET /api/products/the-witcher-3-wild-hunt
     API->>DB: SELECT product WHERE slug = $1 AND is_active = true
     alt Not found or deactivated
-        API-->>SPA: 404 { error: product_not_found }
+        API-->>SPA: 404 { error: { code: PRODUCT_NOT_FOUND } }
         SPA-->>Buyer: "This product is no longer available" + back to store
     else Found
         DB-->>API: Product row incl. available_count, activation_steps

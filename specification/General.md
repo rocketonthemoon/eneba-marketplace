@@ -31,8 +31,8 @@ We're building a digital goods marketplace on **free-tier infrastructure** for a
 There are three roles. Every new sign-in starts as a **User** — no exceptions.
 
 - **User (Buyer)** — Browses, purchases, and reveals digital keys.
-- **Merchant (Seller)** — Lists offers and uploads keys. Requires Admin approval after KYC review.
-- **Admin (Operator)** — Manages the catalog, approves merchants, resolves disputes. Created only via database seeds — never through the public API.
+- **Merchant (Seller)** — Lists offers and uploads keys. Requires Admin approval after KYC review. *(Deferred — not in the MVP.)*
+- **Admin (Operator)** — Manages the catalog, approves merchants, resolves disputes. Created only via database seeds — never through the public API. *(Deferred — not in the MVP.)*
 
 ---
 
@@ -50,6 +50,6 @@ These rules apply everywhere in the codebase:
 ## Open TODOs
 
 - [ ] Define a caching strategy (when traffic justifies `go-redis`)
-- [ ] Set up CI pipeline (GitHub Actions)
-- [ ] Create `AGENTS.md` for autonomous coding guidelines
-- [ ] Finalize atomic payment & idempotency strategy (see [specs.md § 4](./specs.md))
+- [x] Set up CI pipeline (GitHub Actions) — see [ci.md](./ci.md)
+- [x] Create `AGENTS.md` for autonomous coding guidelines
+- [x] Finalize atomic payment & idempotency strategy — see [orders.md](./orders.md)

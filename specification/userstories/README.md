@@ -12,7 +12,7 @@ All user stories within the [MVP scope](../scope.md). Each file covers one area 
 | [06-account.md](./06-account.md) | Buyer Account | Profile, username, language preference |
 | [07-infrastructure.md](./07-infrastructure.md) | Infrastructure | Health checks, CI, seed data, cold starts, rate limiting |
 
-**Total: 24 user stories** covering the complete end-to-end buyer journey.
+**Total: 30 user stories** covering the complete end-to-end buyer journey.
 
 ## Story ID format
 

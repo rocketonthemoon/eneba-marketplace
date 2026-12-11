@@ -28,20 +28,20 @@ Stories covering viewing purchased keys and revealing activation codes.
 
 ### Acceptance Criteria
 
-- [ ] Each completed order item has a "Reveal Key" button.
-- [ ] Clicking it calls `POST /api/orders/:id/keys/reveal` with the order item ID.
-- [ ] The backend verifies `order.user_id == authenticated_user.id`. If not → `404` (not `403`, to avoid confirming the order exists).
+- [ ] Each completed order item has a "Reveal Key" button (one button per line, even when quantity > 1).
+- [ ] Clicking it calls `POST /api/orders/:id/keys/reveal` with body `{ "orderItemId": "…" }`.
+- [ ] The backend verifies `order.user_id == authenticated_user.id` and that the item belongs to the order. If not → `404 ORDER_NOT_FOUND` (not `403`, to avoid confirming the order exists).
 - [ ] The backend verifies `order.status == 'COMPLETED'`. If not → `400 ORDER_NOT_COMPLETED`.
-- [ ] The key is decrypted from `AES-256-GCM` using `KEY_ENCRYPTION_SECRET` and returned.
-- [ ] `digital_keys.revealed_at` is stamped on first reveal.
+- [ ] All keys of that line (`digital_keys.order_item_id`) are decrypted with `AES-256-GCM` using `KEY_ENCRYPTION_SECRET` and returned as `{ orderItemId, codes: [...], activationSteps }` ([orders.md §7](../orders.md)).
+- [ ] `digital_keys.revealed_at` is stamped on first reveal only.
 - [ ] The key is displayed in a monospace font with a one-click "Copy to clipboard" button.
 - [ ] Activation steps for the product are shown alongside the key (e.g., "Open Steam → Add a Game → Enter your key").
-- [ ] Re-clicking "Reveal" on an already-revealed key returns the same decrypted value (no re-computation needed — the key is already `revealed_at != null`).
+- [ ] Re-clicking "Reveal" decrypts again and returns the same codes. Plaintext is never cached or stored.
 
 ### Edge Cases
 
 - User tries to reveal someone else's key (IDOR) → `404`.
-- User tries to reveal on a `PENDING` or `EXPIRED` order → `400`.
+- User tries to reveal on a `PENDING`, `EXPIRED` or `NEEDS_FULFILLMENT` order → `400 ORDER_NOT_COMPLETED`.
 - `KEY_ENCRYPTION_SECRET` missing → backend fails fast on startup (never reaches this point).
 
 ---

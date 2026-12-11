@@ -6,7 +6,9 @@
 > - **Currency:** EUR (stored as integer cents — never floats)
 > - **Languages:** English, Lithuanian
 >
-> Related docs: [General.md](./General.md) · [Payment-provider.md](./Payment-provider.md) · [event-sourcing.md](./event-sourcing.md) · [scope.md](./scope.md)
+> Related docs: [General.md](./General.md) · [scope.md](./scope.md) · [orders.md](./orders.md) · [api-conventions.md](./api-conventions.md) · [operations.md](./operations.md) · [Payment-provider.md](./Payment-provider.md) · [event-sourcing.md](./event-sourcing.md)
+>
+> **MVP vs. later:** this document describes the full marketplace. The MVP builds only the buyer journey ([scope.md](./scope.md)). Anything marked **(deferred)** below is designed but not built yet.
 
 ---
 
@@ -18,7 +20,7 @@ Every request flows through four layers: the browser, the API, the database, and
 flowchart LR
     Browser["Buyer's Browser"] -->|static files| SPA["React SPA on Render"]
     Browser -->|JSON API calls| API["Go API on Render"]
-    Browser -->|direct upload/download| R2["Cloudflare R2"]
+    Browser -->|cover images| R2["Cloudflare R2"]
     API -->|SQL over TLS| DB["PostgreSQL on Render"]
     API -->|checkout + webhooks| Pay["Payment Provider"]
     Pay -->|signed webhook| API
@@ -37,7 +39,7 @@ Code is grouped **by feature, not by layer** — everything for one feature sits
 | `backend/internal/<feature>/` | One package per feature: `handler.go`, `service.go`, `store.go`, `queries.sql` |
 | `backend/internal/payment/` | `PaymentProvider` interface, sandbox adapters, webhook endpoint |
 | `backend/internal/keyvault/` | AES-256-GCM key encryption, HMAC-SHA256 key hashing |
-| `backend/internal/platform/` | Config, database pool, HTTP middleware (CORS, rate limit, request IDs), health, R2 |
+| `backend/internal/platform/` | Config, database pool, HTTP middleware (Origin check, rate limit, request IDs), health, R2 |
 | `db/migrations/` | SQL migration files |
 | `db/seeds/` | Controlled data for initial setup (admin accounts, etc.) |
 
@@ -47,16 +49,18 @@ Code is grouped **by feature, not by layer** — everything for one feature sits
 
 Everyone starts as a **User**. There is no public API to promote yourself — Merchant status requires Admin approval, and Admin accounts are created through database seeds only.
 
-| Action | User (Buyer) | Merchant (Seller) | Admin |
+**In the MVP only the User (Buyer) column is built.** Merchant and Admin features are deferred ([scope.md](./scope.md)); the table shows where they are headed.
+
+| Action | User (Buyer) — MVP | Merchant (Seller) — deferred | Admin — deferred |
 | :--- | :--- | :--- | :--- |
 | Browse catalog & wishlist | Yes | Yes | Yes + can unpublish items |
 | Buy keys & reveal codes | Yes | Cannot buy own offers | Can audit disputes |
 | Manage own account | Yes | Yes + merchant dashboard | Yes + manage all users |
 | List offers & upload keys | No | Yes (after KYC approval) | Can freeze fraudulent batches |
-| Upload images to R2 | Avatar only (512 KB) | Product covers (2 MB) | Platform banners |
+| Upload images to R2 | None in MVP (Google avatar is shown) | Product covers (2 MB) | Platform banners |
 | Financials | View store credit | View pending/cleared balance, request payout | Approve payouts, issue refunds |
 
-### Security rules
+### Security rules (deferred with the merchant portal)
 
 - **No self-dealing.** If a Merchant tries to buy their own offer, the checkout is rejected.
 - **No buyer data leaks.** Merchants see only order reference, quantity, payout amount, and timestamp — never buyer emails, IPs, or revealed keys.
@@ -73,7 +77,7 @@ We're building on free tiers to keep costs at zero during development. Here's wh
 | **Frontend** | Render Static Site | 100 GB bandwidth/mo, no spin-down | Need `/* → /index.html` rewrite for client-side routing |
 | **Backend** | Render Web Service | 512 MB RAM, **sleeps after 15 min idle** | Cold starts take 10–50 seconds (see §4.1) |
 | **Database** | Render PostgreSQL | 1 GB storage, **deleted after 30 days** | Must back up and migrate before expiry (see §4.2) |
-| **Storage** | Cloudflare R2 | 10 GB, 1M writes/mo, zero egress fees | Upload directly via presigned URLs to avoid loading the backend |
+| **Storage** | Cloudflare R2 | 10 GB, 1M writes/mo, zero egress fees | MVP stores seeded cover images only; browser uploads come later (§4.4) |
 | **Payments** | Payment provider | Per-transaction fees | Most providers ban gray-market key reselling (see [Payment-provider.md](./Payment-provider.md)) |
 | **Caching** | Deferred | N/A | Use indexed Postgres queries + CDN headers for now |
 
@@ -86,8 +90,8 @@ We're building on free tiers to keep costs at zero during development. Here's wh
 **The problem:** A buyer visits the site after 15 minutes of inactivity. The API takes 10–50 seconds to wake up. The page looks broken.
 
 **The fix:**
-- The frontend shows skeleton loaders and a spinner immediately — the page shell loads from CDN with zero delay.
-- API calls use a 20-second timeout with a "Retry Connection" fallback UI.
+- The frontend shows skeleton loaders immediately — the page shell loads from CDN with zero delay.
+- After 5 seconds a "Retrying…" banner appears; at 20 seconds it adds a "Retry Connection" button. Full timing: [api-conventions.md §7](./api-conventions.md).
 - Payment webhooks retry automatically on 502, so no orders are lost during cold starts.
 
 ### 4.2 Database expires after 30 days
@@ -95,20 +99,18 @@ We're building on free tiers to keep costs at zero during development. Here's wh
 **The problem:** Render's free Postgres is deleted after 30 days (plus 14 days grace). All data is permanently lost.
 
 **The fix:**
-- A nightly GitHub Actions job runs `pg_dump`, compresses the output, and uploads it to Cloudflare R2 (free egress).
-- Before going live, migrate to a paid Postgres plan or Neon.
+- **MVP (stretch goal):** a nightly GitHub Actions job runs `pg_dump`, compresses the output, and uploads it to Cloudflare R2. Until then the database is rebuilt from migrations + seed ([operations.md §4](./operations.md)).
+- Before real buyers: backups become required, and we move to a paid Postgres plan or Neon.
 
 ### 4.3 Cookies don't work across Render subdomains
 
 **The problem:** The SPA lives at `app.onrender.com` and the API at `api.onrender.com`. Browsers treat `onrender.com` as a public suffix, so they block shared cookies. Safari blocks third-party cookies entirely.
 
-**The fix (pick one):**
-1. **Custom domain (recommended):** Put both under one domain (`enebamarketplace.lt`) so cookies are first-party.
-2. **Token fallback:** After Google login, store the session in Postgres and issue a Bearer token instead of a cookie.
+**The fix (MVP):** a Render rewrite rule on the static site sends `/api/*` to the backend, so the browser sees one origin and the session cookie is first-party. **Upgrade path:** a custom domain (`enebamarketplace.lt`). No Bearer tokens — they would have to live in `localStorage`, where XSS can steal them. Full rules: [api-conventions.md §3](./api-conventions.md).
 
-Either way: never store OAuth profile data in cookies (they're limited to 4 KB). Store only a short-lived session ID; keep user data in Postgres.
+Never store OAuth profile data in cookies (they're limited to 4 KB). Store only the random session ID; keep user data in Postgres.
 
-### 4.4 File uploads could crash the backend
+### 4.4 File uploads could crash the backend (deferred — no uploads in the MVP)
 
 **The problem:** If images are uploaded through the Go API, each upload eats into the 512 MB RAM limit. Several concurrent uploads could kill the process.
 
@@ -118,7 +120,7 @@ Either way: never store OAuth profile data in cookies (they're limited to 4 KB).
 
 **The problem:** Most Merchant-of-Record providers ban third-party key reselling and multi-vendor marketplaces. Lemon Squeezy is shutting down March 2027.
 
-**The fix:** See [Payment-provider.md](./Payment-provider.md) for the full analysis. Summary:
+**The fix:** See [Payment-provider.md](./Payment-provider.md) for the full analysis. The MVP uses **Stripe Test mode** only. Before a real launch (deferred):
 - Require Admin-verified KYC before any Merchant can sell.
 - Hash every uploaded key (`HMAC-SHA256`) to block duplicates across sellers.
 - Hold Merchant payouts for 14 days to absorb disputes.
@@ -133,7 +135,7 @@ The checkout must guarantee three things:
 2. **No duplicate keys** — two buyers clicking "Buy" at the same time cannot receive the same key.
 3. **No lost money** — even if a webhook arrives late or is replayed, the outcome is the same.
 
-### Step-by-step flow
+The full design — both transactions, idempotency rules, order states, the sweeper, webhooks and reveal — is in **[orders.md](./orders.md)**. This section is the summary.
 
 ```mermaid
 sequenceDiagram
@@ -143,76 +145,70 @@ sequenceDiagram
     participant PaymentProvider
 
     Browser->>API: POST /api/orders/checkout (with Idempotency-Key)
-    API->>DB: Check if this order already exists
-    alt Order already exists
-        DB-->>API: Return the existing checkout URL
-    else New order
-        API->>DB: Lock available keys (FOR UPDATE SKIP LOCKED)
-        alt Not enough keys in stock
-            DB-->>API: Rollback → 409 Out of Stock
-        else Keys reserved
-            API->>DB: Mark keys RESERVED (15 min expiry), create PENDING order
-            API->>PaymentProvider: Create checkout session
-            PaymentProvider-->>API: Return checkout URL
-            API-->>Browser: 201 { orderId, checkoutUrl }
-        end
+    API->>DB: Tx 1: lock keys (FOR UPDATE SKIP LOCKED), mark RESERVED, create PENDING order, COMMIT
+    API->>PaymentProvider: Create checkout session (10 s timeout)
+    alt Provider OK
+        API->>DB: Tx 2: save checkout URL
+        API-->>Browser: 201 { orderId, checkoutUrl }
+    else Provider down
+        API->>DB: Tx 2: order EXPIRED, keys AVAILABLE
+        API-->>Browser: 503 SERVICE_UNAVAILABLE
     end
 
     Note over PaymentProvider,API: Later, after payment...
 
     PaymentProvider-->>API: Webhook: payment succeeded (HMAC-signed)
-    API->>DB: Record webhook event (skip if duplicate)
-    API->>DB: Mark keys SOLD, order COMPLETED
+    API->>DB: One transaction: record webhook event (skip if duplicate), check amount, keys SOLD, order COMPLETED
 ```
 
 ### How each guarantee works
 
 | Guarantee | Mechanism | Example |
 | :--- | :--- | :--- |
-| No double charges | `UNIQUE (user_id, idempotency_key)` on orders table | Buyer's browser retries after a timeout → gets the same checkout URL back |
+| No double charges | `UNIQUE (user_id, idempotency_key)` on orders + stored request hash | Buyer's browser retries after a timeout → gets the same checkout URL back |
 | No duplicate keys | `FOR UPDATE SKIP LOCKED` sorted by `product_id ASC, id ASC` | Two buyers race for the last key → one gets it, the other gets "out of stock" |
-| No lost money | `webhook_events` table with `ON CONFLICT DO NOTHING` | Payment provider sends the same webhook twice → second one is ignored |
+| No lost money | `webhook_events` keyed by `(provider, event_id)`, inserted in the same transaction as fulfilment | Payment provider sends the same webhook twice → second one is ignored |
 
 ### What happens when things go wrong
 
-- **Buyer abandons checkout:** A background job runs every 60 seconds and releases any keys whose 15-minute reservation has expired.
-- **Payment arrives after reservation expired:** The system tries to allocate a different available key. If none remain, the order is marked `NEEDS_FULFILLMENT` and an admin is alerted — the buyer's money is never silently lost.
-- **Keys at rest:** All digital keys are encrypted with AES-256-GCM. They're only decrypted when the buyer clicks "Reveal" on a completed order.
+- **Buyer abandons checkout:** a background job runs every 60 seconds and expires `PENDING` orders older than 15 minutes, releasing their keys in the same transaction.
+- **Payment arrives after the order expired:** the system tries to allocate fresh keys. If none remain, the order becomes `NEEDS_FULFILLMENT` and is fixed by hand — the buyer's money is never silently lost.
+- **Keys at rest:** all digital keys are encrypted with AES-256-GCM. They are decrypted on every reveal of a completed order and never stored in plaintext.
 
 ---
 
 ## 6. Database Tables
 
-All tables live in `db/migrations/001_init.sql`. Money is always stored as **integer cents** (`int64`).
+Money is always stored as **integer cents** (`bigint` in Postgres, `int64` in Go). The **MVP builds 9 tables** (marked ✅). The rest are deferred with the merchant and admin features. Columns: [ER/database-schema.md](./ER/database-schema.md).
 
 ### Core tables
 
-| Table | Purpose | Key columns |
-| :--- | :--- | :--- |
-| `users` | Every person on the platform | `email` (unique), `role` (USER/MERCHANT/ADMIN), `session_version`, `language`, `is_banned` |
-| `oauth_accounts` | Links Google accounts to users | PK: `(provider, provider_user_id)` |
-| `sessions` | Login sessions stored in Postgres (not in-memory) | `id` (hashed token), `user_id`, `session_version`, `expires_at` |
-| `merchants` | Seller details for approved merchants | `user_id` (unique), `kyc_status` (PENDING/APPROVED/SUSPENDED), `payout_iban` |
+| Table | MVP | Purpose | Key columns |
+| :--- | :--- | :--- | :--- |
+| `users` | ✅ | Every person on the platform | `email` (unique), `username` (unique), `role` (USER/MERCHANT/ADMIN), `session_version`, `language`, `banned_at` |
+| `oauth_accounts` | ✅ | Links Google accounts to users | PK: `(provider, provider_user_id)` |
+| `sessions` | ✅ | Login sessions stored in Postgres (not in-memory) | `id` (hashed token), `user_id`, `session_version`, `expires_at` |
+| `merchants` | Deferred | Seller details for approved merchants | `user_id` (unique), `kyc_status` (PENDING/APPROVED/SUSPENDED), `payout_iban` |
 
 ### Catalog & inventory
 
-| Table | Purpose | Key columns |
-| :--- | :--- | :--- |
-| `products` | Canonical catalog items | `slug` (unique), `product_type`, `platform`, `region`, `cover_key` |
-| `offers` | A merchant's listing on a product with their price | `product_id` + `merchant_id` (unique together), `price_cents` |
-| `digital_keys` | Encrypted game keys with lifecycle tracking | `encrypted_code`, `key_hash` (unique per product), `status` (AVAILABLE/RESERVED/SOLD/REVOKED), `reserved_until` |
-| `wishlists` | Buyer wishlists | PK: `(user_id, product_id)` |
+| Table | MVP | Purpose | Key columns |
+| :--- | :--- | :--- | :--- |
+| `products` | ✅ | Catalog items. **In the MVP the price lives here** | `slug` (unique), `product_type`, `platform`, `region`, `cover_key`, `price_cents` |
+| `offers` | Deferred | A merchant's listing on a product with their price (replaces `products.price_cents` when sellers arrive) | `product_id` + `merchant_id` (unique together), `price_cents` |
+| `digital_keys` | ✅ | Encrypted game keys with lifecycle tracking | `encrypted_code`, `key_hash` (unique), `status` (AVAILABLE/RESERVED/SOLD/REVOKED), `order_item_id`, `reserved_until` |
+| `wishlists` | ✅ | Buyer wishlists | PK: `(user_id, product_id)`, `created_at` |
 
 ### Orders & money
 
-| Table | Purpose | Key columns |
-| :--- | :--- | :--- |
-| `orders` | Purchase records with idempotency | `idempotency_key` + `user_id` (unique together), `status`, `total_cents`, `waiver_accepted_at` |
-| `order_items` | Line items in an order | `order_id`, `product_id`, `unit_price_cents` |
-| `credit_ledger` | Buyer store credit (append-only) | `user_id`, `entry_type`, `amount_cents` (signed) |
-| `merchant_ledger` | Seller escrow & payouts (append-only) | `merchant_id`, `entry_type` (SALE_PENDING/ESCROW_CLEAR/PAYOUT/CLAWBACK), `clears_at` |
-| `webhook_events` | Deduplicates payment webhooks | PK: `event_id` |
-| `audit_logs` | Immutable record of admin actions | `actor_user_id`, `action`, `target_type`, `metadata` (jsonb) |
+| Table | MVP | Purpose | Key columns |
+| :--- | :--- | :--- | :--- |
+| `orders` | ✅ | Purchase records with idempotency | `idempotency_key` + `user_id` (unique together), `request_hash`, `status`, `total_cents`, `expires_at`, `waiver_accepted_at` |
+| `order_items` | ✅ | Line items in an order | `order_id`, `product_id`, `quantity`, `unit_price_cents` |
+| `credit_ledger` | Deferred | Buyer store credit (append-only) | `user_id`, `entry_type`, `amount_cents` (signed) |
+| `merchant_ledger` | Deferred | Seller escrow & payouts (append-only) | `merchant_id`, `entry_type` (SALE_PENDING/ESCROW_CLEAR/PAYOUT/CLAWBACK), `clears_at` |
+| `webhook_events` | ✅ | Deduplicates payment webhooks | PK: `(provider, event_id)` |
+| `audit_logs` | Deferred | Immutable record of admin actions | `actor_user_id`, `action`, `target_type`, `metadata` (jsonb) |
 
 ---
 
@@ -225,12 +221,13 @@ Full detail — what runs now, what comes later, and why — is in [ci.md](./ci.
 - **Frontend:** Install dependencies → lint → build → dependency audit; Playwright smoke test added once the checkout flow runs end to end ([ci.md §3](./ci.md))
 - **Backend:** Lint (`golangci-lint`) → vet → `go test -race`; integration tests start an ephemeral Postgres container with Testcontainers (tests include concurrent key-locking races and duplicate webhook handling)
 - **Migrations:** Apply all SQL migrations to a fresh Postgres to verify they're clean
+- **Security:** Gitleaks over the full history, Trivy filesystem scan, and a container job that builds and Trivy-scans any Dockerfile; CodeQL runs in its own workflow
 
 ### On green `main` (`deploy.yml`)
 
 - Trigger Render deploy hooks for both the frontend static site and the backend web service
 
-### Nightly (`backup.yml`)
+### Nightly (`backup.yml`) — stretch goal
 
 - Dump Postgres, compress with gzip, upload to Cloudflare R2 (`backups/pg-YYYY-MM-DD.sql.gz`)
 
@@ -238,22 +235,24 @@ Full detail — what runs now, what comes later, and why — is in [ci.md](./ci.
 
 ## 8. Build Phases
 
+The MVP phases match the milestones in [scope.md](./scope.md) and build only the buyer journey.
+
 ### Phase 1 — Foundation
 
-Set up the database schema, seed data, health check endpoints, config loader, rate-limiting middleware, and CI pipeline.
+Database schema (9 MVP tables), migration runner, seed CLI, health check endpoints, config loader, rate-limiting middleware, and CI pipeline.
 
-### Phase 2 — Auth & file uploads
+### Phase 2 — Auth, catalog & wishlist
 
-Wire up Google OAuth via `goth`, session management in Postgres, role-based access middleware, Merchant KYC application endpoint, and R2 presigned upload endpoints.
+Google OAuth via `goth`, cookie sessions in Postgres, auth middleware, product listing/detail/search endpoints, wishlist sync. Connect the React frontend to real API data.
 
-### Phase 3 — Catalog & wishlists
+### Phase 3 — Checkout & payments
 
-Build product listing/detail endpoints, search and filtering, Merchant offer management, bulk key uploads (encrypted + deduplicated), and wishlist sync. Connect the React frontend to real API data.
+The two-transaction checkout ([orders.md](./orders.md)), Stripe Test adapter (plus a mock adapter for tests), payment webhook handling, and the order expiry sweeper.
 
-### Phase 4 — Checkout & payments
+### Phase 4 — Key reveal, account & deploy
 
-Implement the atomic checkout flow (§5), payment webhook handling, key reservation sweeper, Merchant ledger crediting with 14-day escrow, and Admin dispute/payout tools. All writes go to `audit_logs`.
+Order history, key reveal, account and language settings. Deploy to Render, run end-to-end Playwright tests (login → browse → checkout → key reveal), and verify the concurrent last-key race test passes.
 
-### Phase 5 — Production hardening
+### Post-MVP (deferred)
 
-Deploy to Render, run end-to-end Playwright tests (login → browse → checkout → key reveal), verify the concurrent last-key race test passes, and confirm the nightly backup job works.
+Merchant onboarding with KYC, offers and bulk key uploads, presigned R2 uploads, merchant ledger with 14-day escrow, admin dispute/payout tools with `audit_logs`, store credit, and required nightly backups.

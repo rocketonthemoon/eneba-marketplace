@@ -14,10 +14,11 @@ Stories covering sign-in, sign-out, and session management.
 
 - [ ] Clicking "Sign in with Google" redirects to Google's OAuth consent screen.
 - [ ] After granting consent, the user is redirected back to the app and is signed in.
-- [ ] A new `users` row is created with `role = 'USER'`, `country = 'Lithuania'`, `currency = 'EUR'`.
+- [ ] A new `users` row is created with `role = 'USER'`, `language = 'en'`, and `full_name`, `email` and `avatar_url` from the Google profile. `username` starts empty (the buyer sets it in Settings). Country and currency are fixed platform-wide (Lithuania, EUR) and are not stored per user.
 - [ ] An `oauth_accounts` row links the Google `sub` to the user.
-- [ ] A `sessions` row is created in Postgres with an `HttpOnly` cookie (or Bearer token for `*.onrender.com`).
-- [ ] If the user already has an account (matched by `provider_user_id`), no duplicate is created — the existing session is refreshed.
+- [ ] A `sessions` row is created in Postgres and the browser gets an `HttpOnly`, `Secure`, `SameSite=Lax` session cookie (cookie only — no Bearer tokens; see [api-conventions.md §3](../api-conventions.md)).
+- [ ] If the user already has an account (matched by `provider_user_id`), no duplicate is created — a new session is created for this browser.
+- [ ] Sessions last 30 days and slide forward when used.
 - [ ] If the user's Google email changed since last login, `users.email` is updated.
 
 ### Edge Cases
@@ -25,6 +26,7 @@ Stories covering sign-in, sign-out, and session management.
 - OAuth callback fails (user denies consent, network error) → redirect to `/login?error=oauth_failed` with a message.
 - State/CSRF mismatch (expired cookie, two tabs) → redirect to `/login?error=try_again`.
 - Backend cold start during callback → user retries; OAuth state cookie handles this safely.
+- Banned user (`users.banned_at` set by hand in the MVP) → no session is created; redirect to `/login?error=account_suspended`.
 
 ---
 
@@ -58,7 +60,7 @@ Stories covering sign-in, sign-out, and session management.
 
 ### Edge Cases
 
-- Session expires mid-browse → frontend catches `401`, shows "Session expired — please sign in again" toast, redirects to login.
+- Session expires mid-browse → frontend catches `401`, shows "Session expired — please sign in again" toast, redirects to login. Only if the user **was** signed in; a visitor who never signed in just sees the signed-out UI.
 - Multiple tabs open, user signs out in one → other tabs detect the logout (via `BroadcastChannel` or polling `/api/auth/me` on tab focus) and redirect.
 
 ---
@@ -71,6 +73,6 @@ Stories covering sign-in, sign-out, and session management.
 
 ### Acceptance Criteria
 
-- [ ] Navigating to `/wishlist`, `/cart`, `/orders`, `/account`, `/settings`, or any key reveal page without a session redirects to `/login`.
+- [ ] Navigating to `/wishlist`, `/cart`, `/checkout`, `/orders`, `/orders/:id/confirmation`, `/account` or `/settings` without a session redirects to `/login`.
 - [ ] After signing in, the user is redirected back to the page they originally tried to visit.
 - [ ] The catalog (`/`, `/store`, `/product/:slug`) is accessible without signing in.

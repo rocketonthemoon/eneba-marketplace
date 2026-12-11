@@ -20,7 +20,7 @@ flowchart TD
     ok200[Return 200 — even if it was already there]
     unfillUI[Unfill heart immediately<br/>optimistic UI]
     del[DELETE /api/wishlist/:product_id]
-    remove[DELETE row for user_id + product_id]
+    remove[DELETE row for user_id + product_id<br/>204 — even if it was not there]
     done([Wishlist updated])
 
     start --> signed

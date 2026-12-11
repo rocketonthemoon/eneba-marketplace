@@ -47,7 +47,7 @@ eneba-marketplace/
 │   ├── workflows/        # ci.yml, codeql.yml now; deploy.yml, backup.yml later (see ci.md)
 │   └── dependabot.yml    # weekly dependency update PRs
 ├── compose.yaml          # local Postgres for running the app (not used by tests)
-├── .env.example          # local Compose + backend defaults
+├── .env.example          # local defaults for Compose + backend (env var table: operations.md)
 ├── AGENTS.md
 └── CLAUDE.md
 ```
@@ -64,18 +64,17 @@ eneba-marketplace/
 backend/
 ├── go.mod                       # module github.com/rocketonthemoon/eneba-marketplace/backend
 ├── go.sum
-├── sqlc.yaml                    # one entry per feature package (see 2.4)
-├── .env.example                 # every env var name, no values
+├── sqlc.yaml                    # (to create) one entry per feature package (see 2.4)
 ├── cmd/
 │   ├── api/
-│   │   └── main.go              # thin: load config, open DB, wire features, start server + sweeper
+│   │   └── main.go              # thin: load config, open DB, apply pending migrations, wire features, start server + sweeper; `api migrate` subcommand (operations.md §2)
 │   └── seed/
 │       └── main.go              # go run ./cmd/seed (US-7.3)
 └── internal/
     ├── auth/                    # Google OAuth, sessions, "who is calling?" middleware
     ├── catalog/                 # product list, search, autocomplete, product detail
     ├── wishlist/                # add / remove / list
-    ├── orders/                  # checkout, order history, key reveal, fulfillment, reservation sweeper
+    ├── orders/                  # checkout, order history, key reveal, fulfillment, order expiry sweeper
     ├── payment/                 # provider interface + adapters, webhook endpoint
     ├── account/                 # profile + language
     ├── keyvault/                # AES-256-GCM encrypt/decrypt, HMAC-SHA256 key hashing
@@ -83,7 +82,7 @@ backend/
         ├── config/              # reads env vars, fails fast if any are missing
         ├── database/            # pgxpool setup, transaction helper
         │   └── dbtest/          # test helper: Testcontainers Postgres, one migrated DB per test
-        ├── httpserver/          # router, CORS, rate limit, request ID, error-code responses
+        ├── httpserver/          # router, Origin (CSRF) check, rate limit, request ID, error-code responses
         ├── health/              # /healthz, /readyz
         └── storage/             # Cloudflare R2 client (covers for the seed CLI)
 ```
@@ -115,7 +114,7 @@ internal/wishlist/
 **Example — adding a wishlist item end to end:**
 
 ```text
-POST /api/wishlist  →  wishlist/handler.go   AddItem()     parses { product_id }
+POST /api/wishlist  →  wishlist/handler.go   AddItem()     parses { productId }
                     →  wishlist/service.go   Add()         checks the product is active
                     →  wishlist/store.go     Insert()      INSERT ... ON CONFLICT DO NOTHING
                     ←  200 (edge case 3.1)
@@ -171,7 +170,7 @@ type Fulfiller interface {
 
 // cmd/api/main.go — the only place both are known
 ordersSvc := orders.NewService(db, stripeTestProvider, vault)
-payment.Routes(r, payment.WebhookDeps{Fulfiller: ordersSvc, Secret: cfg.WebhookSecret})
+payment.Routes(r, payment.WebhookDeps{Fulfiller: ordersSvc, Secret: cfg.PaymentWebhookSecret})
 ```
 
 `orders` → `payment` is the only direction. `payment` never knows `orders` exists.
@@ -181,14 +180,16 @@ payment.Routes(r, payment.WebhookDeps{Fulfiller: ordersSvc, Secret: cfg.WebhookS
 | I'm looking for… | It's in |
 |:--|:--|
 | The checkout transaction (`FOR UPDATE SKIP LOCKED`) | `internal/orders/service.go` + `orders/queries.sql` |
-| The 60 s reservation sweeper | `internal/orders/sweeper.go` (started from `cmd/api`) |
+| The 60 s order expiry sweeper | `internal/orders/sweeper.go` (started from `cmd/api`) |
 | HMAC webhook verification + `webhook_events` dedup | `internal/payment/webhook.go` |
 | Stripe Test / Mock adapters | `internal/payment/stripetest/`, `internal/payment/mock/` |
 | Full-text + trigram search SQL | `internal/catalog/queries.sql` |
 | Session check for protected routes | `internal/auth/middleware.go` |
 | Idempotency-Key handling | `internal/orders/handler.go` (only checkout uses it) |
-| Error codes like `OUT_OF_STOCK` | `platform/httpserver/errors.go` (shared list) |
+| Error codes like `OUT_OF_STOCK` | `platform/httpserver/errors.go` (shared list, mirrors [api-conventions.md §2](./api-conventions.md)) |
 | Env var loading | `internal/platform/config/` |
+
+**Which package owns which table:** see [ER/database-schema.md §6](./ER/database-schema.md). A package runs SQL only on its own tables; it reads other tables through that package's service.
 
 **`sqlc` setup:** one `sqlc.yaml` with one block per feature. All blocks read the same schema (`../db/migrations`), and each block writes its own `db/` subfolder. Each feature therefore owns its queries, but they all check against the one real schema.
 
@@ -223,17 +224,16 @@ frontend/
 ├── package.json
 ├── vite.config.ts
 ├── tsconfig.json
-├── .env.example                 # VITE_API_URL, etc.
 ├── public/                      # fonts, static images served as-is
-├── e2e/                         # Playwright: login → browse → checkout → reveal (specs.md §8); DB via Testcontainers
+├── e2e/                         # Playwright: login → browse → checkout → reveal (specs.md §8, Phase 4); DB via Testcontainers
 └── src/
     ├── main.tsx                 # Vite entry — renders <App />
     ├── deferred/                # out-of-MVP prototype pages, kept for later
     ├── design-reference/        # design-tool screen exports, reference only
     ├── app/
     │   ├── App.tsx              # providers + router
-    │   ├── routes.tsx           # every route in one list, incl. guarded ones (US-1.4)
-    │   └── providers.tsx        # auth, cart, i18n providers
+    │   ├── routes.tsx           # (to create) every route in one list, incl. guarded ones (api-conventions.md §6)
+    │   └── providers.tsx        # (to create) auth, cart, i18n providers
     ├── features/
     │   ├── auth/                # LoginPage, RequireAuth, useAuth, /api/auth calls
     │   ├── catalog/             # HomePage, StorePage, ProductDetailPage, ProductCard, filters, autocomplete
@@ -243,12 +243,14 @@ frontend/
     │   ├── orders/              # OrdersPage, KeyRevealPage, RevealedKey + Copy button
     │   └── account/             # AccountPage, SettingsPage, LanguageSelector
     ├── shared/
-    │   ├── api/                 # fetch client: 20 s timeout, 401 handling, error codes
+    │   ├── api/                 # fetch client: 20 s timeout, 401 handling, error codes (api-conventions.md)
     │   ├── ui/                  # Button, Badge, Skeleton, icons, NetworkOverlay, StatusModal, MaintenanceZone
     │   ├── layout/              # Header, Footer, CheckoutLayout, PortalLayout
     │   ├── i18n/                # en.ts, lt.ts, error-code → message maps
     │   ├── money/               # formatCents() — EUR from integer cents
-    │   └── types/               # types used by 2+ features (e.g. Product)
+    │   ├── types/               # types used by 2+ features (e.g. Product)
+    │   ├── state/               # temporary: prototype AppContext, split up later (§4.2)
+    │   └── mocks/               # temporary: prototype mock data, replaced by API calls
     └── styles/                  # tokens.css, globals.css
 ```
 
@@ -280,7 +282,7 @@ import { WishlistHeart } from '@/features/wishlist';
 import { WishlistHeart } from '@/features/wishlist/WishlistHeart';
 ```
 
-Set up the `@/` path alias once in `tsconfig.json` and `vite.config.ts` so imports never look like `../../../shared/ui`.
+Set up the `@/` path alias once in `tsconfig.json` and `vite.config.ts` so imports never look like `../../../shared/ui`. *(Not set up yet — do it in the first PR that adds feature code.)*
 
 ### 3.3 Import rules
 

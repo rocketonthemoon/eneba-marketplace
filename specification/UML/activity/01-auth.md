@@ -22,47 +22,47 @@ flowchart TD
     retry[Redirect to /login?error=try_again]
     lookup[Look up oauth_accounts by<br/>provider + provider_user_id]
     exists{Account exists?}
-    create[Create users row<br/>role=USER, country=Lithuania, currency=EUR]
+    create[Create users row: role=USER, language=en,<br/>full_name, email, avatar_url from Google<br/>username empty]
     link[Create oauth_accounts row<br/>linking Google sub to user]
     emailChanged{Google email changed?}
     updEmail[Update users.email]
-    session[Create sessions row in Postgres]
-    token{Same-site domain?}
-    cookie[Set HttpOnly session cookie]
-    bearer[Issue Bearer token<br/>*.onrender.com fallback]
+    banned{users.banned_at set?}
+    suspended[Redirect to /login?error=account_suspended<br/>no session created]
+    session[Create a new sessions row<br/>store SHA-256 of the session id, 30-day sliding expiry]
+    cookie[Set session cookie<br/>HttpOnly, Secure, SameSite=Lax]
     back[Redirect to the page the buyer<br/>originally tried to visit]
     done([Buyer is signed in])
     stop1([Buyer stays signed out])
 
     start --> redirect --> consent
-    consent -- No --> oauthCb
-    consent -- Yes --> oauthCb
-    oauthCb --> cbErr
-    cbErr -- Yes / consent denied --> failed --> stop1
+    consent -- No --> failed
+    consent -- Yes --> oauthCb --> cbErr
+    cbErr -- Yes --> failed --> stop1
     cbErr -- No --> state
     state -- No --> retry --> stop1
     state -- Yes --> lookup --> exists
     exists -- No, first sign-in --> create --> link --> session
     exists -- Yes, returning user --> emailChanged
-    emailChanged -- Yes --> updEmail --> session
-    emailChanged -- No --> session
-    session --> token
-    token -- Yes, custom domain --> cookie --> back
-    token -- No --> bearer --> back
-    back --> done
+    emailChanged -- Yes --> updEmail --> banned
+    emailChanged -- No --> banned
+    banned -- Yes --> suspended --> stop1
+    banned -- No --> session
+    session --> cookie --> back --> done
 
     classDef buyer fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
     classDef api fill:#dcfce7,stroke:#15803d,color:#0f172a
     classDef ext fill:#fef3c7,stroke:#b45309,color:#0f172a
     classDef err fill:#fee2e2,stroke:#b91c1c,color:#0f172a
     class start,consent buyer
-    class redirect,cbErr,state,lookup,exists,create,link,emailChanged,updEmail,session,token,cookie,bearer,back api
+    class redirect,cbErr,state,lookup,exists,create,link,emailChanged,updEmail,banned,session,cookie,back api
     class oauthCb ext
-    class failed,retry err
+    class failed,retry,suspended err
 ```
 
 **Notes**
 
+- Sessions are cookie-only — there is no Bearer-token fallback. The `/api/*` rewrite on Render keeps the cookie same-origin ([api-conventions.md §3](../../api-conventions.md)).
+- A banned user (`banned_at` set by hand with SQL in the MVP) never gets a session.
 - Accounts are matched on Google's stable `sub` (`provider_user_id`), never on email — this prevents duplicate users when someone changes their Gmail (edge case 1.5).
 - If the backend is cold-starting and the callback times out, the buyer just clicks "Sign in" again; the state cookie makes that safe (edge case 1.6).
 
@@ -99,10 +99,10 @@ What happens on every page load, and when a buyer opens a protected page.
 flowchart TD
     start([Buyer opens or reloads the app])
     me[Frontend calls GET /api/auth/me]
-    valid{Session valid?<br/>not expired, session_version matches,<br/>user not banned}
+    valid{Session valid?<br/>not expired, session_version matches,<br/>user not banned — expiry slides forward}
     load[Load profile into app state]
     anon[Show signed-out UI<br/>no error flash]
-    route{Is the route protected?<br/>/wishlist, /cart, /orders, /account,<br/>/settings, key reveal}
+    route{Is the route protected?<br/>/wishlist, /cart, /checkout, /orders,<br/>/orders/:id/confirmation, /account, /settings}
     signedIn{Signed in?}
     remember[Remember the requested URL]
     login[Redirect to /login]

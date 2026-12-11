@@ -12,7 +12,7 @@ Stories covering profile management and preferences.
 
 ### Acceptance Criteria
 
-- [ ] The `/account` page shows: avatar (from Google), full name, username, email (read-only, from Google), and account creation date.
+- [ ] The `/account` page loads `GET /api/account` and shows: avatar (`avatar_url` from Google), full name, username (or "Set a username" if empty), email (read-only, from Google), and account creation date.
 - [ ] A link to `/settings` is visible for editing details.
 - [ ] A link to `/orders` is visible for quick access to purchase history.
 
@@ -28,7 +28,7 @@ Stories covering profile management and preferences.
 
 - [ ] The `/settings?tab=details` page shows editable fields for `full_name` and `username`.
 - [ ] Changes are saved via `PATCH /api/account` and confirmed with a success toast.
-- [ ] `username` must be unique — if taken, show "Username already taken" inline error.
+- [ ] `username` must be unique, ignoring case (`UNIQUE (lower(username))`). If taken → `409 USERNAME_TAKEN` and the inline error "Username already taken".
 - [ ] Input is sanitized server-side to prevent XSS (no HTML tags allowed in name fields).
 - [ ] `email` is displayed but not editable (it comes from Google).
 

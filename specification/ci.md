@@ -24,7 +24,7 @@ For this project the stakes are concrete:
 
 | Phase | What | Trigger to add it |
 |:--|:--|:--|
-| **Now** | Build, lint, type check, Go tests with race detector (integration tests via Testcontainers), migrations, secret scan, dependency vulnerability scan, CodeQL, Dependabot, branch protection | Immediately — all of these work on the code that exists today |
+| **Now** | Build, lint, type check, Go tests with race detector (integration tests via Testcontainers), migrations, secret scan, dependency vulnerability scans (incl. Trivy), container build + Trivy image scan, CodeQL, Dependabot, branch protection | Immediately — all of these work on the code that exists today |
 | **When code exists** | Vitest, `sqlc diff`, Playwright smoke test, Hadolint | The first test / `sqlc.yaml` / runnable checkout flow / Dockerfile |
 | **Later (scale)** | Deploy and backup workflows, path filters, coverage, merge queue | Deploy secrets exist, CI gets slow, or team grows |
 
@@ -34,11 +34,13 @@ flowchart LR
     pr --> be[backend job]
     pr --> mig[migrations job]
     pr --> sec[security job]
+    pr --> ctr[container job]
     pr --> cql[CodeQL workflow]
     fe --> gate{All green?}
     be --> gate
     mig --> gate
     sec --> gate
+    ctr --> gate
     cql --> gate
     gate -- Yes --> merge([Merge allowed])
     gate -- No --> block([Merge blocked<br/>branch protection])
@@ -48,7 +50,7 @@ flowchart LR
 
 ## 2. Now — `ci.yml`
 
-One workflow file, four jobs that run in parallel (plus the separate CodeQL workflow, §2.6). Each job has one responsibility so a red check tells you immediately *where* the problem is.
+One workflow file, five jobs that run in parallel (plus the separate CodeQL workflow, §2.7). Each job has one responsibility so a red check tells you immediately *where* the problem is.
 
 ### 2.1 `frontend` job
 
@@ -121,6 +123,7 @@ func TestCheckoutLastKeyRace(t *testing.T) {
 | Step | Why |
 |:--|:--|
 | Apply every `db/migrations/*.sql`, in filename order, to a **fresh** Postgres | Proves a brand-new database can be built from scratch (specs.md §7) — the same thing Render does on a new instance |
+| Each file runs with `psql --single-transaction -v ON_ERROR_STOP=1` | Same one-transaction-per-file rule as the app's migration step ([operations.md §2](./operations.md)) |
 
 This passes trivially until `001_init.sql` exists, then starts guarding real work.
 
@@ -129,10 +132,23 @@ This passes trivially until `001_init.sql` exists, then starts guarding real wor
 | Step | Tool | Why |
 |:--|:--|:--|
 | Secret scan | **Gitleaks** over the full git history | Blocks commits containing API keys, tokens, private keys |
+| Filesystem scan | **Trivy** `fs .` — vulnerabilities, secrets, misconfigurations; `HIGH`/`CRITICAL` with a fix available | One scanner for Go modules, npm packages and config files (Compose, workflows, later Dockerfiles). Overlaps `govulncheck` and `npm audit` on purpose: different vulnerability databases catch different things |
 
-> CLAUDE.md also lists **Trivy**. For this repo, `govulncheck` + `npm audit` cover the same dependency risk with less noise. Trivy becomes useful once there is a Dockerfile/container image (see §3).
+Both tools are downloaded from their GitHub releases and **checked against a pinned SHA-256** before running, like the actions themselves are pinned.
 
-### 2.6 CodeQL — `codeql.yml`
+### 2.6 `container` job
+
+Builds every Dockerfile in the repo and scans the resulting image with **Trivy** (`trivy image`, `HIGH`/`CRITICAL`, fixable only).
+
+| Situation | What happens |
+|:--|:--|
+| No Dockerfile yet (today) | The job finds none, says so, and passes |
+| `backend/Dockerfile` added | The image is built as `ci/backend:<sha>` and scanned; a vulnerable base image fails the PR |
+| A build error | The PR fails — catches a broken Dockerfile before deploy |
+
+**Why now, with no Dockerfile?** The check name exists from day one, so branch protection can require it, and the first Dockerfile is scanned automatically.
+
+### 2.7 CodeQL — `codeql.yml`
 
 CodeQL is GitHub's static security analysis: it reads the code and looks for injection, unsafe data flows and similar bugs. It is **free because the repo is public**.
 
@@ -145,19 +161,19 @@ CodeQL is GitHub's static security analysis: it reads the code and looks for inj
 
 Findings appear on the PR and in **Security → Code scanning**.
 
-### 2.7 Shared settings for every job
+### 2.8 Shared settings for every job
 
 | Setting | Value | Why |
 |:--|:--|:--|
 | Triggers | `pull_request` + `push` to `main` | US-7.2 |
 | Permissions | `contents: read` only | A compromised step can't push or change the repo |
 | Concurrency | Cancel older runs on the same branch | A new push makes the old run useless; saves free minutes |
-| Timeouts | 10 minutes per job (15 for `backend`, which pulls the Postgres image; 20 for CodeQL) | A hung job fails fast instead of burning minutes |
+| Timeouts | 10 minutes per job (15 for `backend`, which pulls the Postgres image, and for `container`, which builds images; 20 for CodeQL) | A hung job fails fast instead of burning minutes |
 | Action pinning | Every third-party action pinned to a full commit SHA | A hijacked action tag can't inject code (supply-chain safety) |
-| Versions | **Latest stable everywhere**: Node 26 LTS · Go 1.27 (from `backend/go.mod`) · **Postgres 19** · latest golangci-lint, govulncheck and Gitleaks | Dependabot bumps actions, npm and Go modules. Tool versions pinned inside `ci.yml` (golangci-lint, govulncheck, Gitleaks) and image tags are bumped by hand. Postgres must also be offered by Render — confirm |
+| Versions | **Latest stable everywhere**: Node 26 LTS · Go 1.27 (from `backend/go.mod`) · **Postgres 19** · latest golangci-lint, govulncheck, Gitleaks and Trivy | Dependabot bumps actions, npm and Go modules. Tool versions pinned inside `ci.yml` (golangci-lint, govulncheck, Gitleaks, Trivy) and the Postgres image tag are bumped by hand. Postgres 19 appears in `ci.yml`, `compose.yaml` and `dbtest.Image` — change all three together. Postgres must also be offered by Render — confirm |
 | Caching | npm cache, Go module + build cache | Faster runs |
 
-### 2.8 Dependabot — `.github/dependabot.yml`
+### 2.9 Dependabot — `.github/dependabot.yml`
 
 Opens small PRs weekly to update dependencies. Each PR goes through the same CI.
 
@@ -167,14 +183,14 @@ Opens small PRs weekly to update dependencies. Each PR goes through the same CI.
 | npm | `/frontend` |
 | Go modules | `/backend` |
 
-### 2.9 Branch protection on `main`
+### 2.10 Branch protection on `main`
 
 CI only *reports*; branch protection *enforces*. US-7.2 says "PR cannot be merged if any check fails" — that only becomes true with this repo setting:
 
 | Rule | Value |
 |:--|:--|
 | Require a pull request before merging | On |
-| Required status checks | `frontend`, `backend`, `migrations`, `security`, `analyze (javascript-typescript)`, `analyze (go)` |
+| Required status checks | `frontend`, `backend`, `migrations`, `security`, `container`, `analyze (javascript-typescript)`, `analyze (go)` |
 | Require branch to be up to date before merging | On |
 
 Turn it on **after** `ci.yml` has passed once, so the check names exist.
@@ -190,7 +206,7 @@ Each of these is wired in by the PR that creates its trigger.
 | **Vitest** (`npm test`) | First frontend unit test | Hooks and components (e.g. optimistic wishlist, cart merge) | `frontend` |
 | **`sqlc diff`** | First `backend/sqlc.yaml` | Generated Go code matches each feature's `queries.sql` — no hand edits, no stale code | `backend` |
 | **Playwright smoke test** | Backend has the mock payment adapter + seed data | Login → browse → checkout → key reveal end to end (specs.md §7, §8). Database via Testcontainers (§2.3) | new `e2e` job; upload traces only on failure |
-| **Hadolint** + **Trivy image scan** | First Dockerfile | Dockerfile best practices; vulnerable OS packages in the image | `security` |
+| **Hadolint** | First Dockerfile | Dockerfile best practices (the Trivy image scan already runs, §2.6) | `container` |
 
 ---
 
@@ -216,8 +232,11 @@ Some checks need Claude and can't run in GitHub Actions; some are too slow or ne
 | Go race + integration tests | ✅ needs Docker running (Testcontainers) | ✅ always |
 | CodeQL | — | ✅ |
 | Migrations on fresh DB | — | ✅ |
-| Gitleaks | ✅ if installed | ✅ |
-| Dependency vulnerabilities | Trivy (if installed) | `govulncheck` + `npm audit` |
+| Gitleaks | ✅ | ✅ |
+| Dependency vulnerabilities | Trivy `fs` | Trivy `fs` + `govulncheck` + `npm audit` |
+| Container image scan | Trivy `image` (when a Dockerfile exists) | ✅ `container` job |
+| Dockerfile lint | Hadolint (when a Dockerfile exists) | Added with the first Dockerfile (§3) |
+| CodeScene | ✅ if the MCP is available | — |
 | Local Postgres for running the app | `docker compose up -d` ([compose.yaml](../compose.yaml)) — not used by tests | — |
 | Spec-compliance subagent | ✅ | — needs Claude |
 | Built-in `/security-review` + `/sentry-security-review` | ✅ | — needs Claude |
@@ -241,5 +260,4 @@ Some checks need Claude and can't run in GitHub Actions; some are too slow or ne
 ## Open decisions
 
 1. **Postgres version** — confirm Render offers Postgres 19; this doc uses the latest stable release.
-2. **ESLint existing errors** — fix all in the first CI PR, or report first and decide.
-3. **Branch protection** — needs the repo owner's approval to change repository settings.
+2. **Branch protection** — the repo owner turns it on in GitHub settings (§2.10); this session's GitHub access can't change it.
