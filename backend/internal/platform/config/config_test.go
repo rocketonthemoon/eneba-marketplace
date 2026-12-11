@@ -1,6 +1,8 @@
 package config_test
 
 import (
+	"bytes"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -14,8 +16,14 @@ func validEnv() map[string]string {
 		"FRONTEND_ORIGIN":    "http://localhost:5173",
 		"PAYMENT_PROVIDER":   "mock",
 		"TRUSTED_PROXY_HOPS": "0",
+		// Test-only secrets: 32 bytes of 0x01 and 0x02.
+		"KEY_ENCRYPTION_SECRET":  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+		"KEY_ENCRYPTION_VERSION": "1",
+		"KEY_HASH_SECRET":        "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
 	}
 }
+
+func repeat(b byte) []byte { return bytes.Repeat([]byte{b}, 32) }
 
 func getenv(m map[string]string) func(string) string {
 	return func(k string) string { return m[k] }
@@ -28,15 +36,18 @@ func TestLoad_Valid(t *testing.T) {
 		t.Fatalf("Load() error = %v", err)
 	}
 	want := config.Config{
-		AppEnv:             "dev",
-		DatabaseURL:        "postgres://eneba:eneba@localhost:5432/eneba?sslmode=disable",
-		FrontendOrigin:     "http://localhost:5173",
-		PaymentProvider:    "mock",
-		TrustedProxyHops:   0,
-		Port:               "8080",
-		RateLimitPerMinute: 60,
+		AppEnv:               "dev",
+		DatabaseURL:          "postgres://eneba:eneba@localhost:5432/eneba?sslmode=disable",
+		FrontendOrigin:       "http://localhost:5173",
+		PaymentProvider:      "mock",
+		TrustedProxyHops:     0,
+		Port:                 "8080",
+		RateLimitPerMinute:   60,
+		KeyEncryptionSecret:  repeat(1),
+		KeyEncryptionVersion: 1,
+		KeyHashSecret:        repeat(2),
 	}
-	if cfg != want {
+	if !reflect.DeepEqual(cfg, want) {
 		t.Errorf("Load() = %+v, want %+v", cfg, want)
 	}
 }
@@ -58,6 +69,17 @@ func TestLoad_RateLimitOverride(t *testing.T) {
 	cfg, err := config.Load(getenv(env))
 	if err != nil || cfg.RateLimitPerMinute != 120 {
 		t.Fatalf("Load() = %+v, %v; want 120 per minute", cfg, err)
+	}
+}
+
+func TestLoad_PreviousKeySecret(t *testing.T) {
+	t.Parallel()
+	env := validEnv()
+	env["KEY_ENCRYPTION_VERSION"] = "2"
+	env["KEY_ENCRYPTION_SECRET_PREVIOUS"] = "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+	cfg, err := config.Load(getenv(env))
+	if err != nil || cfg.KeyEncryptionVersion != 2 || !bytes.Equal(cfg.KeyEncryptionSecretPrevious, repeat(3)) {
+		t.Fatalf("Load() = %+v, %v; want version 2 and the previous secret", cfg, err)
 	}
 }
 
@@ -86,6 +108,18 @@ func TestLoad_Rejects(t *testing.T) {
 		{name: "bad PORT", change: map[string]string{"PORT": "eighty"}, wantErr: []string{"PORT"}},
 		{name: "zero RATE_LIMIT_PER_MINUTE", change: map[string]string{"RATE_LIMIT_PER_MINUTE": "0"}, wantErr: []string{"RATE_LIMIT_PER_MINUTE"}},
 		{name: "non-numeric RATE_LIMIT_PER_MINUTE", change: map[string]string{"RATE_LIMIT_PER_MINUTE": "lots"}, wantErr: []string{"RATE_LIMIT_PER_MINUTE"}},
+		// Key secrets (edge case 6.3: fail fast).
+		{name: "missing KEY_ENCRYPTION_SECRET", change: map[string]string{"KEY_ENCRYPTION_SECRET": ""}, wantErr: []string{"KEY_ENCRYPTION_SECRET"}},
+		{name: "missing KEY_ENCRYPTION_VERSION", change: map[string]string{"KEY_ENCRYPTION_VERSION": ""}, wantErr: []string{"KEY_ENCRYPTION_VERSION"}},
+		{name: "missing KEY_HASH_SECRET", change: map[string]string{"KEY_HASH_SECRET": ""}, wantErr: []string{"KEY_HASH_SECRET"}},
+		{name: "key secret not base64", change: map[string]string{"KEY_ENCRYPTION_SECRET": "not base64!"}, wantErr: []string{"KEY_ENCRYPTION_SECRET", "base64"}},
+		{name: "key secret too short", change: map[string]string{"KEY_ENCRYPTION_SECRET": "AQEBAQEBAQEBAQEBAQEBAQ=="}, wantErr: []string{"KEY_ENCRYPTION_SECRET", "32 bytes"}},
+		{name: "hash secret too short", change: map[string]string{"KEY_HASH_SECRET": "AQEBAQEBAQEBAQEBAQEBAQ=="}, wantErr: []string{"KEY_HASH_SECRET", "32 bytes"}},
+		{name: "hash secret equals key secret", change: map[string]string{"KEY_HASH_SECRET": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="}, wantErr: []string{"KEY_HASH_SECRET", "differ"}},
+		{name: "version 0", change: map[string]string{"KEY_ENCRYPTION_VERSION": "0"}, wantErr: []string{"KEY_ENCRYPTION_VERSION"}},
+		{name: "version 256", change: map[string]string{"KEY_ENCRYPTION_VERSION": "256"}, wantErr: []string{"KEY_ENCRYPTION_VERSION"}},
+		{name: "previous secret at version 1", change: map[string]string{"KEY_ENCRYPTION_SECRET_PREVIOUS": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="}, wantErr: []string{"KEY_ENCRYPTION_SECRET_PREVIOUS"}},
+		{name: "previous secret too short", change: map[string]string{"KEY_ENCRYPTION_VERSION": "2", "KEY_ENCRYPTION_SECRET_PREVIOUS": "AQEBAQEBAQEBAQEBAQEBAQ=="}, wantErr: []string{"KEY_ENCRYPTION_SECRET_PREVIOUS"}},
 		// Production guards (edge case 6.3, operations.md §1).
 		{
 			name:    "mock payments in production",
@@ -101,6 +135,11 @@ func TestLoad_Rejects(t *testing.T) {
 			name:    "database with no sslmode in production",
 			change:  map[string]string{"APP_ENV": "production", "PAYMENT_PROVIDER": "stripe", "DATABASE_URL": "postgres://u:p@db/x"},
 			wantErr: []string{"DATABASE_URL"},
+		},
+		{
+			name:    "the example key secrets in production",
+			change:  map[string]string{"APP_ENV": "production", "PAYMENT_PROVIDER": "stripe", "DATABASE_URL": "postgres://u:p@db/x?sslmode=require"},
+			wantErr: []string{"KEY_ENCRYPTION_SECRET", "KEY_HASH_SECRET", "example"},
 		},
 		{
 			name:    "sslmode=prefer in production",
@@ -136,6 +175,8 @@ func TestLoad_ProductionAccepted(t *testing.T) {
 		env["PAYMENT_PROVIDER"] = "stripe"
 		env["FRONTEND_ORIGIN"] = "https://eneba.example"
 		env["DATABASE_URL"] = "postgres://u:p@db/x?sslmode=" + mode
+		env["KEY_ENCRYPTION_SECRET"] = "q83vASNFZ4mrze8BI0VniavN7wEjRWeJq83vASNFZ4k=" // not one repeated byte
+		env["KEY_HASH_SECRET"] = "ESIzRFVmd4iZqrvM3e7/ABEiM0RVZneImaq7zN3u/wA="
 		if _, err := config.Load(getenv(env)); err != nil {
 			t.Errorf("sslmode=%s: Load() error = %v", mode, err)
 		}
@@ -149,8 +190,10 @@ func TestLoad_ErrorHidesSecrets(t *testing.T) {
 	env["APP_ENV"] = "production"
 	env["PAYMENT_PROVIDER"] = "stripe"
 	env["DATABASE_URL"] = "postgres://u:supersecret@db/x?sslmode=disable"
+	env["KEY_ENCRYPTION_SECRET"] = "c3VwZXJzZWNyZXRrZXk=" // base64, but the wrong length
+	env["KEY_HASH_SECRET"] = "supersecret!"               // not base64
 	_, err := config.Load(getenv(env))
-	if err == nil || strings.Contains(err.Error(), "supersecret") {
+	if err == nil || strings.Contains(err.Error(), "supersecret") || strings.Contains(err.Error(), "c3VwZXJz") {
 		t.Fatalf("error = %v; want an error without the password", err)
 	}
 }

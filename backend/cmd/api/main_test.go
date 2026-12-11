@@ -81,6 +81,10 @@ func serveEnv(dsn, port string) map[string]string {
 		"PAYMENT_PROVIDER":   "mock",
 		"TRUSTED_PROXY_HOPS": "0",
 		"PORT":               port,
+		// Test-only secrets: 32 bytes of 0x01 and 0x02.
+		"KEY_ENCRYPTION_SECRET":  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+		"KEY_ENCRYPTION_VERSION": "1",
+		"KEY_HASH_SECRET":        "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
 	}
 }
 

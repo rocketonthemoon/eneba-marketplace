@@ -51,6 +51,7 @@ flowchart LR
 |:--|:--|
 | `FRONTEND_ORIGIN` | `https://eneba-web.onrender.com` — exactly, no trailing slash |
 | `DATABASE_URL` | Leave a placeholder for now (e.g. `postgres://pending`). The database doesn't exist yet |
+| `KEY_ENCRYPTION_SECRET` · `KEY_HASH_SECRET` | Two **different** values, each from `openssl rand -base64 32`. Save both in the team password manager first: if the encryption secret is lost, every stored key is unreadable |
 
 4. Apply. The static site and the database should come up; the API's first deploy fails until step 2. That is expected.
 
