@@ -18,10 +18,10 @@ All secrets and settings come from environment variables — never from code ([G
 
 | Variable | Used by | Required | Example / notes |
 |:--|:--|:--|:--|
-| `APP_ENV` | Backend, seed | Yes | `dev`, `test` or `production`. In `production` the config loader refuses `PAYMENT_PROVIDER=mock` (it would hand out keys for free) and any `DATABASE_URL` without `sslmode=require` or stricter |
+| `APP_ENV` | Backend, seed | Yes | `dev`, `test` or `production`. In `production` the config loader refuses `PAYMENT_PROVIDER=mock` (it would hand out keys for free), any `DATABASE_URL` without `sslmode=require` or stricter, and key secrets that are one repeated byte, like the public fake values in `.env.example` |
 | `DATABASE_URL` | Backend, seed | Yes | `postgres://eneba:eneba@localhost:5432/eneba?sslmode=disable` locally; TLS required in production |
 | `KEY_ENCRYPTION_SECRET` · `KEY_ENCRYPTION_VERSION` | Backend, seed | Yes | 32 random bytes, base64, and its version number (1–255). Encrypts keys (AES-256-GCM); the version is the first byte of every ciphertext ([ER](./ER/database-schema.md)) |
-| `KEY_ENCRYPTION_SECRET_PREVIOUS` | Backend | Only during a rotation | The old secret, used to decrypt keys that still carry the old version byte |
+| `KEY_ENCRYPTION_SECRET_PREVIOUS` | Backend | Only during a rotation | The old secret, used to decrypt keys that still carry the old version byte. It decrypts version `KEY_ENCRYPTION_VERSION − 1`, so it needs version 2 or more |
 | `KEY_HASH_SECRET` | Backend, seed | Yes | 32 random bytes, base64. HMAC-SHA256 for duplicate-key detection. Separate from the encryption secret |
 | `GOOGLE_CLIENT_ID` · `GOOGLE_CLIENT_SECRET` | Backend | Yes | Google OAuth app |
 | `OAUTH_STATE_SECRET` | Backend | Yes | 32 random bytes, base64. Signs the short-lived OAuth `state` cookie ([api-conventions.md §4](./api-conventions.md)) |

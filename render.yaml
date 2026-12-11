@@ -38,6 +38,14 @@ services:
       # 0 until measured with GET /api/diag/forwarded (runbook, check 2).
       - key: TRUSTED_PROXY_HOPS
         value: "0"
+      # Key encryption and hashing: base64 of 32 random bytes each, different
+      # from each other, also kept in the team password manager (operations.md §1).
+      - key: KEY_ENCRYPTION_SECRET
+        sync: false
+      - key: KEY_ENCRYPTION_VERSION
+        value: "1"
+      - key: KEY_HASH_SECRET
+        sync: false
 
   # Frontend: the Vite SPA as a static site.
   - type: web
