@@ -23,10 +23,16 @@ Skills are **instructions that run with the agent's full permissions**. That's w
 | [`getsentry/skills`](https://github.com/getsentry/skills) | `sentry-security-review` (1) | OWASP-based security review before every push ([CLAUDE.md](../CLAUDE.md)) |
 | [`samber/cc-skills-golang`](https://github.com/samber/cc-skills-golang) | All `golang-*` skills (46) | Go code style, errors, concurrency, database, testing, security, CI, performance, debugging |
 | [`vercel-labs/agent-skills`](https://github.com/vercel-labs/agent-skills) | `vercel-react-best-practices` (1) | React performance: avoiding request waterfalls, bundle size, re-renders |
+| [`0xbigboss/claude-code`](https://github.com/0xbigboss/claude-code) | `typescript-best-practices` (1) | TypeScript idioms: discriminated unions, branded ids, exhaustive switches, runtime validation |
 
 `sentry-security-review` is the upstream `security-review` skill, renamed so it doesn't clash with Claude Code's built-in `/security-review`.
 
 **React skill and our stack:** our frontend is a React SPA built with **Vite, not Next.js**. The skill's client-side, re-render, bundle and JavaScript rules apply. Its Next.js-only rules (server components, `server-` rules, `next/dynamic`) don't, so ignore them. Use plain `React.lazy` for code splitting instead.
+
+**TypeScript skill notes:**
+
+- It says to pair with `react-best-practices`. Ours is named **`vercel-react-best-practices`**.
+- It recommends **Zod** and **type-fest**. Neither is a project dependency. Adding one is a new package, so it needs a report and approval first ([CLAUDE.md](../CLAUDE.md)). Until then, the type-level patterns (unions, branded ids, `never` checks) apply on their own.
 
 ### The Go skills, grouped
 
@@ -73,6 +79,9 @@ npx skills add samber/cc-skills-golang --skill golang-testing --agent claude-cod
 
 # The React skill (a full GitHub URL works too)
 npx skills add https://github.com/vercel-labs/agent-skills --skill vercel-react-best-practices --agent claude-code --yes
+
+# The TypeScript skill
+npx skills add https://github.com/0xbigboss/claude-code --skill typescript-best-practices --agent claude-code --yes
 ```
 
 **Example:** the command that installed the Go skills:
