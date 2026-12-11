@@ -1,0 +1,245 @@
+# CI Pipeline
+
+What runs automatically on every pull request, what we add later, and when.
+
+**Related docs:** [specs.md §7](./specs.md) · [userstories/07-infrastructure.md (US-7.2)](./userstories/07-infrastructure.md) · [project-structure.md](./project-structure.md) · [CLAUDE.md pre-push checks](../CLAUDE.md)
+
+---
+
+## Why this matters
+
+CI (continuous integration) is the robot reviewer that runs on every pull request. It catches mistakes before they reach `main`.
+
+For this project the stakes are concrete:
+
+- **Money and keys.** A broken checkout lock or webhook dedup can hand two buyers the same key or charge someone twice. The race and dedup tests (US-7.2) must run on every change.
+- **Secrets.** The app handles payment webhook secrets and `KEY_ENCRYPTION_SECRET`. One leaked key is expensive.
+- **Free tier, small team.** CI must be fast and free (GitHub Actions minutes), and must not need paid services.
+
+**Before this setup there was no CI at all.** PR #2 was merged with no automated checks.
+
+---
+
+## 1. The plan at a glance
+
+| Phase | What | Trigger to add it |
+|:--|:--|:--|
+| **Now** | Build, lint, type check, Go tests with race detector (integration tests via Testcontainers), migrations, secret scan, dependency vulnerability scan, CodeQL, Dependabot, branch protection | Immediately — all of these work on the code that exists today |
+| **When code exists** | Vitest, `sqlc diff`, Playwright smoke test, Hadolint | The first test / `sqlc.yaml` / runnable checkout flow / Dockerfile |
+| **Later (scale)** | Deploy and backup workflows, path filters, coverage, merge queue | Deploy secrets exist, CI gets slow, or team grows |
+
+```mermaid
+flowchart LR
+    pr([Pull request or push to main]) --> fe[frontend job]
+    pr --> be[backend job]
+    pr --> mig[migrations job]
+    pr --> sec[security job]
+    pr --> cql[CodeQL workflow]
+    fe --> gate{All green?}
+    be --> gate
+    mig --> gate
+    sec --> gate
+    cql --> gate
+    gate -- Yes --> merge([Merge allowed])
+    gate -- No --> block([Merge blocked<br/>branch protection])
+```
+
+---
+
+## 2. Now — `ci.yml`
+
+One workflow file, four jobs that run in parallel (plus the separate CodeQL workflow, §2.6). Each job has one responsibility so a red check tells you immediately *where* the problem is.
+
+### 2.1 `frontend` job
+
+| Step | Command | Why |
+|:--|:--|:--|
+| Install | `npm ci` | Exact versions from `package-lock.json` |
+| Lint | `npm run lint` (ESLint) | Catches unsafe patterns (e.g. `dangerouslySetInnerHTML`) and bugs; required by CLAUDE.md pre-push |
+| Type check + build | `npm run build` (`tsc && vite build`) | A type error or broken import fails here (US-7.2) |
+| Dependency audit | `npm audit --audit-level=high` | Fails on known high/critical vulnerabilities in npm packages |
+
+ESLint uses a minimal flat config (`frontend/eslint.config.js`): the recommended JavaScript and TypeScript rules plus the React hooks rules.
+
+### 2.2 `backend` job
+
+No database is configured in the job. Integration tests start their own Postgres with **Testcontainers** (§2.3), and GitHub's runners already have Docker.
+
+| Step | Command | Why |
+|:--|:--|:--|
+| Format check | `test -z "$(gofmt -l .)"` | Unformatted code fails instead of causing noisy diffs later |
+| Module tidy check | `go mod tidy && git diff --exit-code -- go.mod go.sum` | `go.mod` matches the imports actually used |
+| Lint | `golangci-lint run ./...` | Static analysis (US-7.2) |
+| Vet | `go vet ./...` | Compiler-level suspicious-code checks (US-7.2) |
+| Vulnerability scan | `govulncheck ./...` | Official Go tool: flags vulnerable dependencies **that our code actually calls** |
+| Test | `go test -race ./...` | Runs unit + integration tests: last-key race, webhook dedup, invalid HMAC, expired/banned session (US-7.2) |
+
+### 2.3 Integration tests use Testcontainers
+
+**Testcontainers** is a library that starts a real Docker container from inside a test and removes it afterwards. We use it so integration tests run the **same way on a laptop and in CI**: the only requirement is Docker. There is no shared database to set up, and no test is ever skipped.
+
+How it works (`backend/internal/platform/database/dbtest`):
+
+```mermaid
+sequenceDiagram
+    participant T as Test
+    participant H as dbtest helper
+    participant D as Docker
+    T->>H: dbtest.NewDatabase(t)
+    alt first call in this package
+        H->>D: start postgres:19, run db/migrations/*.sql in order
+        D-->>H: ready (a broken migration fails here)
+    end
+    H->>D: CREATE DATABASE test_N TEMPLATE eneba
+    H-->>T: connection string for test_N
+    T->>T: run the test against its own database
+    T->>H: test ends → DROP DATABASE test_N
+```
+
+**Example — an integration test:**
+
+```go
+func TestMain(m *testing.M) { dbtest.Main(m) } // removes the container at the end
+
+func TestCheckoutLastKeyRace(t *testing.T) {
+    t.Parallel()
+    dsn := dbtest.NewDatabase(t) // fresh, fully migrated database just for this test
+    // open a pgx pool with dsn and run two checkouts at once…
+}
+```
+
+| Property | Result |
+|:--|:--|
+| One container per Go package | Startup cost (~2–5 s) is paid once, not per test |
+| One database per test, copied from a migrated template | Tests don't see each other's rows and can run with `t.Parallel()` |
+| Real Postgres 19, same as production | Row locks (`FOR UPDATE SKIP LOCKED`) and constraints behave exactly as on Render |
+
+**E2E tests (Playwright) use Testcontainers too**, through its Node library (`testcontainers` + `@testcontainers/postgresql`). Playwright's global setup starts Postgres, applies migrations and seeds, starts the API against it, and tears everything down after the run. These packages are added with the first Playwright test (§3).
+
+### 2.4 `migrations` job
+
+| Step | Why |
+|:--|:--|
+| Apply every `db/migrations/*.sql`, in filename order, to a **fresh** Postgres | Proves a brand-new database can be built from scratch (specs.md §7) — the same thing Render does on a new instance |
+
+This passes trivially until `001_init.sql` exists, then starts guarding real work.
+
+### 2.5 `security` job
+
+| Step | Tool | Why |
+|:--|:--|:--|
+| Secret scan | **Gitleaks** over the full git history | Blocks commits containing API keys, tokens, private keys |
+
+> CLAUDE.md also lists **Trivy**. For this repo, `govulncheck` + `npm audit` cover the same dependency risk with less noise. Trivy becomes useful once there is a Dockerfile/container image (see §3).
+
+### 2.6 CodeQL — `codeql.yml`
+
+CodeQL is GitHub's static security analysis: it reads the code and looks for injection, unsafe data flows and similar bugs. It is **free because the repo is public**.
+
+| Setting | Value | Why |
+|:--|:--|:--|
+| Languages | `javascript-typescript` (no build needed) and `go` (built with `go build ./...`) | Both halves of the app |
+| Query suite | `security-extended` | More security rules than the default, still low noise |
+| Triggers | Pull requests, push to `main`, weekly (Monday) | The weekly run catches newly published rules on unchanged code |
+| Permissions | `security-events: write` and `actions: read` on the job only | Upload results to the Security tab; read workflow run info |
+
+Findings appear on the PR and in **Security → Code scanning**.
+
+### 2.7 Shared settings for every job
+
+| Setting | Value | Why |
+|:--|:--|:--|
+| Triggers | `pull_request` + `push` to `main` | US-7.2 |
+| Permissions | `contents: read` only | A compromised step can't push or change the repo |
+| Concurrency | Cancel older runs on the same branch | A new push makes the old run useless; saves free minutes |
+| Timeouts | 10 minutes per job (15 for `backend`, which pulls the Postgres image; 20 for CodeQL) | A hung job fails fast instead of burning minutes |
+| Action pinning | Every third-party action pinned to a full commit SHA | A hijacked action tag can't inject code (supply-chain safety) |
+| Versions | **Latest stable everywhere**: Node 26 LTS · Go 1.27 (from `backend/go.mod`) · **Postgres 19** · latest golangci-lint, govulncheck and Gitleaks | Dependabot bumps actions, npm and Go modules. Tool versions pinned inside `ci.yml` (golangci-lint, govulncheck, Gitleaks) and image tags are bumped by hand. Postgres must also be offered by Render — confirm |
+| Caching | npm cache, Go module + build cache | Faster runs |
+
+### 2.8 Dependabot — `.github/dependabot.yml`
+
+Opens small PRs weekly to update dependencies. Each PR goes through the same CI.
+
+| Ecosystem | Folder |
+|:--|:--|
+| GitHub Actions | `/` (keeps the pinned SHAs current) |
+| npm | `/frontend` |
+| Go modules | `/backend` |
+
+### 2.9 Branch protection on `main`
+
+CI only *reports*; branch protection *enforces*. US-7.2 says "PR cannot be merged if any check fails" — that only becomes true with this repo setting:
+
+| Rule | Value |
+|:--|:--|
+| Require a pull request before merging | On |
+| Required status checks | `frontend`, `backend`, `migrations`, `security`, `analyze (javascript-typescript)`, `analyze (go)` |
+| Require branch to be up to date before merging | On |
+
+Turn it on **after** `ci.yml` has passed once, so the check names exist.
+
+---
+
+## 3. When the code exists
+
+Each of these is wired in by the PR that creates its trigger.
+
+| Add | Trigger | What it checks | Job |
+|:--|:--|:--|:--|
+| **Vitest** (`npm test`) | First frontend unit test | Hooks and components (e.g. optimistic wishlist, cart merge) | `frontend` |
+| **`sqlc diff`** | First `backend/sqlc.yaml` | Generated Go code matches each feature's `queries.sql` — no hand edits, no stale code | `backend` |
+| **Playwright smoke test** | Backend has the mock payment adapter + seed data | Login → browse → checkout → key reveal end to end (specs.md §7, §8). Database via Testcontainers (§2.3) | new `e2e` job; upload traces only on failure |
+| **Hadolint** + **Trivy image scan** | First Dockerfile | Dockerfile best practices; vulnerable OS packages in the image | `security` |
+
+---
+
+## 4. Later — when scale or deployment demands it
+
+| Add | Trigger | Notes |
+|:--|:--|:--|
+| **`deploy.yml`** | Render deploy hook URLs stored as GitHub secrets | Runs on green `main` only; calls the frontend and backend deploy hooks (specs.md §7) |
+| **`backup.yml`** | R2 credentials + `DATABASE_URL` stored as secrets | Nightly `pg_dump \| gzip` → R2 `backups/pg-YYYY-MM-DD.sql.gz` (specs.md §7). Stretch goal in [scope.md](./scope.md) |
+| **Path filters** | CI takes more than ~5 minutes | Run only the `frontend` or `backend` job when only that side changed |
+| **Coverage report** | Team agrees on a coverage target | Upload `go test -coverprofile` / Vitest coverage as an artifact or PR comment |
+| **Merge queue** | Several PRs merge per day and "update branch" becomes a bottleneck | GitHub re-tests the combined result before each merge |
+
+---
+
+## 5. Where each check runs
+
+Some checks need Claude and can't run in GitHub Actions; some are too slow or need secrets locally. This table is the full picture.
+
+| Check | Local pre-push ([CLAUDE.md](../CLAUDE.md)) | CI |
+|:--|:--|:--|
+| Lint, type check, build, unit tests | ✅ | ✅ |
+| Go race + integration tests | ✅ needs Docker running (Testcontainers) | ✅ always |
+| CodeQL | — | ✅ |
+| Migrations on fresh DB | — | ✅ |
+| Gitleaks | ✅ if installed | ✅ |
+| Dependency vulnerabilities | Trivy (if installed) | `govulncheck` + `npm audit` |
+| Local Postgres for running the app | `docker compose up -d` ([compose.yaml](../compose.yaml)) — not used by tests | — |
+| Spec-compliance subagent | ✅ | — needs Claude |
+| Built-in `/security-review` + `/sentry-security-review` | ✅ | — needs Claude |
+| UI screenshots for approval | ✅ | — needs the user |
+
+---
+
+## 6. Limits and upgrade path
+
+| Limit of this setup | What to switch to |
+|:--|:--|
+| GitHub free minutes (2,000/month on private repos) | Path filters first; then self-hosted runner or paid minutes |
+| One Postgres version tested | Matrix over two versions only if Render's version changes |
+| Each Go package starts its own Postgres container | Fine for a handful of packages. If startup time adds up, share one container across packages (Testcontainers reuse) or move integration tests into one package |
+| Anonymous Docker Hub pulls are rate-limited | Log in to Docker Hub in CI, or pull the image from a mirror such as `public.ecr.aws/docker/library/postgres` |
+| Playwright on every PR gets slow | Run the full e2e suite nightly; keep one smoke test per PR |
+| Single repo-wide `ci.yml` grows long | Split into reusable workflows (`frontend.yml`, `backend.yml`) called from `ci.yml` |
+
+---
+
+## Open decisions
+
+1. **Postgres version** — confirm Render offers Postgres 19; this doc uses the latest stable release.
+2. **ESLint existing errors** — fix all in the first CI PR, or report first and decide.
+3. **Branch protection** — needs the repo owner's approval to change repository settings.

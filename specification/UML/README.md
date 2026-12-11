@@ -7,13 +7,13 @@
 
 All diagrams are [Mermaid](https://mermaid.js.org/) code blocks, so they render directly on GitHub.
 
-> **Source of truth:** [`specification/`](../specification/). These diagrams are derived from it. If a diagram and a spec disagree, the spec wins — fix the diagram.
+> **Source of truth:** [`specification/`](../). These diagrams are derived from it. If a diagram and a spec disagree, the spec wins — fix the diagram.
 
 ---
 
 ## Scope
 
-Diagrams cover **only the MVP buying flow** defined in [scope.md](../specification/scope.md) and the [user stories](../specification/userstories/README.md): sign in → browse → buy → reveal key, plus buyer account and infrastructure.
+Diagrams cover **only the MVP buying flow** defined in [scope.md](../scope.md) and the [user stories](../userstories/README.md): sign in → browse → buy → reveal key, plus buyer account and infrastructure.
 
 | In these diagrams | Not drawn (deferred in scope.md) |
 |:--|:--|

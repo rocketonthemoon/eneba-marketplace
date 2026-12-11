@@ -2,7 +2,7 @@
 
 **Why this matters:** Shows where ownership and status are checked relative to decryption — both checks happen **before** the key is ever decrypted.
 
-**Sources:** [05-key-reveal.md](../../specification/userstories/05-key-reveal.md) · [edge-cases.md §6](../../specification/edge-cases.md)
+**Sources:** [05-key-reveal.md](../../userstories/05-key-reveal.md) · [edge-cases.md §6](../../edge-cases.md)
 
 ---
 

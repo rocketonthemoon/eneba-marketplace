@@ -2,7 +2,7 @@
 
 **Why this matters:** Shows the optimistic UI update happening *before* the server answers, and the idempotent insert that makes retries safe.
 
-**Sources:** [03-wishlist.md](../../specification/userstories/03-wishlist.md) · [edge-cases.md §3](../../specification/edge-cases.md)
+**Sources:** [03-wishlist.md](../../userstories/03-wishlist.md) · [edge-cases.md §3](../../edge-cases.md)
 
 ---
 

@@ -2,7 +2,7 @@
 
 **Why this matters:** Every protected feature (wishlist, cart, orders, key reveal) depends on knowing who the buyer is. These diagrams show every path a sign-in, sign-out, or session check can take, including the failure paths.
 
-**Sources:** [01-auth.md](../../specification/userstories/01-auth.md) · [edge-cases.md §1](../../specification/edge-cases.md) · [event-sourcing.md §1](../../specification/event-sourcing.md)
+**Sources:** [01-auth.md](../../userstories/01-auth.md) · [edge-cases.md §1](../../edge-cases.md) · [event-sourcing.md §1](../../event-sourcing.md)
 
 > **How to read these:** rounded boxes = start/end, rectangles = actions, diamonds = decisions. Colors show *who* does the step (see the [legend](../README.md#legend)).
 

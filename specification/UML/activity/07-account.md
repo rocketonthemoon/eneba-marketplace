@@ -2,7 +2,7 @@
 
 **Why this matters:** The account is small in the MVP (profile and language), but it accepts free text from users, so it needs validation and XSS-safe handling.
 
-**Sources:** [06-account.md](../../specification/userstories/06-account.md) · [edge-cases.md §7](../../specification/edge-cases.md)
+**Sources:** [06-account.md](../../userstories/06-account.md) · [edge-cases.md §7](../../edge-cases.md)
 
 ---
 

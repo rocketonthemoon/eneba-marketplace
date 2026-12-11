@@ -1,8 +1,8 @@
 # Activity Diagrams — Cart & Checkout
 
-**Why this matters:** Checkout is where money and keys change hands. The diagrams show how the three checkout guarantees from [specs.md §5](../../specification/specs.md) are enforced: **no double charges, no duplicate keys, no lost money**.
+**Why this matters:** Checkout is where money and keys change hands. The diagrams show how the three checkout guarantees from [specs.md §5](../../specs.md) are enforced: **no double charges, no duplicate keys, no lost money**.
 
-**Sources:** [04-cart-checkout.md](../../specification/userstories/04-cart-checkout.md) · [edge-cases.md §4–5](../../specification/edge-cases.md) · [scope.md — Checkout flow](../../specification/scope.md) · [specs.md §5](../../specification/specs.md)
+**Sources:** [04-cart-checkout.md](../../userstories/04-cart-checkout.md) · [edge-cases.md §4–5](../../edge-cases.md) · [scope.md — Checkout flow](../../scope.md) · [specs.md §5](../../specs.md)
 
 ---
 

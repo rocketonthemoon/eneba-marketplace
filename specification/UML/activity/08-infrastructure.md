@@ -2,7 +2,7 @@
 
 **Why this matters:** On Render's free tier the backend sleeps after 15 minutes idle. These flows keep the site usable during cold starts and protect it from bots and broken deploys.
 
-**Sources:** [07-infrastructure.md](../../specification/userstories/07-infrastructure.md) · [edge-cases.md §8](../../specification/edge-cases.md) · [specs.md §4, §7](../../specification/specs.md)
+**Sources:** [07-infrastructure.md](../../userstories/07-infrastructure.md) · [edge-cases.md §8](../../edge-cases.md) · [specs.md §4, §7](../../specs.md)
 
 ---
 
@@ -40,7 +40,7 @@ flowchart TD
     class e429,corsNo,e503 err
 ```
 
-> The order in which middleware runs is not specified ([specs.md §1](../../specification/specs.md) only lists them). The order above is illustrative.
+> The order in which middleware runs is not specified ([specs.md §1](../../specs.md) only lists them). The order above is illustrative.
 
 ---
 

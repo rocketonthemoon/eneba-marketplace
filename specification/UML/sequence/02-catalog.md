@@ -2,7 +2,7 @@
 
 **Why this matters:** Shows exactly which calls the store page makes and how the backend decides between full-text and trigram search.
 
-**Sources:** [02-catalog.md](../../specification/userstories/02-catalog.md) · [search.md](../../specification/search.md) · [edge-cases.md §2](../../specification/edge-cases.md)
+**Sources:** [02-catalog.md](../../userstories/02-catalog.md) · [search.md](../../search.md) · [edge-cases.md §2](../../edge-cases.md)
 
 ---
 

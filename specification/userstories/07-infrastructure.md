@@ -27,8 +27,8 @@ Stories covering developer experience, CI, and deployment reliability.
 ### Acceptance Criteria
 
 - [ ] `ci.yml` runs on every PR and push to `main`.
-- [ ] Frontend job: `npm ci` → `npm run build` (TypeScript compilation + Vite build).
-- [ ] Backend job: `golangci-lint` → `go vet ./...` → `go test -race ./...` with an ephemeral Postgres service container.
+- [ ] Frontend job: `npm ci` → `npm run lint` → `npm run build` (TypeScript compilation + Vite build) → `npm audit`.
+- [ ] Backend job: `golangci-lint` → `go vet ./...` → `go test -race ./...`; integration tests start an ephemeral Postgres container with Testcontainers.
 - [ ] Backend tests include:
   - Concurrent 2-buyer last-key race test.
   - Duplicate webhook deduplication test.

@@ -2,7 +2,7 @@
 
 **Why this matters:** Search is how most buyers find a product. These diagrams show how a search request is cleaned up, which query runs, and what the buyer sees when nothing matches.
 
-**Sources:** [02-catalog.md](../../specification/userstories/02-catalog.md) · [search.md](../../specification/search.md) · [edge-cases.md §2](../../specification/edge-cases.md)
+**Sources:** [02-catalog.md](../../userstories/02-catalog.md) · [search.md](../../search.md) · [edge-cases.md §2](../../edge-cases.md)
 
 ---
 

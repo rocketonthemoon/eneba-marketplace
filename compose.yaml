@@ -1,0 +1,37 @@
+# Local development services — see specification/project-structure.md §1.
+#
+#   docker compose up -d        # start Postgres 19 (same major version as CI)
+#   docker compose down         # stop (data kept in the "pgdata" volume)
+#   docker compose down -v      # stop and wipe data (re-runs migrations on next up)
+#
+# Migrations in db/migrations/*.sql are applied automatically, in filename order,
+# the first time the database is created (empty volume).
+#
+# This database is for running the app locally. Tests do NOT use it: integration
+# and e2e tests start their own throwaway Postgres with Testcontainers, so
+# `go test -race ./...` only needs Docker running.
+#
+# Backend and frontend services will be added here once they have Dockerfiles.
+
+name: eneba-marketplace
+
+services:
+  postgres:
+    image: postgres:19
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-eneba}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eneba} # local-only default, never used outside this machine
+      POSTGRES_DB: ${POSTGRES_DB:-eneba}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432" # bound to localhost only
+    volumes:
+      - pgdata:/var/lib/postgresql # Postgres 18+ images keep data in a versioned subfolder here
+      - ./db/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:

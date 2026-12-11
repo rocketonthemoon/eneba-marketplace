@@ -2,7 +2,7 @@
 
 **Why this matters:** Once the buyer leaves for the payment page, the order is finished by events we don't control — webhooks that can arrive late, twice, or forged, and buyers who simply walk away. These diagrams show how each case ends safely.
 
-**Sources:** [04-cart-checkout.md](../../specification/userstories/04-cart-checkout.md) (US-4.4 – US-4.6) · [edge-cases.md §5](../../specification/edge-cases.md) · [event-sourcing.md §4](../../specification/event-sourcing.md) · [database-schema.md — Key Lifecycle](../../specification/ER/database-schema.md)
+**Sources:** [04-cart-checkout.md](../../userstories/04-cart-checkout.md) (US-4.4 – US-4.6) · [edge-cases.md §5](../../edge-cases.md) · [event-sourcing.md §4](../../event-sourcing.md) · [database-schema.md — Key Lifecycle](../../ER/database-schema.md)
 
 ---
 
@@ -56,7 +56,7 @@ flowchart TD
 - A replayed webhook is a no-op thanks to `webhook_events` (edge case 5.6).
 - A forged webhook never touches the database (edge case 5.7).
 - The buyer's money is never silently lost: if no keys are left, the order is flagged `NEEDS_FULFILLMENT` (edge case 5.5). Resolving it is an admin flow and **out of MVP scope**.
-- If the backend is cold-starting, the provider retries on `502`, so no payment is lost ([specs.md §4.1](../../specification/specs.md)).
+- If the backend is cold-starting, the provider retries on `502`, so no payment is lost ([specs.md §4.1](../../specs.md)).
 
 ---
 

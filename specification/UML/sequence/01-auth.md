@@ -2,7 +2,7 @@
 
 **Why this matters:** Sign-in touches four parties (browser, our API, Google, Postgres). Seeing the messages in order makes it clear where the CSRF check happens and where the session is created.
 
-**Sources:** [01-auth.md](../../specification/userstories/01-auth.md) · [edge-cases.md §1](../../specification/edge-cases.md) · [specs.md §4.3](../../specification/specs.md)
+**Sources:** [01-auth.md](../../userstories/01-auth.md) · [edge-cases.md §1](../../edge-cases.md) · [specs.md §4.3](../../specs.md)
 
 ---
 
