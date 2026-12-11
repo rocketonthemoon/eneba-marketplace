@@ -1,6 +1,6 @@
 // Package dbtest gives integration tests a real, migrated Postgres database.
 //
-// It uses Testcontainers: the first call to NewDatabase starts one postgres:16
+// It uses Testcontainers: the first call to NewDatabase starts one postgres:19
 // container for the whole test binary (one Go package) and runs every
 // db/migrations/*.sql file in order. Each test then gets its own fresh
 // database, copied from that migrated template, so tests never see each

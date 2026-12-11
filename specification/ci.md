@@ -48,7 +48,7 @@ flowchart LR
 
 ## 2. Now — `ci.yml`
 
-One workflow file, four jobs that run in parallel (plus the separate CodeQL workflow, §2.5). Each job has one responsibility so a red check tells you immediately *where* the problem is.
+One workflow file, four jobs that run in parallel (plus the separate CodeQL workflow, §2.6). Each job has one responsibility so a red check tells you immediately *where* the problem is.
 
 ### 2.1 `frontend` job
 
@@ -68,7 +68,7 @@ No database is configured in the job. Integration tests start their own Postgres
 | Step | Command | Why |
 |:--|:--|:--|
 | Format check | `test -z "$(gofmt -l .)"` | Unformatted code fails instead of causing noisy diffs later |
-| Module tidy check | `go mod tidy && git diff --exit-code go.mod go.sum` | `go.mod` matches the imports actually used |
+| Module tidy check | `go mod tidy && git diff --exit-code -- go.mod go.sum` | `go.mod` matches the imports actually used |
 | Lint | `golangci-lint run ./...` | Static analysis (US-7.2) |
 | Vet | `go vet ./...` | Compiler-level suspicious-code checks (US-7.2) |
 | Vulnerability scan | `govulncheck ./...` | Official Go tool: flags vulnerable dependencies **that our code actually calls** |
@@ -141,7 +141,7 @@ CodeQL is GitHub's static security analysis: it reads the code and looks for inj
 | Languages | `javascript-typescript` (no build needed) and `go` (built with `go build ./...`) | Both halves of the app |
 | Query suite | `security-extended` | More security rules than the default, still low noise |
 | Triggers | Pull requests, push to `main`, weekly (Monday) | The weekly run catches newly published rules on unchanged code |
-| Permissions | `security-events: write` on the job only | Needed to upload results to the Security tab |
+| Permissions | `security-events: write` and `actions: read` on the job only | Upload results to the Security tab; read workflow run info |
 
 Findings appear on the PR and in **Security → Code scanning**.
 
@@ -152,9 +152,9 @@ Findings appear on the PR and in **Security → Code scanning**.
 | Triggers | `pull_request` + `push` to `main` | US-7.2 |
 | Permissions | `contents: read` only | A compromised step can't push or change the repo |
 | Concurrency | Cancel older runs on the same branch | A new push makes the old run useless; saves free minutes |
-| Timeouts | 10 minutes per job (15 for `backend`, which pulls the Postgres image) | A hung job fails fast instead of burning minutes |
+| Timeouts | 10 minutes per job (15 for `backend`, which pulls the Postgres image; 20 for CodeQL) | A hung job fails fast instead of burning minutes |
 | Action pinning | Every third-party action pinned to a full commit SHA | A hijacked action tag can't inject code (supply-chain safety) |
-| Versions | **Latest stable everywhere**: Node 26 LTS · Go 1.27 (from `backend/go.mod`) · **Postgres 19** · latest golangci-lint and govulncheck | Dependabot keeps them current; Postgres must also be offered by Render — confirm |
+| Versions | **Latest stable everywhere**: Node 26 LTS · Go 1.27 (from `backend/go.mod`) · **Postgres 19** · latest golangci-lint, govulncheck and Gitleaks | Dependabot bumps actions, npm and Go modules. Tool versions pinned inside `ci.yml` (golangci-lint, govulncheck, Gitleaks) and image tags are bumped by hand. Postgres must also be offered by Render — confirm |
 | Caching | npm cache, Go module + build cache | Faster runs |
 
 ### 2.8 Dependabot — `.github/dependabot.yml`

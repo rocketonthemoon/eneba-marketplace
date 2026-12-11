@@ -222,7 +222,7 @@ Full detail — what runs now, what comes later, and why — is in [ci.md](./ci.
 
 ### On every PR and push to `main` (`ci.yml`)
 
-- **Frontend:** Install dependencies → build → Playwright smoke test
+- **Frontend:** Install dependencies → lint → build → dependency audit; Playwright smoke test added once the checkout flow runs end to end ([ci.md §3](./ci.md))
 - **Backend:** Lint (`golangci-lint`) → vet → `go test -race`; integration tests start an ephemeral Postgres container with Testcontainers (tests include concurrent key-locking races and duplicate webhook handling)
 - **Migrations:** Apply all SQL migrations to a fresh Postgres to verify they're clean
 

@@ -1,4 +1,4 @@
-# Weekly dependency update PRs — see specification/ci.md §2.6.
+# Weekly dependency update PRs — see specification/ci.md §2.8.
 version: 2
 updates:
   - package-ecosystem: github-actions
