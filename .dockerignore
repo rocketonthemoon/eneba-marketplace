@@ -1,0 +1,7 @@
+# Allowlist: only what backend/Dockerfile copies reaches the build context.
+# Keeps .env files, node_modules and git history out of every image.
+*
+!backend/
+!db/migrations/
+backend/**/*_test.go
+backend/**/testdata/
