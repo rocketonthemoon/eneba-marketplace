@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -90,16 +91,31 @@ func withAccessLog(next http.Handler, logger *slog.Logger, hops int) http.Handle
 			slog.String("route", info.route),
 			slog.Int("status", status),
 			slog.Int64("latency_ms", time.Since(start).Milliseconds()),
-			slog.String("client_ip", ClientIP(r, hops)),
+			slog.String("client_ip", logSafe(ClientIP(r, hops))),
 		}
-		if cid := r.Header.Get("X-Request-ID"); cid != "" {
-			if len(cid) > maxClientRequestID {
-				cid = cid[:maxClientRequestID]
-			}
+		if cid := clientRequestID(r); cid != "" {
 			attrs = append(attrs, slog.String("client_request_id", cid))
 		}
 		logger.LogAttrs(r.Context(), slog.LevelInfo, "request", attrs...)
 	})
+}
+
+// logSafe removes line breaks from a value that came from the request. The
+// JSON handler already escapes them; this keeps every log sink safe even if
+// the handler changes, and is what CodeQL recognises.
+func logSafe(s string) string {
+	s = strings.ReplaceAll(s, "\r", "")
+	return strings.ReplaceAll(s, "\n", "")
+}
+
+// clientRequestID returns the untrusted incoming X-Request-ID, made safe to
+// log: line breaks removed, at most maxClientRequestID bytes.
+func clientRequestID(r *http.Request) string {
+	cid := logSafe(r.Header.Get("X-Request-ID"))
+	if len(cid) > maxClientRequestID {
+		cid = cid[:maxClientRequestID]
+	}
+	return cid
 }
 
 // withRecovery turns a panic into 500 INTERNAL; the details go to the log only.

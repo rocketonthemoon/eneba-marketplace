@@ -80,6 +80,16 @@ X-Request-Id: 01a2673a-2550-7ec9-96ca-c63a77dbd188
     <li>Checkout PR: per-route 25 s deadline · Auth PR: <code>user_id</code> in the log · Catalog PR: <code>public, max-age=30</code></li>
   </ul>
 
+  <h2>Push 2 — CodeQL findings on the access log</h2>
+  <p>CodeQL flagged the access-log line twice: header data reaching a log ("clear-text logging") and request values in a log entry ("log injection"). The JSON log handler already escaped line breaks, so nothing could be injected, but the fix also makes the code stricter:</p>
+  <table>
+    <tr><th>Change</th><th>Why</th></tr>
+    <tr><td><code>X-Forwarded-For</code> is read as <code>r.Header["X-Forwarded-For"]</code></td><td>The same values; CodeQL recognises a named, non-secret header</td></tr>
+    <tr><td>The chosen entry must parse as an IP address, otherwise the TCP address is used</td><td>A malformed entry can't reach the log or, later, the rate limiter</td></tr>
+    <tr><td>Request-derived log values go through <code>logSafe</code> (removes CR and LF)</td><td>Safe for any log sink, not just the JSON handler</td></tr>
+  </table>
+  <p>Tests first: a non-IP entry, an IPv6 entry, and a request id containing line breaks.</p>
+
   <h2>Checks</h2>
   <table>
     <tr><th>Check</th><th>Result</th></tr>

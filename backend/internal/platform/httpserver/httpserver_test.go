@@ -316,6 +316,8 @@ func TestClientIP(t *testing.T) {
 		{"entries over several headers", 2, []string{"6.6.6.6, 203.0.113.7", "10.1.1.1"}, "203.0.113.7"},
 		{"fewer entries than hops: the TCP address", 3, []string{"203.0.113.7"}, "192.0.2.1"},
 		{"no header: the TCP address", 1, nil, "192.0.2.1"},
+		{"entry that is not an IP: the TCP address", 1, []string{"203.0.113.7\nfake"}, "192.0.2.1"},
+		{"IPv6 entry", 1, []string{"2001:db8::1"}, "2001:db8::1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -380,5 +382,20 @@ func TestOrigin_HeadIsExempt(t *testing.T) {
 	r.Header.Set("Origin", "https://evil.example")
 	if w := do(t, newTestHandler(t, nil), r); w.Code != http.StatusOK {
 		t.Errorf("HEAD status = %d, want 200", w.Code)
+	}
+}
+
+func TestAccessLog_StripsLineBreaksFromClientRequestID(t *testing.T) {
+	t.Parallel()
+	var logs bytes.Buffer
+	r := httptest.NewRequest("GET", "/ok", nil)
+	r.Header["X-Request-Id"] = []string{"abc\r\ndef"}
+	do(t, newTestHandler(t, &logs), r)
+	var line map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &line); err != nil {
+		t.Fatal(err)
+	}
+	if got := line["client_request_id"]; got != "abcdef" {
+		t.Errorf("client_request_id = %q, want line breaks removed", got)
 	}
 }
