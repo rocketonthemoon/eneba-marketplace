@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog — ccr-10ce5656-ork7t2 — UML diagrams</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>UML activity &amp; sequence diagrams</h1>
+  <p class="meta">Branch <code>ccr-10ce5656-ork7t2</code> · 2 commits · documentation only, no code changes</p>
+
+  <h2>Why</h2>
+  <p>The specs describe each flow in prose and tables. Diagrams let any team member follow a request end to end, and spot a missing branch before it turns into a bug. They are drawn only for the MVP buying flow in <code>specification/scope.md</code>.</p>
+
+  <h2>What changed</h2>
+  <table>
+    <tr><th>Path</th><th>Change</th></tr>
+    <tr><td><code>UML/README.md</code></td><td>Index, scope table (in vs deferred), color legend and a table of 9 spec gaps found while drawing</td></tr>
+    <tr><td><code>UML/activity/01–08-*.md</code></td><td>Activity diagrams for auth, catalog &amp; search, wishlist, cart &amp; checkout, payment &amp; fulfillment, key reveal, account, infrastructure</td></tr>
+    <tr><td><code>UML/sequence/01–08-*.md</code></td><td>Matching sequence diagrams for the same 8 areas</td></tr>
+  </table>
+  <p>The folder holds 51 Mermaid diagrams. All of them were rendered with mermaid-cli to confirm they parse. <span class="pill">0 code files touched</span></p>
+
+  <h2>How the folder is organized</h2>
+  <div class="mermaid">
+flowchart LR
+    spec["specification/<br/>source of truth"] --> readme["UML/README.md<br/>index + gaps"]
+    readme --> act["activity/<br/>all paths and decisions"]
+    readme --> seq["sequence/<br/>who talks to whom"]
+  </div>
+
+  <h2>Spec-compliance review</h2>
+  <p>As <code>CLAUDE.md</code> requires, a reviewer subagent checked every diagram against <code>specification/</code>. It found no out-of-scope flows. Everything it did flag was fixed in the second commit:</p>
+  <ul>
+    <li>Removed details the specs never define: order transitions out of <code>EXPIRED</code>, an OAuth start path, a cart batch query, and a unique constraint on username.</li>
+    <li>Re-revealing a key now returns the same value without decrypting again (US-5.2, edge case 6.2).</li>
+    <li>When a tab regains focus, its sign-in check no longer flashes "Session expired" for visitors who never signed in (US-1.3).</li>
+    <li>Added the request-time <code>503</code> for an exhausted Postgres connection pool (edge case 8.2).</li>
+    <li>Added the new spec gaps to the README table.</li>
+  </ul>
+
+  <h2>Open questions for the spec owners</h2>
+  <table>
+    <tr><th>#</th><th>Question</th></tr>
+    <tr><td>1</td><td><code>event-sourcing.md</code> commits before calling the payment provider. <code>edge-cases.md 5.12</code> needs the call <em>inside</em> the transaction. Which one is right?</td></tr>
+    <tr><td>3</td><td>How does an abandoned order (no webhook at all) become <code>EXPIRED</code>?</td></tr>
+    <tr><td>7</td><td>How does a revealed key link to an order item when the item's quantity is above 1?</td></tr>
+    <tr><td>8</td><td>Should <code>users.username</code> get a <code>UNIQUE</code> constraint?</td></tr>
+  </table>
+  <p>The full list is in <code>UML/README.md</code>.</p>
+
+  <h2>Pre-push checks</h2>
+  <table>
+    <tr><th>Check</th><th>Result</th></tr>
+    <tr><td>Type check (<code>tsc --noEmit</code>)</td><td>Pass</td></tr>
+    <tr><td>Frontend lint</td><td>Skipped: <code>package.json</code> has no <code>lint</code> script</td></tr>
+    <tr><td>golangci-lint / go test, Hadolint</td><td>Skipped: no backend or Dockerfile exists yet</td></tr>
+    <tr><td>Gitleaks, Trivy, CodeScene, /code-security</td><td>Skipped: not available in this environment</td></tr>
+    <tr><td>Spec-compliance subagent</td><td>Ran, and all findings were fixed</td></tr>
+  </table>
+</main>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true, theme: "neutral" });
+</script>
+</body>
+</html>
