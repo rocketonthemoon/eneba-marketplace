@@ -237,6 +237,8 @@ Full detail — what runs now, what comes later, and why — is in [ci.md](./ci.
 
 The MVP phases match the milestones in [scope.md](./scope.md) and build only the buyer journey.
 
+The PR-by-PR breakdown of these phases is in [implementation.md](./implementation.md).
+
 ### Phase 1 — Foundation
 
 Database schema (9 MVP tables), migration runner, seed CLI, health check endpoints, config loader, rate-limiting middleware, and CI pipeline.
