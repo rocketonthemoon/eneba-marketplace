@@ -67,12 +67,12 @@ A migration is a SQL file that changes the database schema.
 
 | Where | How |
 |:--|:--|
-| CI | The `migrations` job applies every file to a fresh Postgres ([ci.md §2.4](./ci.md)). Once `api migrate` exists (roadmap PR 1) the job runs it instead of `psql`, and fails if a file that is already on `main` was changed |
-| Tests | Testcontainers runs every file when the container starts ([ci.md §2.3](./ci.md)) |
-| Local | `compose.yaml` runs them on an empty volume; later runs use the migration command |
+| CI | The `migrations` job runs `api migrate` on a fresh Postgres, and fails if a file that is already on `main` was changed ([ci.md §2.4](./ci.md)) |
+| Tests | `dbtest` applies every file with the same runner when the container starts ([ci.md §2.3](./ci.md)) |
+| Local | Run `api migrate` against the `compose.yaml` database after the first start and whenever a new migration arrives. It applies only new files, so local data is kept |
 | Render (free plan) | Free web services have no pre-deploy command, so the backend runs the migration step **at startup, before it serves traffic**, holding a Postgres advisory lock so two instances can't both migrate. If a migration fails the process exits, the health check fails, and Render keeps the old version running |
 
-The migration step is a small subcommand of the backend binary (`api migrate`) that applies unapplied files in order and records them in `schema_migrations`.
+The migration step is a small subcommand of the backend binary (`api migrate`) that applies unapplied files in order and records them in `schema_migrations`. It reads the database from `DATABASE_URL` and the files from `-dir` (default `db/migrations`, relative to the working directory). A version recorded in the database but missing from the folder is ignored, so an older release (a rollback) still starts.
 
 **Upgrade path:** on a paid Render plan, move the step to a **pre-deploy command** so a failed migration stops the deploy before any new instance starts. If migrations get complex (data backfills, zero-downtime column changes), adopt a dedicated tool such as `goose` with the same file layout.
 

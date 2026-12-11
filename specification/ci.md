@@ -89,7 +89,7 @@ sequenceDiagram
     participant D as Docker
     T->>H: dbtest.NewDatabase(t)
     alt first call in this package
-        H->>D: start postgres:19, run db/migrations/*.sql in order
+        H->>D: start postgres:19, apply db/migrations with the migrate package
         D-->>H: ready (a broken migration fails here)
     end
     H->>D: CREATE DATABASE test_N TEMPLATE eneba
@@ -122,12 +122,9 @@ func TestCheckoutLastKeyRace(t *testing.T) {
 
 | Step | Why |
 |:--|:--|
-| Apply every `db/migrations/*.sql`, in filename order, to a **fresh** Postgres | Proves a brand-new database can be built from scratch (specs.md §7) — the same thing Render does on a new instance |
-| Each file runs with `psql --single-transaction -v ON_ERROR_STOP=1` | Same one-transaction-per-file rule as the app's migration step ([operations.md §2](./operations.md)) |
-
-This passes trivially until `001_init.sql` exists, then starts guarding real work.
-
-**Once `api migrate` exists** (roadmap PR 1, [implementation.md](./implementation.md)), the job runs it instead of `psql`, so CI exercises the same runner, advisory lock and checksums as production. It also fails if a migration file that already exists on `main` was changed — merged migrations are never edited ([operations.md §2](./operations.md)).
+| On pull requests: fail if a file under `db/migrations/` that is already on `main` was modified, renamed or deleted | Merged migrations are never edited ([operations.md §2](./operations.md)) |
+| Run `go run ./cmd/api migrate -dir ../db/migrations` on a **fresh** Postgres | Proves a brand-new database can be built from scratch (specs.md §7) with the same runner, advisory lock and checksums as production |
+| Run it a second time | Proves a re-run applies nothing |
 
 ### 2.5 `security` job
 

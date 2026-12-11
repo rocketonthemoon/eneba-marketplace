@@ -1,10 +1,10 @@
 // Package dbtest gives integration tests a real, migrated Postgres database.
 //
 // It uses Testcontainers: the first call to NewDatabase starts one postgres:19
-// container for the whole test binary (one Go package) and runs every
-// db/migrations/*.sql file in order. Each test then gets its own fresh
-// database, copied from that migrated template, so tests never see each
-// other's rows and can run in parallel.
+// container for the whole test binary (one Go package) and applies every
+// db/migrations/*.sql file with the migrate package, as `api migrate` does.
+// Each test then gets its own fresh database, copied from that migrated
+// template, so tests never see each other's rows and can run in parallel.
 //
 // The only requirement is a running Docker daemon. Use it like this:
 //
@@ -22,7 +22,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -31,6 +30,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database/migrate"
 )
 
 const (
@@ -66,6 +67,19 @@ func Main(m *testing.M) {
 // already has every migration applied. The database is dropped when the test ends.
 func NewDatabase(t testing.TB) string {
 	t.Helper()
+	return newDatabase(t, templateDB)
+}
+
+// NewEmptyDatabase returns the connection string of a new database with no
+// migrations applied (copied from template0). Tests of the migration runner
+// itself use it. The database is dropped when the test ends.
+func NewEmptyDatabase(t testing.TB) string {
+	t.Helper()
+	return newDatabase(t, "template0")
+}
+
+func newDatabase(t testing.TB, template string) string {
+	t.Helper()
 
 	startOnce.Do(func() { startErr = start() })
 	if startErr != nil {
@@ -76,7 +90,7 @@ func NewDatabase(t testing.TB) string {
 	defer cancel()
 
 	name := fmt.Sprintf("test_%d_%d", os.Getpid(), counter.Add(1))
-	if err := adminExec(ctx, fmt.Sprintf("CREATE DATABASE %s TEMPLATE %s", name, templateDB)); err != nil {
+	if err := adminExec(ctx, fmt.Sprintf("CREATE DATABASE %s TEMPLATE %s", name, template)); err != nil {
 		t.Fatalf("dbtest: create database %s: %v", name, err)
 	}
 	t.Cleanup(func() {
@@ -98,18 +112,10 @@ func start() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	migrations, err := migrationFiles()
-	if err != nil {
-		return err
-	}
-
 	c, err := postgres.Run(ctx, Image,
 		postgres.WithDatabase(templateDB),
 		postgres.WithUsername(user),
 		postgres.WithPassword(password),
-		// The image's entrypoint runs these with ON_ERROR_STOP, so a broken
-		// migration stops the container and the wait below fails.
-		postgres.WithOrderedInitScripts(migrations...),
 		postgres.BasicWaitStrategies(),
 	)
 	if c != nil {
@@ -123,25 +129,28 @@ func start() error {
 	if err != nil {
 		return err
 	}
+	// Build the template with the same runner production uses (`api migrate`).
+	dir, err := migrationsDir()
+	if err != nil {
+		return err
+	}
+	if _, err := migrate.Run(ctx, dsn, os.DirFS(dir)); err != nil {
+		return fmt.Errorf("migrate template database: %w", err)
+	}
 	adminDSN, err = withDatabase(dsn, "postgres")
 	return err
 }
 
-// migrationFiles returns db/migrations/*.sql sorted by name. The path is found
-// from this source file, so it works whatever directory `go test` runs in.
-func migrationFiles() ([]string, error) {
+// migrationsDir returns <repo>/db/migrations. The path is found from this
+// source file, so it works whatever directory `go test` runs in.
+func migrationsDir() (string, error) {
 	_, here, _, ok := runtime.Caller(0)
 	if !ok {
-		return nil, fmt.Errorf("cannot locate dbtest source file")
+		return "", fmt.Errorf("cannot locate dbtest source file")
 	}
 	// here = <repo>/backend/internal/platform/database/dbtest/dbtest.go
 	repoRoot := filepath.Join(filepath.Dir(here), "..", "..", "..", "..", "..")
-	files, err := filepath.Glob(filepath.Join(repoRoot, "db", "migrations", "*.sql"))
-	if err != nil {
-		return nil, err
-	}
-	sort.Strings(files)
-	return files, nil
+	return filepath.Join(repoRoot, "db", "migrations"), nil
 }
 
 func adminExec(ctx context.Context, sql string) error {
