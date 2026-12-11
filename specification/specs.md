@@ -28,14 +28,18 @@ flowchart LR
 
 | Folder | What it does |
 | :--- | :--- |
-| `frontend/` | Vite + React 18 + TypeScript single-page app |
-| `backend/cmd/api/` | Server startup, graceful shutdown, health checks |
-| `backend/internal/config/` | Reads environment variables; crashes immediately if any are missing |
-| `backend/internal/database/` | Typed Postgres queries via `pgx/v5` and `sqlc` |
-| `backend/internal/middleware/` | CORS, rate limiting, session auth, request IDs, idempotency |
-| `backend/internal/integration/` | Google OAuth (`goth`), R2 file uploads, payment provider client |
-| `backend/internal/service/` | Business logic (no HTTP concerns) |
-| `backend/internal/handler/` | HTTP request parsing and response formatting |
+Code is grouped **by feature, not by layer** — everything for one feature sits in one folder. Full layout and rules: [project-structure.md](./project-structure.md).
+
+| Folder | What it does |
+| :--- | :--- |
+| `frontend/src/features/` | One folder per feature (auth, catalog, wishlist, cart, checkout, orders, account) |
+| `frontend/src/shared/` | API client, UI kit, layout, i18n — used by 2+ features |
+| `backend/cmd/api/` | Server startup: load config, wire features, graceful shutdown |
+| `backend/cmd/seed/` | Seed CLI (US-7.3) |
+| `backend/internal/<feature>/` | One package per feature: `handler.go`, `service.go`, `store.go`, `queries.sql` |
+| `backend/internal/payment/` | `PaymentProvider` interface, sandbox adapters, webhook endpoint |
+| `backend/internal/keyvault/` | AES-256-GCM key encryption, HMAC-SHA256 key hashing |
+| `backend/internal/platform/` | Config, database pool, HTTP middleware (CORS, rate limit, request IDs), health, R2 |
 | `db/migrations/` | SQL migration files |
 | `db/seeds/` | Controlled data for initial setup (admin accounts, etc.) |
 
