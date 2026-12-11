@@ -33,8 +33,9 @@ Stories covering developer experience, CI, and deployment reliability.
   - Concurrent 2-buyer last-key race test.
   - Duplicate webhook deduplication test.
   - Invalid HMAC webhook rejection test.
-  - Expired session / banned user auth test.
+  - Expired session / banned user auth test (`banned_at` set directly in the test database — no ban endpoint exists in the MVP).
 - [ ] SQL migration job: applies all migrations to a fresh Postgres to verify they're clean.
+- [ ] Security job: Gitleaks (full history) and Trivy filesystem scan. Container job: builds each Dockerfile and scans the image with Trivy (passes while no Dockerfile exists). CodeQL analyzes Go and TypeScript ([ci.md](../ci.md)).
 - [ ] PR cannot be merged if any check fails.
 
 ---
@@ -82,5 +83,5 @@ Stories covering developer experience, CI, and deployment reliability.
 
 - [ ] In-process per-IP rate limiter in middleware.
 - [ ] Rate limit: configurable (e.g., 60 requests per minute per IP).
-- [ ] Exceeding the limit returns `429 Too Many Requests` with a `Retry-After` header.
-- [ ] Rate limiting does not apply to health check endpoints.
+- [ ] Exceeding the limit returns `429 RATE_LIMITED` with a `Retry-After` header.
+- [ ] Rate limiting does not apply to health check endpoints or the payment webhook ([api-conventions.md §5](../api-conventions.md)).

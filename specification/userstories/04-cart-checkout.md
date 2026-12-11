@@ -6,7 +6,7 @@ Stories covering adding items to cart, the checkout flow, and payment processing
 
 ## US-4.1: Add a product to my cart
 
-**As a** signed-in buyer,
+**As a** buyer,
 **I want to** add a product to my cart,
 **so that** I can purchase it.
 
@@ -16,6 +16,8 @@ Stories covering adding items to cart, the checkout flow, and payment processing
 - [ ] If the product is already in the cart, the quantity increments (no duplicate entries).
 - [ ] The cart icon in the header updates to show the number of items.
 - [ ] If the user requests more than the available stock, the quantity is capped and a "Only X left" message is shown.
+- [ ] Quantity per product is capped at **10** (the backend rejects more with `400 VALIDATION_FAILED`).
+- [ ] A signed-out visitor who clicks "Add to Cart" sees a "Sign in to continue" prompt and returns to the same page after sign-in.
 - [ ] Cart state is stored client-side (acceptable for MVP).
 
 ---
@@ -53,14 +55,12 @@ Stories covering adding items to cart, the checkout flow, and payment processing
 - [ ] The checkout page shows an order summary (items, quantities, prices, total).
 - [ ] A mandatory **EU 14-day Digital Withdrawal Waiver** checkbox must be checked before proceeding. The text explains that revealing a digital key waives the right to a 14-day refund.
 - [ ] Clicking "Pay Now" (with waiver checked) sends `POST /api/orders/checkout` with:
-  - An `Idempotency-Key` header (UUID generated client-side, stored in session storage).
+  - An `Idempotency-Key` header (UUID generated client-side, stored in session storage). A **new** key is generated after any `4xx`, any cart change, or a redirect to the payment page ([orders.md §3](../orders.md)).
   - The list of `product_id` + `quantity` pairs.
 - [ ] The backend:
-  - Validates stock and current prices from the database (ignores client-sent prices).
-  - Locks available keys with `SELECT ... FOR UPDATE SKIP LOCKED` (sorted by `product_id ASC, id ASC`).
-  - Marks keys as `RESERVED` with a 15-minute expiry.
-  - Creates a `PENDING` order with `waiver_accepted_at` timestamp.
-  - Creates a checkout session with the payment sandbox provider.
+  - **Transaction 1:** validates stock and current prices from the database (ignores client-sent prices), locks available keys with `SELECT ... FOR UPDATE SKIP LOCKED` (sorted by `product_id ASC, id ASC`), marks them `RESERVED` with a 15-minute expiry, creates a `PENDING` order (with `waiver_accepted_at`, `expires_at`, request hash), and **commits**.
+  - Creates a checkout session with Stripe Test (10-second timeout).
+  - **Transaction 2:** saves the checkout URL.
   - Returns `201 { orderId, checkoutUrl }`.
 - [ ] The frontend redirects the buyer to the payment provider's hosted checkout page.
 - [ ] The "Pay Now" button is disabled after the first click to prevent double submission.
@@ -70,8 +70,9 @@ Stories covering adding items to cart, the checkout flow, and payment processing
 - Insufficient stock → `409 OUT_OF_STOCK` with details of which items failed. Frontend shows which items need updating.
 - Price changed between cart and checkout → `409 PRICE_CHANGED` with new prices. Frontend updates the summary.
 - Idempotency retry (double-click, network retry) → returns the existing order and checkout URL, no double reservation.
-- Waiver not checked → `400` rejection. Frontend prevents this, but backend validates too.
-- Payment provider sandbox is down → `503` with "Payment service temporarily unavailable." Keys are not reserved (transaction rolled back).
+- Same idempotency key with a different cart → `422 IDEMPOTENCY_KEY_REUSED`. Key reused for a finished order → `409 ORDER_ALREADY_FINALIZED`.
+- Waiver not checked → `400 WAIVER_REQUIRED`. Frontend prevents this, but backend validates too.
+- Payment provider is down → `503 SERVICE_UNAVAILABLE` with "Payment service temporarily unavailable." A compensating transaction moves the order to `EXPIRED` and releases the keys.
 
 ---
 
@@ -85,15 +86,20 @@ Stories covering adding items to cart, the checkout flow, and payment processing
 ### Acceptance Criteria
 
 - [ ] `POST /api/webhooks/payment` receives the webhook.
-- [ ] The HMAC signature is verified before any database writes. Invalid signature → `403`.
-- [ ] The `provider_event_id` is inserted into `webhook_events` (`ON CONFLICT DO NOTHING`). If it's a duplicate, return `200` immediately (no double processing).
-- [ ] Keys are promoted from `RESERVED` → `SOLD` and linked to the order.
+- [ ] The HMAC signature is verified before any database writes. Invalid signature → `403 INVALID_SIGNATURE`.
+- [ ] In **one transaction**: `(provider, event_id)` is inserted into `webhook_events` (`ON CONFLICT DO NOTHING`); if it's a duplicate, return `200` immediately. Otherwise the order is locked and processed, and the transaction commits.
+- [ ] The paid amount and currency must equal `orders.total_cents` and EUR. Mismatch → order `NEEDS_FULFILLMENT` + alert log.
+- [ ] Keys (already linked to their order line) are promoted from `RESERVED` → `SOLD`.
 - [ ] The order status changes from `PENDING` → `COMPLETED`.
+- [ ] The webhook route skips session auth, the CSRF `Origin` check and the per-IP rate limiter.
 
 ### Edge Cases
 
-- Webhook arrives after the 15-minute reservation expired → try to allocate replacement `AVAILABLE` keys. If none left, mark order `NEEDS_FULFILLMENT` (admin resolves manually — never lose money silently).
+- Webhook arrives after the order expired → allocate fresh `AVAILABLE` keys → `COMPLETED`. If none left, mark order `NEEDS_FULFILLMENT` (fixed by hand in the MVP — never lose money silently).
+- Success webhook for an order that is already `COMPLETED` or `NEEDS_FULFILLMENT` → ignored, `200`.
 - Duplicate webhook → deduplicated via `webhook_events`, returns `200`.
+- Unknown order or unhandled event type → stored, logged, `200`.
+- Processing error → whole transaction rolls back (dedup row included), `500`, provider retries.
 - Forged webhook (invalid HMAC) → `403`, logged.
 
 ---
@@ -107,8 +113,8 @@ Stories covering adding items to cart, the checkout flow, and payment processing
 
 ### Acceptance Criteria
 
-- [ ] If the payment provider sends a failure/cancellation webhook, the order moves to `EXPIRED` and reserved keys are released to `AVAILABLE`.
-- [ ] A background sweeper runs every 60 seconds and releases any `RESERVED` keys where `reserved_until < NOW()`.
+- [ ] If the payment provider sends a failure/cancellation webhook for a `PENDING` order, the order moves to `EXPIRED` and its reserved keys are released to `AVAILABLE`. (A failure for a non-`PENDING` order is ignored.)
+- [ ] A background sweeper runs every 60 seconds. For each `PENDING` order with `expires_at < NOW()` it moves the order to `EXPIRED` and releases its keys **in one transaction**.
 - [ ] Released keys immediately become available for other buyers.
 - [ ] The buyer's orders page shows the order as "Expired" (not "Failed" — less alarming).
 
@@ -122,11 +128,13 @@ Stories covering adding items to cart, the checkout flow, and payment processing
 
 ### Acceptance Criteria
 
-- [ ] After payment, the provider redirects to a return URL (`/orders/:id/confirmation`).
-- [ ] The frontend polls or checks the order status.
+- [ ] After payment, the provider redirects to a return URL (`/orders/:id/confirmation`). Cancelling on the payment page redirects to the same URL with `?cancelled=1`.
+- [ ] The frontend polls `GET /api/orders/:id` every 2 seconds for up to 60 seconds.
 - [ ] If `COMPLETED` → show a success page with a "View Your Keys" button.
 - [ ] If still `PENDING` (webhook hasn't arrived yet) → show "Processing your payment…" with auto-refresh.
+- [ ] If `PENDING` and `?cancelled=1` → show "Payment cancelled. Your items are back in your cart."
 - [ ] If `EXPIRED` → show "Payment was not completed. Your keys have been released."
+- [ ] If `NEEDS_FULFILLMENT` → show "Payment received — we're preparing your keys. We'll email you within 24 hours."
 - [ ] A link to `/orders` is always visible so the buyer can check later.
 
 ### Edge Cases

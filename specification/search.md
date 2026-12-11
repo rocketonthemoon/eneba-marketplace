@@ -2,6 +2,8 @@
 
 How product search works in the Eneba Marketplace, from the user's keystrokes to the Postgres query.
 
+**Related docs:** [ER/database-schema.md](./ER/database-schema.md) (product columns) · [api-conventions.md](./api-conventions.md) (error format) · [US-2](./userstories/02-catalog.md)
+
 > **Why this matters:** Search is how most buyers find what they want. A slow or irrelevant search drives users to leave. We need it to feel instant, tolerate typos, and work correctly with filters — all without adding infrastructure beyond Postgres.
 
 ---
@@ -13,7 +15,7 @@ The current `StoreCatalogPage` and `Header` search work entirely client-side:
 - Text search: `products.filter(p => p.title.toLowerCase().includes(query))`
 - Filters: product type, platform, price range, region
 - Sort: price, date, popularity, alphabetical
-- Autocomplete dropdown: top 4 matches in the header search box
+- Autocomplete dropdown: top 4 matches in the header search box (the API returns up to 5 — the dropdown will show 5)
 
 **Problem:** This only works because the full product list is loaded into React state. Once the catalog has hundreds or thousands of products, this approach breaks — slow page loads, no relevance ranking, and no typo tolerance.
 
@@ -25,94 +27,48 @@ We use two Postgres features together. No external search engine needed at MVP s
 
 ### 1. Full-text search (`tsvector` / `tsquery`)
 
-**What it does:** Breaks text into normalized tokens (stems), so searching "racing" also matches "race" and "races." Supports ranking by relevance.
+**What it does:** Breaks text into tokens and finds rows containing all the query's words, ranked by relevance.
+
+**Which dictionary:** we use Postgres's **`simple`** configuration, not `english`.
+
+| Option | Good | Bad |
+|:--|:--|:--|
+| `english` | "racing" also matches "race" | Mangles game names and Lithuanian words; buyers search both languages |
+| **`simple`** ✅ | Matches words exactly, any language | No stemming — trigram search covers near-misses instead |
 
 **Example:**
 
 ```sql
--- Add a generated column to products
+-- Generated column on products (in 002_search.sql)
 ALTER TABLE products ADD COLUMN search_vector tsvector
   GENERATED ALWAYS AS (
-    setweight(to_tsvector('english', coalesce(title, '')), 'A') ||
-    setweight(to_tsvector('english', coalesce(publisher, '')), 'B') ||
-    setweight(to_tsvector('english', coalesce(developer, '')), 'B') ||
-    setweight(to_tsvector('english', coalesce(description, '')), 'C')
+    setweight(to_tsvector('simple', coalesce(title, '')), 'A') ||
+    setweight(to_tsvector('simple', coalesce(publisher, '')), 'B') ||
+    setweight(to_tsvector('simple', coalesce(developer, '')), 'B') ||
+    setweight(to_tsvector('simple', coalesce(description, '')), 'C')
   ) STORED;
 
--- Index it
 CREATE INDEX idx_products_search ON products USING GIN (search_vector);
-
--- Query it
-SELECT id, title, ts_rank(search_vector, query) AS rank
-FROM products, plainto_tsquery('english', 'grand theft') AS query
-WHERE search_vector @@ query AND is_active = true
-ORDER BY rank DESC;
 ```
 
-**Why weighted columns?** A match in the title (weight A) should rank higher than a match in the description (weight C). This keeps results intuitive.
+**Why weighted columns?** A match in the title (weight A) should rank higher than a match in the description (weight C).
 
-### 2. Trigram similarity (`pg_trgm`) for typo tolerance
+### 2. Trigram similarity (`pg_trgm`) for typos and partial words
 
-**What it does:** Breaks words into 3-character chunks and compares overlap. "Witcher" and "Wicther" share most trigrams, so they still match.
-
-**Example:**
+**What it does:** Breaks text into 3-character chunks and compares overlap. "Witcher" and "Wicther" share most chunks, so they still match.
 
 ```sql
--- Enable the extension (once, in migration)
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
-
--- Add a trigram index on title
 CREATE INDEX idx_products_title_trgm ON products USING GIN (title gin_trgm_ops);
-
--- Fuzzy search
-SELECT id, title, similarity(title, 'witchre') AS sim
-FROM products
-WHERE title % 'witchre' AND is_active = true
-ORDER BY sim DESC;
 ```
 
 **When to use which:**
 
 | Situation | Use | Why |
-|:----------|:----|:----|
-| Normal search ("grand theft auto") | Full-text (`tsquery`) | Handles stemming, multi-word queries, ranking |
-| Short or misspelled query ("witchre", "gta") | Trigram (`pg_trgm`) | Catches typos and partial matches |
-| Both combined | Full-text first, trigram fallback | Best results without over-matching |
-
----
-
-## Combined search query
-
-The API tries full-text search first. If it returns fewer than 3 results, it falls back to trigram matching to catch typos and abbreviations.
-
-```sql
--- Step 1: Full-text search (fast, precise)
-WITH fts AS (
-  SELECT id, title, slug, price_cents, cover_key, product_type, platform,
-         ts_rank(search_vector, plainto_tsquery('english', $1)) AS rank
-  FROM products
-  WHERE search_vector @@ plainto_tsquery('english', $1)
-    AND is_active = true
-  ORDER BY rank DESC
-  LIMIT 20
-),
--- Step 2: Trigram fallback (catches typos)
-trgm AS (
-  SELECT id, title, slug, price_cents, cover_key, product_type, platform,
-         similarity(title, $1) AS rank
-  FROM products
-  WHERE title % $1
-    AND is_active = true
-    AND id NOT IN (SELECT id FROM fts)
-  ORDER BY rank DESC
-  LIMIT 10
-)
-SELECT * FROM fts
-UNION ALL
-SELECT * FROM trgm
--- Only include trigram results if full-text returned < 3
-WHERE (SELECT count(*) FROM fts) < 3;
-```
+|:--|:--|:--|
+| Normal search ("grand theft auto") | Full-text | Multi-word queries, ranking |
+| Misspelled query ("witchre") | Trigram fallback | Catches typos |
+| Typing in the header ("witch") | Word similarity (`<%`, autocomplete) | Compares the query with each word of the title, so "witch" finds "The Witcher 3" |
 
 ---
 
@@ -120,21 +76,23 @@ WHERE (SELECT count(*) FROM fts) < 3;
 
 ### `GET /api/products`
 
-All parameters are optional. Combine freely.
+All parameters are optional. Combine freely. Invalid values → `400 VALIDATION_FAILED` ([api-conventions.md](./api-conventions.md)).
 
 | Parameter | Type | Example | What it does |
-|:----------|:-----|:--------|:-------------|
-| `q` | string | `?q=witcher` | Text search (full-text + trigram fallback) |
-| `type` | enum (comma-separated) | `?type=game,dlc` | Filter by product type |
-| `platform` | enum (comma-separated) | `?platform=Steam,PlayStation` | Filter by platform |
+|:--|:--|:--|:--|
+| `q` | string (max 200 chars) | `?q=witcher` | Text search |
+| `type` | enum list | `?type=game,dlc` | `game`, `dlc`, `giftcard`, `egift` |
+| `platform` | enum list | `?platform=Steam,PlayStation` | Filter by platform |
+| `region` | enum list | `?region=GLOBAL` | `LITHUANIA`, `GLOBAL` |
 | `min_price` | int (cents) | `?min_price=500` | Minimum price (€5.00) |
 | `max_price` | int (cents) | `?max_price=5000` | Maximum price (€50.00) |
 | `in_stock` | bool | `?in_stock=true` | Only products with available keys |
-| `sort` | enum | `?sort=price_asc` | Sort order (see below) |
-| `cursor` | string | `?cursor=eyJpZCI6Ii4uLiJ9` | Opaque cursor for the next page (see pagination below) |
-| `per_page` | int | `?per_page=24` | Items per page (default 24, max 100) |
+| `sort` | enum | `?sort=price_asc` | See sort table below |
+| `cursor` | string | `?cursor=eyJ…` | Opaque cursor for the next page |
+| `per_page` | int | `?per_page=24` | Default 24, max 100 |
+| `ids` | uuid list (max 50) | `?ids=3f2a…,9b1c…` | Only these products — used by the cart to refresh prices and stock. Ignores `cursor` |
 
-**Sort options:** `relevance` (default when `q` present), `price_asc`, `price_desc`, `newest`, `oldest`, `popular`, `alpha_asc`, `alpha_desc`
+**Default sort:** `relevance` when `q` is present, otherwise `newest`. An explicit `sort` always wins, even with `q` (then `q` only filters).
 
 **Response:**
 
@@ -154,173 +112,133 @@ All parameters are optional. Combine freely.
       "available_count": 12
     }
   ],
-  "next_cursor": "eyJpZCI6ImFiYzEyMyIsInByaWNlIjoxOTk5fQ==",
+  "next_cursor": "eyJzIjoicHJpY2VfYXNjIiwidiI6MTk5OSwiaWQiOiJhYmMxMjMifQ==",
   "has_more": true
 }
 ```
 
 ### `GET /api/products/autocomplete?q=witch`
 
-Lightweight endpoint for the header search dropdown. Returns up to 5 results with minimal fields.
+Lightweight endpoint for the header search dropdown. Returns up to **5** active products.
 
-```json
-{
-  "suggestions": [
-    { "slug": "the-witcher-3-wild-hunt", "title": "The Witcher 3: Wild Hunt", "cover_url": "...", "price_cents": 1999 },
-    { "slug": "the-witcher-2", "title": "The Witcher 2: Assassins of Kings", "cover_url": "...", "price_cents": 499 }
-  ]
-}
+```sql
+SELECT slug, title, cover_key, price_cents
+FROM products
+WHERE is_active = true
+  AND $1 <% title                       -- word similarity: close to a word (or word start) in the title
+ORDER BY word_similarity($1, title) DESC, sold_count DESC
+LIMIT 5;
 ```
 
-**Implementation notes:**
-- Uses trigram similarity on `title` only (faster than full-text for short partial queries).
-- Debounce on the frontend: 250ms after the user stops typing.
-- No filters applied — just title matching for speed.
+- `q` shorter than 2 characters → empty list (no query). Longer than 200 → truncated.
+- Uses the same trigram index as above. No other filters.
+- Frontend debounces 250 ms after the user stops typing.
+
+---
+
+## Listing query: one shape per sort
+
+Pages use **keyset cursors, not `OFFSET`**: `OFFSET 1000` makes Postgres read and throw away 1,000 rows, while a cursor jumps straight past the last row shown.
+
+Every list request runs the **same filter block** plus a sort-specific `ORDER BY` and cursor condition. One query shape per sort keeps every sort on an index — a single `ORDER BY CASE …` query can't use any of them.
+
+### Filter block (shared)
+
+```sql
+WHERE p.is_active = true
+  AND ($q::text IS NULL OR p.search_vector @@ plainto_tsquery('simple', $q))
+  AND ($types::text[] IS NULL OR p.product_type = ANY($types))
+  AND ($platforms::text[] IS NULL OR p.platform = ANY($platforms))
+  AND ($regions::text[] IS NULL OR p.region = ANY($regions))
+  AND ($min::bigint IS NULL OR p.price_cents >= $min)
+  AND ($max::bigint IS NULL OR p.price_cents <= $max)
+  AND ($in_stock::bool IS NOT TRUE OR p.available_count > 0)
+  AND ($ids::uuid[] IS NULL OR p.id = ANY($ids))   -- cart refresh; a missing id means inactive
+  AND <cursor condition from the table below>
+ORDER BY <order from the table below>
+LIMIT $per_page + 1;   -- one extra row tells us has_more
+```
+
+### Sort table
+
+| `sort` | Cursor holds | Cursor condition | `ORDER BY` | Index |
+|:--|:--|:--|:--|:--|
+| `relevance` | `rank`, `id` | `(rank, p.id) < ($r, $id)` | `rank DESC, p.id DESC` | `idx_products_search` (rank computed per match) |
+| `price_asc` | `price_cents`, `id` | `(p.price_cents, p.id) > ($v, $id)` | `p.price_cents ASC, p.id ASC` | `idx_products_price` |
+| `price_desc` | `price_cents`, `id` | `(p.price_cents, p.id) < ($v, $id)` | `p.price_cents DESC, p.id DESC` | `idx_products_price` (backward) |
+| `newest` | `created_at`, `id` | `(p.created_at, p.id) < ($v, $id)` | `p.created_at DESC, p.id DESC` | `idx_products_created` |
+| `oldest` | `created_at`, `id` | `(p.created_at, p.id) > ($v, $id)` | `p.created_at ASC, p.id ASC` | `idx_products_created` (backward) |
+| `popular` | `sold_count`, `id` | `(p.sold_count, p.id) < ($v, $id)` | `p.sold_count DESC, p.id DESC` | `idx_products_popular` |
+| `alpha_asc` | `title`, `id` | `(p.title, p.id) > ($v, $id)` | `p.title ASC, p.id ASC` | `idx_products_alpha` |
+| `alpha_desc` | `title`, `id` | `(p.title, p.id) < ($v, $id)` | `p.title DESC, p.id DESC` | `idx_products_alpha` (backward) |
+
+- For `relevance`, `rank` is `ts_rank(p.search_vector, plainto_tsquery('simple', $q))`.
+- The cursor is base64 JSON: `{ "s": "<sort>", "v": <sort value>, "id": "<uuid>" }`. A cursor whose `s` doesn't match the request's `sort` → `400 VALIDATION_FAILED`.
+- The `id` tiebreaker keeps ordering stable when two products share a value (for example two at €19.99).
+
+**Trade-off:** you can't jump to "page 47" — only "Load more". Fine for catalog browsing. If page numbers are ever needed, add a separate `count(*)` query.
+
+### Typo fallback
+
+If `q` is set, there is **no cursor** (first page), and full-text returned **fewer than 3** rows, the API runs the same filter block with the text condition replaced by `p.title % $q` and `ORDER BY similarity(p.title, $q) DESC, p.id DESC`. The fallback page has `has_more: false`. Scores from the two methods are never mixed in one list.
 
 ---
 
 ## Denormalized stock count
 
-Instead of `LEFT JOIN digital_keys` and `COUNT(*)` on every search query (expensive at scale), we store `available_count` directly on the `products` table and keep it in sync.
-
-**How it stays accurate:**
+Counting `digital_keys` on every search would be slow at scale, so `products.available_count` stores the number of `AVAILABLE` keys. A trigger keeps it exact by **adding or subtracting 1** — never recounting.
 
 ```sql
 -- In 002_search.sql
-ALTER TABLE products ADD COLUMN available_count int NOT NULL DEFAULT 0;
-
--- Trigger: update count whenever a digital_key's status changes
-CREATE OR REPLACE FUNCTION update_product_available_count() RETURNS trigger AS $$
+CREATE OR REPLACE FUNCTION digital_keys_stock_delta() RETURNS trigger AS $$
 BEGIN
-  IF TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM NEW.status THEN
-    UPDATE products SET available_count = (
-      SELECT count(*) FROM digital_keys
-      WHERE product_id = COALESCE(NEW.product_id, OLD.product_id)
-        AND status = 'AVAILABLE'
-    )
-    WHERE id = COALESCE(NEW.product_id, OLD.product_id);
+  IF TG_OP IN ('UPDATE', 'DELETE') AND OLD.status = 'AVAILABLE' THEN
+    UPDATE products SET available_count = available_count - 1 WHERE id = OLD.product_id;
   END IF;
-  RETURN NEW;
+  IF TG_OP IN ('INSERT', 'UPDATE') AND NEW.status = 'AVAILABLE' THEN
+    UPDATE products SET available_count = available_count + 1 WHERE id = NEW.product_id;
+  END IF;
+  RETURN NULL;
 END;
 $$ LANGUAGE plpgsql;
 
 CREATE TRIGGER trg_digital_keys_stock
-  AFTER INSERT OR UPDATE OF status OR DELETE ON digital_keys
-  FOR EACH ROW EXECUTE FUNCTION update_product_available_count();
+  AFTER INSERT OR DELETE OR UPDATE OF status ON digital_keys
+  FOR EACH ROW EXECUTE FUNCTION digital_keys_stock_delta();
 ```
 
-**Why a trigger and not application code?** The count must be correct even when keys are reserved, sold, expired, or revoked — that's 5+ code paths. A trigger catches all of them in one place, and it runs inside the same transaction, so the count is always consistent.
+**Why a trigger?** Keys change status in several places (reserve, sell, release, late re-allocation, revoke). A trigger catches all of them, inside the same transaction.
 
----
-
-## Filtering (server-side)
-
-Filters are applied as `WHERE` clauses alongside search. All filter values are validated against allowed enums before hitting the query. Stock count comes from the denormalized `available_count` column — no joins needed.
-
-```sql
-SELECT p.id, p.title, p.slug, p.price_cents, p.cover_key,
-       p.product_type, p.platform, p.available_count
-FROM products p
-WHERE p.is_active = true
-  AND ($1::text IS NULL OR p.search_vector @@ plainto_tsquery('english', $1))
-  AND ($2::text[] IS NULL OR p.product_type = ANY($2))
-  AND ($3::text[] IS NULL OR p.platform = ANY($3))
-  AND ($4::int IS NULL OR p.price_cents >= $4)
-  AND ($5::int IS NULL OR p.price_cents <= $5)
-  AND ($6::bool IS NOT TRUE OR p.available_count > 0)
-ORDER BY
-  CASE WHEN $1 IS NOT NULL THEN ts_rank(p.search_vector, plainto_tsquery('english', $1)) END DESC NULLS LAST,
-  CASE $7
-    WHEN 'price_asc' THEN p.price_cents END ASC,
-  CASE $7
-    WHEN 'price_desc' THEN p.price_cents END DESC,
-  CASE $7
-    WHEN 'newest' THEN extract(epoch FROM p.created_at) END DESC,
-  CASE $7
-    WHEN 'alpha_asc' THEN p.title END ASC,
-  CASE $7
-    WHEN 'alpha_desc' THEN p.title END DESC,
-  p.created_at DESC
-LIMIT $8;
-```
-
-> **No `GROUP BY`, no `JOIN`, no `HAVING`.** The query now touches only the `products` table, which is orders of magnitude faster at scale.
-
----
-
-## Pagination: keyset cursors, not OFFSET
-
-**Why not OFFSET?** `OFFSET 1000` makes Postgres scan and discard 1,000 rows before returning results. At page 50 with 24 items per page, that's 1,200 wasted rows. It gets worse linearly — page 500 discards 12,000 rows. Keyset pagination is O(1) regardless of page depth.
-
-**How it works:** The cursor encodes the last row's sort values (e.g., `{"price": 1999, "id": "abc123"}`), base64-encoded. The next query uses a `WHERE` clause to skip past that row:
-
-```sql
--- Example: sort by price_asc, cursor from previous page
--- Decoded cursor: { price_cents: 1999, id: "abc-123" }
-SELECT id, title, slug, price_cents, cover_key, product_type, platform, available_count
-FROM products
-WHERE is_active = true
-  AND (price_cents, id) > ($cursor_price, $cursor_id)   -- skip past the cursor
-  AND ($1::text IS NULL OR search_vector @@ plainto_tsquery('english', $1))
-  AND ($2::text[] IS NULL OR product_type = ANY($2))
-ORDER BY price_cents ASC, id ASC
-LIMIT 25;  -- fetch 1 extra to know if has_more
-```
-
-**Cursor structure by sort type:**
-
-| Sort | Cursor contains | `WHERE` condition | `ORDER BY` |
-|:-----|:---------------|:------------------|:-----------|
-| `price_asc` | `price_cents`, `id` | `(price_cents, id) > ($p, $id)` | `price_cents ASC, id ASC` |
-| `price_desc` | `price_cents`, `id` | `(price_cents, id) < ($p, $id)` | `price_cents DESC, id DESC` |
-| `newest` | `created_at`, `id` | `(created_at, id) < ($t, $id)` | `created_at DESC, id DESC` |
-| `relevance` | `rank`, `id` | `(rank, id) < ($r, $id)` | `rank DESC, id DESC` |
-| `alpha_asc` | `title`, `id` | `(title, id) > ($t, $id)` | `title ASC, id ASC` |
-
-The `id` tiebreaker ensures stable ordering when sort values are identical (e.g., two products at €19.99).
-
-**Trade-off:** You can't jump to "page 47" directly — only forward/backward. This is fine for catalog browsing (users scroll, not jump). If you later need page numbers, add a separate `SELECT count(*)` query for the total.
+**Limits and upgrade path:**
+- Each status change updates the product row, so concurrent checkouts of the **same product** queue briefly on it. Checkout locks keys in `product_id` order, so the product rows are also updated in a fixed order — no deadlocks.
+- If that queue ever matters, move the counter to a separate `product_stock(product_id, available_count)` table.
+- `available_count` is **not indexed**: an index on a column that changes this often makes every update slower. `in_stock=true` is a cheap filter on rows already chosen by another index.
 
 ---
 
 ## Indexes needed
 
-Add these in `db/migrations/002_search.sql`:
+All in `db/migrations/002_search.sql`:
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
--- Denormalized stock count + trigger (see "Denormalized stock count" section)
-ALTER TABLE products ADD COLUMN available_count int NOT NULL DEFAULT 0;
--- (trigger definition shown above)
+-- Columns (see sections above)
+ALTER TABLE products ADD COLUMN search_vector tsvector GENERATED ALWAYS AS (…) STORED;
+-- digital_keys_stock_delta trigger (see "Denormalized stock count")
 
--- Full-text search
-ALTER TABLE products ADD COLUMN search_vector tsvector
-  GENERATED ALWAYS AS (
-    setweight(to_tsvector('english', coalesce(title, '')), 'A') ||
-    setweight(to_tsvector('english', coalesce(publisher, '')), 'B') ||
-    setweight(to_tsvector('english', coalesce(developer, '')), 'B') ||
-    setweight(to_tsvector('english', coalesce(description, '')), 'C')
-  ) STORED;
-
-CREATE INDEX idx_products_search ON products USING GIN (search_vector);
-
--- Trigram (typo tolerance + autocomplete)
+-- Text search
+CREATE INDEX idx_products_search     ON products USING GIN (search_vector);
 CREATE INDEX idx_products_title_trgm ON products USING GIN (title gin_trgm_ops);
 
--- Filtering
-CREATE INDEX idx_products_active_type ON products (product_type) WHERE is_active = true;
-CREATE INDEX idx_products_active_platform ON products (platform) WHERE is_active = true;
-
--- Keyset pagination (composite indexes for each sort order)
-CREATE INDEX idx_products_price_asc ON products (price_cents ASC, id ASC) WHERE is_active = true;
-CREATE INDEX idx_products_price_desc ON products (price_cents DESC, id DESC) WHERE is_active = true;
-CREATE INDEX idx_products_newest ON products (created_at DESC, id DESC) WHERE is_active = true;
-CREATE INDEX idx_products_alpha ON products (title ASC, id ASC) WHERE is_active = true;
-
--- Stock count filter (uses denormalized column, no join needed)
-CREATE INDEX idx_products_in_stock ON products (available_count) WHERE is_active = true AND available_count > 0;
+-- One index per sort (each also serves the reverse direction)
+CREATE INDEX idx_products_price   ON products (price_cents, id) WHERE is_active = true;
+CREATE INDEX idx_products_created ON products (created_at DESC, id DESC) WHERE is_active = true;
+CREATE INDEX idx_products_popular ON products (sold_count DESC, id DESC) WHERE is_active = true;
+CREATE INDEX idx_products_alpha   ON products (title, id) WHERE is_active = true;
 ```
+
+Filters on `product_type`, `platform` and `region` have only a handful of values each, so they need no index of their own at MVP size.
 
 ---
 
@@ -342,7 +260,7 @@ Move from client-side filtering to API-driven search:
 
 ## Performance expectations
 
-With denormalized `available_count` (no joins) and keyset pagination (no OFFSET scanning):
+**These are estimates, not measurements.** Re-check them with `EXPLAIN ANALYZE` on seeded data once the endpoints exist. They assume the denormalized `available_count` (no joins) and keyset pagination (no OFFSET scanning):
 
 | Catalog size | Full-text search | Trigram fallback | Filtered + paginated |
 |:-------------|:----------------|:-----------------|:---------------------|
@@ -352,7 +270,7 @@ With denormalized `available_count` (no joins) and keyset pagination (no OFFSET 
 | 100,000 products | < 15ms | < 40ms | < 10ms |
 | 500,000 products | < 50ms | < 100ms | < 20ms |
 
-Keyset pagination is constant-time regardless of page depth — page 1 and page 500 cost the same. The old `OFFSET` approach would be 50× slower on deep pages.
+Keyset pagination costs the same on page 1 and page 500. `OFFSET` gets slower with every page, because Postgres reads and throws away all the skipped rows.
 
 ---
 

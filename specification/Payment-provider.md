@@ -51,11 +51,16 @@ These providers either explicitly support digital goods or have terms compatible
 
 ### For development and staging
 
-Use a generic `PaymentProvider` Go interface (`backend/internal/payment/`) with a `Mock` or `StripeTest` adapter. This lets you test the full checkout flow without a real provider.
+Use a generic `PaymentProvider` Go interface (`backend/internal/payment/`) with two adapters:
 
-> **Note:** Rename `mor_*` columns in `001_init.sql` to `provider_*` — we may not use a Merchant-of-Record model.
+| Adapter | Used for |
+| :--- | :--- |
+| **`StripeTest`** | The MVP's real redirect + webhook flow (Stripe Test mode) |
+| **`Mock`** | Automated tests and local development without network access |
 
-### For MVP launch (Lithuania / EUR)
+Select one with `PAYMENT_PROVIDER` ([operations.md](./operations.md)). Order columns use provider-neutral names (`provider`, `provider_checkout_id`, `provider_payment_id`), so switching providers needs no schema change.
+
+### For a real launch (after the MVP, Lithuania / EUR)
 
 - **Primary:** **Paysera Open Banking (PIS)** — Lithuanian bank transfers (Swedbank, SEB, Luminor, Revolut) cost almost nothing and eliminate card chargebacks entirely.
 - **Optional cards:** **PayOp** — high-risk friendly, accepts digital key stores, no enterprise minimums.

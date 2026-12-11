@@ -52,7 +52,7 @@ Stories covering browsing, searching, filtering, and viewing product details.
 
 ### Acceptance Criteria
 
-- [ ] Filters available: product type (`game`, `dlc`, `giftcard`, `egift`), platform (`Steam`, `PlayStation`, `Xbox`, etc.), price range (min/max in EUR).
+- [ ] Filters available: product type (`game`, `dlc`, `giftcard`, `egift`), platform (`Steam`, `PlayStation`, `Xbox`, etc.), price range (min/max in EUR; the API takes cents, e.g. `min_price=1000` = €10.00).
 - [ ] An "In stock only" toggle hides products with zero available keys.
 - [ ] Filters are reflected in the URL query string (shareable/bookmarkable).
 - [ ] Filters combine with search — e.g., `?q=witcher&platform=Steam&in_stock=true`.
