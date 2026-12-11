@@ -100,15 +100,30 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Apply all migrations to a fresh database
+          fetch-depth: 0 # full history, so the base commit is there to diff against
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      # Files already on main must never change (specification/operations.md §2).
+      - name: Refuse edits to migrations already on main
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          shopt -s nullglob
-          files=(db/migrations/*.sql)
-          if [ ${#files[@]} -eq 0 ]; then echo "No migrations yet — nothing to apply."; exit 0; fi
-          for f in "${files[@]}"; do
-            echo "Applying $f"
-            psql "$DATABASE_URL" --single-transaction -v ON_ERROR_STOP=1 -f "$f"
-          done
+          changed="$(git diff --name-only --diff-filter=MDR "$BASE_SHA" HEAD -- db/migrations/)"
+          if [ -n "$changed" ]; then
+            echo "These migration files are already on main and must not be modified, renamed or deleted:"
+            echo "$changed"
+            echo "Fix forward with a new NNN_name.sql file instead."
+            exit 1
+          fi
+      - name: Apply all migrations to a fresh database (api migrate)
+        working-directory: backend
+        run: go run ./cmd/api migrate -dir ../db/migrations
+      - name: Run again to prove nothing is applied twice
+        working-directory: backend
+        run: go run ./cmd/api migrate -dir ../db/migrations
 
   security:
     runs-on: ubuntu-latest

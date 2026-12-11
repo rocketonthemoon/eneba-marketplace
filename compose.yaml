@@ -5,7 +5,11 @@
 #   docker compose down -v      # stop and wipe data (re-runs migrations on next up)
 #
 # Migrations in db/migrations/*.sql are applied automatically, in filename order,
-# the first time the database is created (empty volume).
+# the first time the database is created (empty volume). That is a local
+# shortcut: the real path is `api migrate` (specification/operations.md §2).
+# A volume built this way has no schema_migrations table, so don't run
+# `api migrate` on it; after pulling a new migration, run `docker compose down -v`
+# and `up -d` again (local data is throwaway).
 #
 # This database is for running the app locally. Tests do NOT use it: integration
 # and e2e tests start their own throwaway Postgres with Testcontainers, so
