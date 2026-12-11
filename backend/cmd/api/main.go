@@ -133,9 +133,10 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	diag.Register(rt) // temporary: removed in roadmap PR 4
 
 	srv := httpserver.NewServer(net.JoinHostPort("", cfg.Port), httpserver.NewHandler(httpserver.Options{
-		FrontendOrigin:   cfg.FrontendOrigin,
-		TrustedProxyHops: cfg.TrustedProxyHops,
-		Logger:           logger,
+		FrontendOrigin:     cfg.FrontendOrigin,
+		TrustedProxyHops:   cfg.TrustedProxyHops,
+		RateLimitPerMinute: cfg.RateLimitPerMinute,
+		Logger:             logger,
 	}, rt))
 
 	serveErr := make(chan error, 1)
