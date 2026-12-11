@@ -30,7 +30,7 @@ sequenceDiagram
     SPA-->>Buyer: Unfill heart (optimistic)
     SPA->>API: DELETE /api/wishlist/:product_id
     API->>DB: DELETE FROM wishlists WHERE user_id AND product_id
-    API-->>SPA: OK
+    API-->>SPA: 204 (also when it was not there)
 ```
 
 ---

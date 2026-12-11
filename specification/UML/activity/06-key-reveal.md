@@ -2,7 +2,7 @@
 
 **Why this matters:** The decrypted key is the product the buyer paid for. These diagrams show the checks that stop anyone else from seeing it, and that stop reveals on unpaid orders.
 
-**Sources:** [05-key-reveal.md](../../userstories/05-key-reveal.md) · [edge-cases.md §6](../../edge-cases.md)
+**Sources:** [05-key-reveal.md](../../userstories/05-key-reveal.md) · [orders.md §7](../../orders.md) · [edge-cases.md §6](../../edge-cases.md)
 
 ---
 
@@ -35,30 +35,30 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    start([Buyer clicks 'Reveal Key' on an order item])
-    apiCall[POST /api/orders/:id/keys/reveal<br/>with order item ID]
-    load[Load order]
-    owner{Order exists and<br/>order.user_id = authenticated user?}
-    e404([404 — never 403, so the order's<br/>existence is not confirmed])
+    start([Buyer clicks 'Reveal Key' on an order line])
+    apiCall["POST /api/orders/:id/keys/reveal<br/>{ orderItemId }"]
+    load[Load order WHERE id AND user_id = caller]
+    owner{Order found?}
+    e404([404 ORDER_NOT_FOUND — never 403,<br/>so the order's existence is not confirmed])
+    item{orderItemId belongs<br/>to this order?}
     status{order.status = COMPLETED?}
-    e400([400 ORDER_NOT_COMPLETED])
-    decrypt[Decrypt encrypted_code<br/>AES-256-GCM with KEY_ENCRYPTION_SECRET]
-    first{revealed_at is null?}
-    stamp[Stamp digital_keys.revealed_at]
-    ret[Return key + activation steps]
-    show[Show key in monospace, grouped<br/>e.g. XXXXX-XXXXX-XXXXX]
+    e400([400 ORDER_NOT_COMPLETED<br/>UI explains PENDING / EXPIRED / NEEDS_FULFILLMENT])
+    keys[Load the line's keys<br/>WHERE order_item_id = orderItemId]
+    decrypt[Decrypt every key, every time<br/>AES-256-GCM with KEY_ENCRYPTION_SECRET]
+    stamp["SET revealed_at = now()<br/>only WHERE revealed_at IS NULL"]
+    ret["Return { orderItemId, codes[], activationSteps }"]
+    show[Show each code in monospace, grouped<br/>e.g. XXXXX-XXXXX-XXXXX]
     copy{Buyer clicks 'Copy'?}
     clip[Copy raw value to clipboard<br/>button shows 'Copied!' for 2 s]
     done([Buyer activates the key on the platform])
 
     start --> apiCall --> load --> owner
     owner -- No --> e404
-    owner -- Yes --> status
-    status -- No: PENDING / EXPIRED / other --> e400
-    status -- Yes --> first
-    first -- Yes, first reveal --> decrypt --> stamp --> ret
-    first -- No, re-reveal --> same[Return the same value<br/>no re-computation, US-5.2 / edge 6.2] --> show
-    ret --> show --> copy
+    owner -- Yes --> item
+    item -- No --> e404
+    item -- Yes --> status
+    status -- No --> e400
+    status -- Yes --> keys --> decrypt --> stamp --> ret --> show --> copy
     copy -- Yes --> clip --> done
     copy -- No --> done
 
@@ -66,11 +66,12 @@ flowchart TD
     classDef api fill:#dcfce7,stroke:#15803d,color:#0f172a
     classDef err fill:#fee2e2,stroke:#b91c1c,color:#0f172a
     class start,apiCall,show,copy,clip,done buyer
-    class load,owner,status,decrypt,first,stamp,ret,same api
+    class load,owner,item,status,keys,decrypt,stamp,ret api
     class e404,e400 err
 ```
 
 **Notes**
 
 - `KEY_ENCRYPTION_SECRET` is checked when the server starts — if it is missing, the server refuses to boot, so a reveal can never reach decryption without it (edge case 6.3).
-- Plaintext keys are never stored.
+- Plaintext keys are never stored or cached — not in the database, not in memory between requests. A re-reveal decrypts again and returns the same codes (edge case 6.2).
+- `revealed_at` only records the first reveal; it is not a key status.

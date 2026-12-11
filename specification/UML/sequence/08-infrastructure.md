@@ -2,7 +2,7 @@
 
 **Why this matters:** Shows how platform-level concerns (health probes, rate limiting, cold starts, seeding) interact with the app.
 
-**Sources:** [07-infrastructure.md](../../userstories/07-infrastructure.md) · [edge-cases.md §8](../../edge-cases.md) · [specs.md §4](../../specs.md)
+**Sources:** [07-infrastructure.md](../../userstories/07-infrastructure.md) · [edge-cases.md §8](../../edge-cases.md) · [specs.md §4](../../specs.md) · [api-conventions.md §5, §7](../../api-conventions.md)
 
 ---
 
@@ -40,13 +40,14 @@ sequenceDiagram
 
     loop Each request
         Client->>RL: GET /api/products
-        alt Under per-IP limit
+        alt Under 60 requests/min for this IP
             RL->>H: Forward
             H-->>Client: 200
         else Over limit
-            RL-->>Client: 429 + Retry-After
+            RL-->>Client: 429 RATE_LIMITED + Retry-After
         end
     end
+    Note over Client,RL: /healthz, /readyz and POST /api/webhooks/payment are never limited. Checkout has its own limit of 10/min per user.
 ```
 
 ---
@@ -70,11 +71,17 @@ sequenceDiagram
     alt API answers within 20 s
         API-->>SPA: 200 products
         SPA-->>Buyer: UI hydrates, no reload
-    else Still no answer at 20 s
+    else Still no answer at 20 s (request timed out)
         SPA-->>Buyer: "Retry Connection" button
-        Buyer->>SPA: Click retry
-        SPA->>API: GET /api/products
+        loop Automatic retries with backoff, until 60 s
+            SPA->>API: GET /api/products
+        end
+        opt Still nothing at 60 s
+            Buyer->>SPA: Click retry
+            SPA->>API: GET /api/products
+        end
         API-->>SPA: 200 products
+        SPA-->>Buyer: UI hydrates, no reload
     end
 ```
 
@@ -91,9 +98,9 @@ sequenceDiagram
     participant DB as PostgreSQL
 
     Dev->>Seed: Run with secrets in env vars
-    Seed->>DB: Upsert sample products (games, DLCs, gift cards, e-gifts)
+    Seed->>DB: Upsert sample products by slug (games, DLCs, gift cards, e-gifts)
     Seed->>R2: Upload cover images
-    Seed->>Seed: Encrypt test keys with AES-256-GCM
-    Seed->>DB: Insert keys in various statuses (skip existing — idempotent)
+    Seed->>Seed: Hash each test key (HMAC-SHA256, KEY_HASH_SECRET), encrypt with AES-256-GCM
+    Seed->>DB: Insert keys in various statuses (skip existing hash — idempotent)
     Seed-->>Dev: Done (safe to run twice)
 ```

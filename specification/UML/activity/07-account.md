@@ -11,7 +11,7 @@
 ```mermaid
 flowchart TD
     start([Buyer opens /account])
-    me[Load profile]
+    me[GET /api/account]
     show[Show Google avatar, full name, username,<br/>read-only email, account creation date]
     links([Links to /settings and /orders])
 
@@ -30,13 +30,13 @@ flowchart TD
     start([Buyer edits full_name / username<br/>on /settings?tab=details])
     save[PATCH /api/account]
     sanitize[Sanitize input server-side<br/>no HTML / script tags]
-    unique{username already taken<br/>by another user?}
-    taken([Inline error: 'Username already taken'])
-    update[UPDATE users]
+    unique{UPDATE users hits the unique<br/>index on lower username?}
+    taken([409 USERNAME_TAKEN →<br/>inline 'Username already taken'])
+    update[Row updated]
     toast([Success toast])
 
     start --> save --> sanitize --> unique
-    unique -- Yes --> taken
+    unique -- Yes, constraint error --> taken
     unique -- No --> update --> toast
 
     classDef buyer fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
@@ -47,7 +47,7 @@ flowchart TD
     class taken err
 ```
 
-> Email is shown but not editable — it comes from Google.
+> Email is shown but not editable — it comes from Google. Uniqueness is enforced by the database, not a separate check, so two buyers saving the same name at once can't both win.
 
 ---
 

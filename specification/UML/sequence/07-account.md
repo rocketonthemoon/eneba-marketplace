@@ -2,7 +2,7 @@
 
 **Why this matters:** Shows that both the profile edit and the language switch go through one endpoint, `PATCH /api/account`, and where validation happens.
 
-**Sources:** [06-account.md](../../userstories/06-account.md) · [edge-cases.md §7](../../edge-cases.md)
+**Sources:** [06-account.md](../../userstories/06-account.md) · [api-conventions.md](../../api-conventions.md) · [edge-cases.md §7](../../edge-cases.md)
 
 ---
 
@@ -19,19 +19,18 @@ sequenceDiagram
     Buyer->>SPA: Change username to "nightowl", click Save
     SPA->>API: PATCH /api/account { full_name, username }
     API->>API: Sanitize (strip HTML / script)
-    API->>DB: Server-side uniqueness check on username
-    alt Username taken
-        DB-->>API: Another user has it
-        API-->>SPA: Error response with an error code (not a message)
+    API->>DB: UPDATE users SET full_name, username WHERE id = $auth_user_id
+    alt Unique index on lower(username) violated
+        DB-->>API: Constraint error
+        API-->>SPA: 409 { error: { code: USERNAME_TAKEN } }
         SPA-->>Buyer: Inline "Username already taken"
-    else Available
-        API->>DB: UPDATE users SET full_name, username WHERE id = $auth_user_id
+    else Updated
         API-->>SPA: 200 updated profile
         SPA-->>Buyer: Success toast
     end
 ```
 
-> The specs don't name the HTTP status or error code for a taken username — only the inline message the buyer sees. Pick one when the endpoint is built.
+> Uniqueness is case-insensitive and enforced by the database, so a race between two buyers can't create duplicates ([api-conventions.md §2](../../api-conventions.md)).
 
 ---
 

@@ -20,10 +20,10 @@ flowchart TD
     trunc[Backend truncates q to 200 chars]
     enums[Validate filter values type / platform<br/>against allowed enums — ignore unknown values]
     hasQ{q present?}
-    fts[Full-text search on search_vector<br/>title A, publisher+developer B, description C]
-    few{Fewer than 3<br/>full-text hits?}
-    trgm[Add trigram fallback on title<br/>catches typos like 'witchre']
-    filters[Apply WHERE filters: is_active, type,<br/>platform, min/max price, available_count &gt; 0]
+    fts[Full-text search on search_vector, 'simple' dictionary<br/>title A, publisher+developer B, description C]
+    few{First page and fewer than 3<br/>full-text hits?}
+    trgm[Trigram fallback on title, p.title % q<br/>catches typos like 'witchre'<br/>has_more = false, scores never mixed]
+    filters[Apply WHERE filters: is_active, type, platform,<br/>region, min/max price in cents,<br/>available_count &gt; 0 only when in_stock=true]
     sort[Order by sort param<br/>default relevance when q present]
     page[LIMIT per_page + 1 to compute has_more<br/>build next_cursor]
     any{Any products?}
@@ -67,7 +67,7 @@ flowchart TD
     start([Buyer clicks 'Load more'<br/>previous response had has_more = true])
     apiCall[GET /api/products with same params<br/>+ cursor=next_cursor]
     decode[Backend decodes cursor<br/>last row's sort value + id]
-    where[WHERE sort_value, id is past the cursor<br/>ORDER BY sort_value, id LIMIT 25]
+    where[WHERE sort_value, id is past the cursor<br/>ORDER BY sort_value, id LIMIT per_page + 1]
     append[Append results below current grid]
     done([Updated grid + new next_cursor])
 
@@ -90,7 +90,7 @@ flowchart TD
     emptyQ{Query empty?}
     nodrop([No dropdown])
     apiCall[GET /api/products/autocomplete?q=...]
-    trgm[Backend: trigram similarity on title only<br/>no filters, LIMIT 5]
+    trgm[Backend: q under 2 chars → empty list<br/>else q &lt;% title, is_active = true<br/>ORDER BY word_similarity, LIMIT 5]
     show[Dropdown: cover, title, price]
     choice{Buyer action}
     detail([Navigate to /product/:slug])
@@ -117,7 +117,7 @@ flowchart TD
     start([Buyer opens /product/:slug])
     apiCall[GET /api/products/:slug]
     found{Product exists<br/>and is_active = true?}
-    nf[API returns 404 product_not_found]
+    nf[API returns 404 PRODUCT_NOT_FOUND]
     nfPage([Show 'This product is no longer available'<br/>+ link back to store])
     render[Show cover, title, description, platform, region,<br/>publisher, developer, release date, price,<br/>original price + discount %, live available_count,<br/>activation steps]
     stock{available_count &gt; 0?}
