@@ -44,7 +44,10 @@ eneba-marketplace/
 ├── UML/                  # Activity + sequence diagrams derived from the specs
 ├── changelogs/           # One HTML page per pushed branch
 ├── .github/
-│   └── workflows/        # ci.yml, deploy.yml, backup.yml (see specs.md §7)
+│   ├── workflows/        # ci.yml, codeql.yml now; deploy.yml, backup.yml later (see ci.md)
+│   └── dependabot.yml    # weekly dependency update PRs
+├── compose.yaml          # local Postgres for running the app (not used by tests)
+├── .env.example          # local Compose + backend defaults
 ├── AGENTS.md
 └── CLAUDE.md
 ```
@@ -79,6 +82,7 @@ backend/
     └── platform/                # cross-cutting infrastructure, not business logic
         ├── config/              # reads env vars, fails fast if any are missing
         ├── database/            # pgxpool setup, transaction helper
+        │   └── dbtest/          # test helper: Testcontainers Postgres, one migrated DB per test
         ├── httpserver/          # router, CORS, rate limit, request ID, error-code responses
         ├── health/              # /healthz, /readyz
         └── storage/             # Cloudflare R2 client (covers for the seed CLI)
@@ -205,7 +209,7 @@ sql:
 ### 2.5 Tests
 
 - **Unit tests:** `*_test.go` next to the file under test.
-- **Integration tests** (need a real Postgres — the last-key race, webhook dedup, invalid HMAC, expired/banned session from US-7.2): also next to the feature, e.g. `orders/checkout_race_test.go`. They call `t.Skip()` when `DATABASE_URL` is not set, so the single command `go test -race ./...` runs everything in CI (which provides Postgres) and stays fast locally.
+- **Integration tests** (need a real Postgres — the last-key race, webhook dedup, invalid HMAC, expired/banned session from US-7.2): also next to the feature, e.g. `orders/checkout_race_test.go`. Each test gets its own migrated database from `dbtest.NewDatabase(t)`, which starts Postgres with **Testcontainers** ([ci.md §2.3](./ci.md)). Integration tests **never skip**: `go test -race ./...` runs everything, locally and in CI, and only needs Docker running.
 
 ---
 
@@ -221,7 +225,7 @@ frontend/
 ├── tsconfig.json
 ├── .env.example                 # VITE_API_URL, etc.
 ├── public/                      # fonts, static images served as-is
-├── e2e/                         # Playwright: login → browse → checkout → reveal (specs.md §8)
+├── e2e/                         # Playwright: login → browse → checkout → reveal (specs.md §8); DB via Testcontainers
 └── src/
     ├── main.tsx                 # Vite entry — renders <App />
     ├── deferred/                # out-of-MVP prototype pages, kept for later

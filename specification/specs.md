@@ -218,10 +218,12 @@ All tables live in `db/migrations/001_init.sql`. Money is always stored as **int
 
 ## 7. CI/CD Pipeline
 
+Full detail — what runs now, what comes later, and why — is in [ci.md](./ci.md).
+
 ### On every PR and push to `main` (`ci.yml`)
 
 - **Frontend:** Install dependencies → build → Playwright smoke test
-- **Backend:** Lint (`golangci-lint`) → vet → `go test -race` with an ephemeral Postgres container (tests include concurrent key-locking races and duplicate webhook handling)
+- **Backend:** Lint (`golangci-lint`) → vet → `go test -race`; integration tests start an ephemeral Postgres container with Testcontainers (tests include concurrent key-locking races and duplicate webhook handling)
 - **Migrations:** Apply all SQL migrations to a fresh Postgres to verify they're clean
 
 ### On green `main` (`deploy.yml`)
