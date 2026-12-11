@@ -119,7 +119,7 @@ flowchart LR
 | **Covers** | US-7.1; error format with `requestId` ([api-conventions.md §2](./api-conventions.md)); timeouts, body cap and graceful shutdown (§8); response headers (§9); `Origin` check (edge case 8.8); pool limits (8.2); config fails fast and refuses `mock` / non-TLS DB in production (6.3, [operations.md §1](./operations.md)); JSON logs ([operations.md §6](./operations.md)) |
 | **Tests first** | Missing env variable → start-up error; `/healthz` 200; `/readyz` 503 without DB, 200 with it; cross-origin `POST` → `403 ORIGIN_NOT_ALLOWED`; panics, unknown routes and oversized bodies return the JSON error shape; a slow query is cut off by `statement_timeout` |
 | **Depends on** | 1 |
-| **Done when** | `go run ./cmd/api` serves health checks against local Postgres |
+| **Done when** | `go run ./cmd/api` serves health checks against local Postgres (since PR 3: `go run ./cmd/api -dir ../db/migrations` from `backend/`, as serving applies migrations first) |
 
 ### PR 3 — Walking-skeleton deploy to Render
 

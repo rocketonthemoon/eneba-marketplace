@@ -9,6 +9,8 @@
 # migration arrives; it applies only new files, so local data is kept:
 #   cd backend && DATABASE_URL=postgres://eneba:eneba@localhost:5432/eneba?sslmode=disable \
 #     go run ./cmd/api migrate -dir ../db/migrations
+# Serving runs the same step first, so with the variables from .env.example:
+#   cd backend && go run ./cmd/api -dir ../db/migrations
 #
 # This database is for running the app locally. Tests do NOT use it: integration
 # and e2e tests start their own throwaway Postgres with Testcontainers, so
