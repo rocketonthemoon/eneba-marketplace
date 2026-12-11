@@ -42,7 +42,7 @@ eneba-marketplace/
 │   └── seeds/            # SQL-only seed data, e.g. the admin account
 ├── specification/        # Source of truth: specs, user stories, ER
 │   └── UML/              # Activity + sequence diagrams derived from the specs
-├── changelogs/           # One HTML page per pushed branch
+├── changelogs/           # index.html + one pr-<number>.html page per pull request
 ├── .claude/
 │   └── skills/           # Claude Code skills, vendored and pinned (see skills.md)
 ├── .github/

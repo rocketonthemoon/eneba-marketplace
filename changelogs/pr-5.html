@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog — PR #5</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #5 — Spec consistency fixes, order/API/ops specs, Trivy fs and container scans</h1>
+  <p class="meta"><a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/5">Pull request #5</a> · merged 2026-12-11</p>
+  <p class="meta">6 commits · docs and CI only · no visible UI change, so no screenshots</p>
+
+  <h3>Why</h3>
+  <p>Three reviewers checked <code>specification/</code> and found about 60 gaps and contradictions. Examples: checkout called the payment provider while holding database locks, abandoned orders never expired, keys could not be tied to an order line, and merchant features were inside the MVP phases. If these weren't fixed first, the code would copy the confusion. CI also had no dependency, container or misconfiguration scan.</p>
+
+  <h3>What changed</h3>
+  <table>
+    <tr><th>Area</th><th>Change</th></tr>
+    <tr><td>CI</td><td><code>security</code> job adds a checksum-verified <strong>Trivy fs</strong> scan (vulns, secrets, misconfig; HIGH/CRITICAL). New <code>container</code> job builds every Dockerfile and runs <strong>Trivy image</strong>; it passes with a skip message while none exist. Migrations run with <code>--single-transaction</code>.</td></tr>
+    <tr><td>New specs</td><td><code>orders.md</code> (two-transaction checkout, idempotency keys, order states, sweeper, webhooks, confirmation, reveal), <code>api-conventions.md</code> (endpoints, error codes, JSON naming, cookie sessions, CSRF, rate limits, guarded pages, cold starts), <code>operations.md</code> (env vars, migrations, deploys, backups, R2).</td></tr>
+    <tr><td>Decisions applied</td><td>Merchant/admin deferred · price on <code>products</code> in cents · <code>digital_keys.order_item_id</code> · decrypt on every reveal · request hash + 422 on key reuse · Stripe Test + mock · no uploads · cookie-only 30-day sliding sessions · <code>banned_at</code> by hand · backups a stretch goal · migration rules · <code>simple</code> search dictionary.</td></tr>
+    <tr><td>Spec-compliance fixes</td><td>Webhook checks status before amount; a mismatch releases reserved keys; one key lock order everywhere; new idempotency key after 503; unknown filters ignored; word-similarity typo fallback; <code>PAYMENT_WEBHOOK_SECRET</code> for both providers; migrations at startup on Render's free plan.</td></tr>
+    <tr><td>UML</td><td>Every activity and sequence diagram redrawn to match. Adds a seed diagram and the full CI pipeline.</td></tr>
+  </table>
+
+  <h3>Checkout, now in two short transactions</h3>
+  <div class="mermaid">
+sequenceDiagram
+    participant API
+    participant DB
+    participant Pay as Stripe Test
+    API->>DB: Tx 1 — lock keys, RESERVED, order PENDING, COMMIT
+    API->>Pay: Create checkout session (no locks held)
+    alt Provider OK
+        API->>DB: Tx 2 — save checkout URL
+    else Provider fails
+        API->>DB: Compensate — order EXPIRED, keys AVAILABLE (503)
+    end
+  </div>
+
+  <h3>Order states</h3>
+  <div class="mermaid">
+stateDiagram-v2
+    [*] --> PENDING
+    PENDING --> COMPLETED: paid
+    PENDING --> EXPIRED: failed / sweeper / provider error
+    PENDING --> NEEDS_FULFILLMENT: amount mismatch
+    EXPIRED --> COMPLETED: late payment, keys found
+    EXPIRED --> NEEDS_FULFILLMENT: late payment, no keys
+  </div>
+
+  <h3>Checks</h3>
+  <table>
+    <tr><th>Check</th><th>Result</th></tr>
+    <tr><td>Frontend lint, <code>tsc</code>; golangci-lint</td><td>Pass</td></tr>
+    <tr><td><code>go test -race</code></td><td>No Docker daemon here, so the Testcontainers test couldn't start. No Go code changed; CI runs it</td></tr>
+    <tr><td>actionlint, Gitleaks, Trivy fs</td><td>Pass (0 findings)</td></tr>
+    <tr><td>Mermaid render (68 diagrams), relative links, files under 500 lines</td><td>Pass</td></tr>
+    <tr><td>Built-in <code>/security-review</code>, Sentry review</td><td>No findings (only <code>ci.yml</code> is executable; read-only token, no untrusted interpolation, pinned checksums)</td></tr>
+    <tr><td>Spec-compliance subagent</td><td>11 divergences + nits found, all fixed in the last commit</td></tr>
+    <tr><td>Hadolint, CodeScene</td><td>Skipped: no Dockerfile; CodeScene not available</td></tr>
+  </table>
+</main>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true, theme: "neutral" });
+</script>
+</body>
+</html>

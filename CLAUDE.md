@@ -87,7 +87,10 @@ Never commit directly to `main`. Every change follows this flow:
    - **Spec compliance check:** Spawn a subagent (Sonnet or Haiku, high effort) to review every commit on the branch against the specs in `specification/`. The subagent must verify: no features were added beyond what the specs define, no architectural changes diverge from the specs, and no edge cases are handled differently than `edge-cases.md` describes. If the subagent finds a divergence, it messages the parent agent to fix it — do not push until the code matches the specification. The `specification/` folder is the single source of truth.
 7. **Screenshot UI and behavior changes before pushing.** If the push changes anything visible or any user-facing behavior, do the following:
    - Take screenshots of each affected screen or state in a real browser (for example, before and after, or each new modal and page).
-   - Save them to `changelogs/screenshots/<branch-name>/` and embed them in the changelog page.
+   - Save them to `changelogs/screenshots/<branch-name>/` while you wait for approval. Once the PR is open, move them to `changelogs/screenshots/pr-<number>/` and embed them in the changelog page.
    - **Show them to the user and wait for approval before pushing.**
    - Skip this step only when nothing user-facing changed (docs, config, or backend-only work).
-8. **Generate a changelog page** after each push — a standalone HTML+CSS file (no JS frameworks) summarizing all changes in that push. Include what changed and why, with Mermaid diagrams where relevant (use the Mermaid CDN script to render them). Save it to `changelogs/<branch-name>.html`.
+8. **Generate a changelog page for each PR** — a standalone HTML+CSS file (no JS frameworks) summarizing what changed and why, with Mermaid diagrams where relevant (use the Mermaid CDN script to render them).
+   - Save it to `changelogs/pr-<number>.html`. Open the PR first to get its number, then commit the page to the same branch.
+   - Add a row for it at the top of `changelogs/index.html` (newest first), and a "← All changelogs" link back to the index on the page.
+   - If the PR gets more pushes, add a "Push N" section to the same page instead of making a new file.
