@@ -127,6 +127,8 @@ func TestCheckoutLastKeyRace(t *testing.T) {
 
 This passes trivially until `001_init.sql` exists, then starts guarding real work.
 
+**Once `api migrate` exists** (roadmap PR 1, [implementation.md](./implementation.md)), the job runs it instead of `psql`, so CI exercises the same runner, advisory lock and checksums as production. It also fails if a migration file that already exists on `main` was changed — merged migrations are never edited ([operations.md §2](./operations.md)).
+
 ### 2.5 `security` job
 
 | Step | Tool | Why |
@@ -265,5 +267,5 @@ Some checks need Claude and can't run in GitHub Actions; some are too slow or ne
 
 ## Open decisions
 
-1. **Postgres version** — confirm Render offers Postgres 19; this doc uses the latest stable release.
+1. **Postgres version** — confirm Render offers Postgres 19; this doc uses the latest stable release. **Settled by the walking-skeleton deploy** (roadmap PR 3): CI, `compose.yaml` and `dbtest` are pinned to the newest major Render offers, so tests and `pg_dump` match production.
 2. **Branch protection** — the repo owner turns it on in GitHub settings (§2.10); this session's GitHub access can't change it.

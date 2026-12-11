@@ -15,7 +15,7 @@ flowchart TD
     prompt([Show 'Sign in to save your wishlist' prompt<br/>no API call])
     filled{Heart already filled?}
     fillUI[Fill heart immediately<br/>optimistic UI]
-    post[POST /api/wishlist product_id]
+    post[POST /api/wishlist productId]
     insert[INSERT INTO wishlists ... ON CONFLICT DO NOTHING]
     ok200[Return 200 — even if it was already there]
     unfillUI[Unfill heart immediately<br/>optimistic UI]

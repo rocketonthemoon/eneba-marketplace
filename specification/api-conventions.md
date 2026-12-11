@@ -2,7 +2,7 @@
 
 Rules every endpoint follows, so the frontend can treat the whole API the same way.
 
-**Related docs:** [orders.md](./orders.md) · [search.md](./search.md) · [edge-cases.md](./edge-cases.md) · [operations.md](./operations.md)
+**Related docs:** [api-contracts.md](./api-contracts.md) (request and response of every endpoint) · [orders.md](./orders.md) · [search.md](./search.md) · [edge-cases.md](./edge-cases.md) · [operations.md](./operations.md)
 
 ---
 
@@ -23,15 +23,19 @@ Without shared rules, each handler invents its own error shape and auth check. T
 | `GET /api/products` | — | List / search / filter / sort | [search.md](./search.md) |
 | `GET /api/products/autocomplete` | — | Up to 5 title suggestions | [search.md](./search.md) |
 | `GET /api/products/:slug` | — | Product detail | US-2.6 |
-| `GET /api/wishlist` | Session | List wishlist | US-3.3 |
+| `GET /api/wishlist` | Session | List wishlist (all items; at most 100 per user) | US-3.3 |
 | `POST /api/wishlist` · `DELETE /api/wishlist/:product_id` | Session | Add / remove | US-3.1, US-3.2 |
 | `POST /api/orders/checkout` | Session | Create order + payment session | [orders.md §1](./orders.md) |
-| `GET /api/orders` | Session | Order history, newest first | US-5.1 |
+| `GET /api/orders` | Session | Order history, newest first, keyset-paged (`per_page` default 20, max 50) | US-5.1 |
 | `GET /api/orders/:id` | Session | One order (confirmation page polling) | [orders.md §6](./orders.md) |
 | `POST /api/orders/:id/keys/reveal` | Session | Decrypt the keys of one order line | [orders.md §7](./orders.md) |
 | `GET /api/account` · `PATCH /api/account` | Session | Profile, username, language | US-6.1–6.3 |
 | `POST /api/webhooks/payment` | HMAC | Payment provider callbacks | [orders.md §5](./orders.md) |
 | `GET /healthz` · `GET /readyz` | — | Liveness / readiness | US-7.1 |
+
+Exact request and response bodies: [api-contracts.md](./api-contracts.md).
+
+**Versioning:** paths stay `/api/*` without a version. The SPA and API deploy separately, so changes must be **additive only** — new optional fields and new endpoints. Removing or renaming a field needs a deploy of the SPA first, then the API. If that ever becomes impractical, introduce `/api/v2` for the changed endpoints.
 
 ---
 
@@ -64,14 +68,16 @@ Every non-2xx response has the same body. The backend never sends user-facing te
 {
   "error": {
     "code": "OUT_OF_STOCK",
+    "requestId": "01HZX…",
     "details": { "items": [{ "productId": "…", "available": 1 }] }
   }
 }
 ```
 
 - `code` is always **UPPER_SNAKE_CASE**.
-- `details` is optional and machine-readable only.
-- Every response carries an `X-Request-ID` header for log lookup.
+- `details` is optional and machine-readable only. For `VALIDATION_FAILED` it is `{ "fields": [{ "field": "username", "reason": "format" }] }`.
+- **Request IDs:** every response carries an `X-Request-ID` header, and error bodies repeat it as `requestId`, so a buyer's screenshot leads straight to the log line. The API always generates its own id; an incoming `X-Request-ID` is only logged as `clientRequestId`, never trusted. The id is passed to the payment provider call and every log line of the request.
+- **Every error goes through one writer:** a recovery middleware turns panics into `500 INTERNAL`, and unknown routes, wrong methods, malformed JSON and oversized bodies get the JSON shape too — never plain text.
 
 ### Error codes
 
@@ -80,19 +86,24 @@ Every non-2xx response has the same body. The backend never sends user-facing te
 | 400 | `VALIDATION_FAILED` | Bad or missing field; `details.fields` lists them |
 | 400 | `WAIVER_REQUIRED` | Checkout without the EU withdrawal waiver |
 | 400 | `ORDER_NOT_COMPLETED` | Reveal on an order that isn't `COMPLETED` |
+| 400 | `VALIDATION_FAILED` | Also: malformed JSON, missing `Idempotency-Key`, too many cart lines |
 | 401 | `UNAUTHENTICATED` | No session, expired session, or banned user |
 | 403 | `ORIGIN_NOT_ALLOWED` | State-changing request from a foreign origin (section 4) |
 | 403 | `INVALID_SIGNATURE` | Webhook HMAC check failed |
 | 404 | `PRODUCT_NOT_FOUND` | Unknown or inactive product |
 | 404 | `ORDER_NOT_FOUND` | Unknown order, or someone else's |
+| 404 | `NOT_FOUND` | Unknown route |
+| 405 | `METHOD_NOT_ALLOWED` | Known route, wrong method |
 | 409 | `OUT_OF_STOCK` | Not enough keys; `details.items` |
 | 409 | `PRICE_CHANGED` | Price differs from the cart; `details.items` with new prices |
 | 409 | `USERNAME_TAKEN` | Username already used (case-insensitive) |
 | 409 | `ORDER_ALREADY_FINALIZED` | Idempotency key reused for a finished order |
+| 409 | `PENDING_ORDER_LIMIT` | The user already has 2 unpaid orders ([orders.md §1](./orders.md)) |
+| 413 | `PAYLOAD_TOO_LARGE` | Request body over the limit (section 8) |
 | 422 | `IDEMPOTENCY_KEY_REUSED` | Same key, different request body |
 | 429 | `RATE_LIMITED` | Too many requests; `Retry-After` header set |
 | 500 | `INTERNAL` | Unexpected error (details only in logs) |
-| 503 | `SERVICE_UNAVAILABLE` | Payment provider down, or DB pool exhausted |
+| 503 | `SERVICE_UNAVAILABLE` | Payment provider down, or no database connection free within 2 s (section 8) |
 
 **Upgrade path:** new codes are added to this table first. Never rename a code — the frontend depends on it.
 
@@ -103,18 +114,22 @@ Every non-2xx response has the same body. The backend never sends user-facing te
 | Rule | Value | Why |
 |:--|:--|:--|
 | Mechanism | **Cookie only** (no Bearer tokens in the MVP) | A token in `localStorage` can be stolen by any XSS bug |
-| Cookie | `session`, `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/` | JavaScript can't read it; not sent on cross-site POSTs |
+| Cookie | `__Host-session`, `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, no `Domain` | JavaScript can't read it; not sent on cross-site POSTs. The `__Host-` prefix makes the browser refuse any version set by a subdomain or over plain HTTP |
 | Value | 32 random bytes; Postgres stores only its SHA-256 hash | A database leak doesn't leak live sessions |
-| Lifetime | **30 days, sliding**: `expires_at` is pushed forward at most once a day when the session is used | Buyers stay signed in without a forever-valid cookie |
+| Lifetime | **30 days, sliding**: `expires_at` is pushed forward at most once a day when the session is used, but **never past `created_at + 90 days`** | Buyers stay signed in, but a stolen cookie can't live forever just by being used |
+| New session on every sign-in | The callback deletes the session of any cookie the browser already sent, then issues a fresh one | An attacker can't plant a session id before the victim signs in (session fixation) |
+| Every request checks | Session exists, `expires_at > now()`, `sessions.session_version = users.session_version`, `users.banned_at IS NULL` — one indexed join | Any failed check → `401 UNAUTHENTICATED` |
 | Invalidate all | Bump `users.session_version` | Logs a user out everywhere in one update |
 | Banned user | `users.banned_at` is set **by hand with SQL** in the MVP (no admin console). Their sessions are deleted and sign-in redirects to `/login?error=account_suspended` | Lets us stop abuse before the admin console exists |
-| Cleanup | The background sweeper also deletes sessions whose `expires_at` has passed, once an hour | Keeps the table small; an expired row is already useless |
+| Cleanup | The sweeper loop deletes sessions whose `expires_at` has passed ([orders.md §4](./orders.md)) | Keeps the table small; an expired row is already useless |
 
 ### Same origin, so cookies are first-party
 
 Render serves the SPA and API on different `*.onrender.com` subdomains, and browsers treat those as different sites ([specs.md §4.3](./specs.md)). The MVP fixes this with a **Render rewrite rule** on the static site: `/api/*` → the backend URL. The browser only ever talks to one origin, so the cookie is first-party and CORS isn't needed.
 
-**Upgrade path:** move both behind a custom domain (`enebamarketplace.lt`) when we buy one. Verify the rewrite proxies cookies correctly at first deploy. If it doesn't, the custom domain becomes a requirement for the MVP.
+**This is verified early, not at the end:** the walking-skeleton deploy (roadmap PR 3, [implementation.md](./implementation.md)) checks that the rewrite passes `Set-Cookie` and `Cookie` through. If it doesn't, the custom domain becomes a requirement for the MVP.
+
+**Upgrade path:** move both behind a custom domain (`enebamarketplace.lt`) when we buy one.
 
 ---
 
@@ -125,7 +140,19 @@ CSRF means another website tricking a signed-in buyer's browser into sending a r
 - `SameSite=Lax` already stops cookies on cross-site `POST`, `PATCH` and `DELETE`.
 - **Second layer:** every non-`GET` request must carry an `Origin` header equal to `FRONTEND_ORIGIN` ([operations.md](./operations.md)). Otherwise `403 ORIGIN_NOT_ALLOWED`.
 - **Exempt:** `POST /api/webhooks/payment` (server-to-server, protected by HMAC).
-- The OAuth `state` cookie (5-minute TTL) protects the sign-in redirect ([edge-cases.md 1.2](./edge-cases.md)).
+- The OAuth `state` cookie protects the sign-in redirect (below).
+
+### Google sign-in rules
+
+| Rule | Detail | Why |
+|:--|:--|:--|
+| Authorization code flow with **PKCE** (`S256`) and an OIDC **`nonce`** | Both generated per sign-in | A stolen authorization code or a replayed ID token is useless |
+| `state` cookie | Random, signed with `OAUTH_STATE_SECRET`, `HttpOnly`, `Secure`, `SameSite=Lax`, 5-minute life, **single use** — cleared in the callback | Stops login CSRF ([edge-cases.md 1.2](./edge-cases.md)) |
+| `email_verified` must be `true` | Otherwise `/login?error=oauth_failed` | An unverified email could belong to someone else |
+| Accounts are linked by **Google `sub`**, never by email | `oauth_accounts (provider, provider_user_id)` | Emails change and can be reassigned |
+| New `sub` whose email already belongs to another user | Refuse: `/login?error=oauth_failed`, log it. **Never merge accounts by email** | Merging by email is a classic account-takeover path |
+| Known `sub` whose Google email changed | Update `users.email`. If another user already has that email, keep the old one and log it — sign-in still succeeds ([edge-cases.md 1.5](./edge-cases.md)) | The unique email index must never block a valid sign-in |
+| Return path after sign-in | Only a same-origin relative path: starts with one `/`, never `//`, never a full URL. Anything else → `/` | Otherwise the login page becomes an open redirect |
 
 ---
 
@@ -134,10 +161,19 @@ CSRF means another website tricking a signed-in buyer's browser into sending a r
 | Route | Limit | Why |
 |:--|:--|:--|
 | Everything else | 60 requests / minute / IP (configurable) | Stops scrapers and runaway retries |
+| `GET /api/products/autocomplete` | 300 / minute / IP | Fires as the buyer types (250 ms debounce) |
+| `GET /api/orders/:id` | 120 / minute / user | The confirmation page polls every 2 s (30 / minute) and must never hit 429 mid-checkout |
 | `POST /api/orders/checkout` | 10 / minute / user | Checkout is expensive (locks + provider call) |
-| `POST /api/webhooks/payment`, `/healthz`, `/readyz` | Not limited | Few provider IPs; health checks must never fail |
+| `POST /api/orders/:id/keys/reveal` | 10 / minute / user | A stolen session can't pull every key at machine speed ([orders.md §7](./orders.md)) |
+| `POST /api/webhooks/payment`, `/healthz`, `/readyz` | Not limited | Few provider IPs; health checks must never fail. The webhook has a 64 KB body cap and a signature check instead |
 
-Over the limit → `429 RATE_LIMITED` with `Retry-After`.
+Over the limit → `429 RATE_LIMITED` with `Retry-After`. The SPA waits that long before retrying and does **not** treat a 429 as a cold start (section 7).
+
+### Which IP is "the client"?
+
+Every browser call reaches the API through two proxies: the static site's `/api/*` rewrite and Render's own load balancer. The TCP address (`RemoteAddr`) is therefore always a proxy — using it would put **every buyer in one bucket**. The leftmost `X-Forwarded-For` entry is no better: the browser can write anything there.
+
+**Rule:** the client IP is the entry **`TRUSTED_PROXY_HOPS` from the right** of `X-Forwarded-For` ([operations.md §1](./operations.md)). Each trusted proxy appends the address it received the request from, so entries the client added itself sit further left and are ignored. The value is measured on the walking-skeleton deploy and covered by a test with a forged header.
 
 **Limit and upgrade path:** the limiter lives in process memory, so it resets on restart and isn't shared between instances. When we run more than one instance, move counters to Redis.
 
@@ -169,3 +205,45 @@ The free backend sleeps after 15 minutes and takes 10–50 seconds to wake up.
 | 60 s | Stop automatic retries; keep the button |
 
 Each single request times out after **20 seconds**.
+
+**Which requests are retried automatically:**
+
+| Request | Retried? |
+|:--|:--|
+| `GET` | Yes: exponential backoff with jitter (1 s, 2 s, 4 s … ±25%), honouring `Retry-After` |
+| `POST /api/orders/checkout` | Yes, **with the same `Idempotency-Key`** — safe by design ([orders.md §3](./orders.md)) |
+| `PATCH`, `DELETE`, reveal, logout | **Never** automatically; the buyer clicks again |
+| Any `4xx` except `408`/`429` | Never — retrying can't change the answer |
+
+---
+
+## 8. Timeouts and limits
+
+**The problem:** the pool has about 10 database connections. Without deadlines, one slow query, a lock wait or a client that sends its body very slowly can hold a connection for minutes and stall every other request.
+
+| Setting | Value | Where |
+|:--|:--|:--|
+| `ReadHeaderTimeout` · `ReadTimeout` · `IdleTimeout` | 5 s · 15 s · 60 s | Go `http.Server` |
+| Deadline per request | 15 s (checkout 25 s, because it includes the 10 s provider call) | Middleware sets a `context` deadline |
+| Database `statement_timeout` · `lock_timeout` | 10 s · 3 s | pgx runtime parameters for the pool |
+| Waiting for a free connection | 2 s, then `503 SERVICE_UNAVAILABLE` | `pgxpool` acquire with a context timeout |
+| Outbound HTTP (payment provider) | 10 s | One `http.Client` with a timeout, never the default client |
+| Request body | 64 KB for every route (`413 PAYLOAD_TOO_LARGE`) | `http.MaxBytesReader` |
+| Graceful shutdown | On `SIGTERM`: stop accepting, `srv.Shutdown` with a 25 s deadline, cancel the sweeper and let its current order finish, then close the pool | Render sends `SIGTERM` on every deploy |
+
+**Limit and upgrade path:** these values fit a single small instance. With more traffic, tune them from the latency logs (operations.md §6) rather than raising them blindly.
+
+---
+
+## 9. Response headers
+
+**Why:** the reveal page puts plaintext keys on screen, so any script injection or cached response becomes key theft.
+
+| Header | Value | Set by |
+|:--|:--|:--|
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self'; img-src 'self' <R2_PUBLIC_BASE_URL> https://lh3.googleusercontent.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'` | Static site (Render headers config) |
+| `Strict-Transport-Security` | `max-age=31536000` | Static site and API |
+| `X-Content-Type-Options` · `Referrer-Policy` | `nosniff` · `strict-origin-when-cross-origin` | Static site and API |
+| `Cache-Control: no-store` | `/api/auth/*`, `/api/orders*`, `/api/account`, `/api/wishlist` | API |
+| `Cache-Control: public, max-age=30` | `GET /api/products*` | API — softens cold starts; stock is "live" within 30 s, and checkout re-checks it anyway |
+| `Cache-Control` for the SPA | Hashed assets `public, max-age=31536000, immutable`; `index.html` `no-cache` | Static site |

@@ -15,10 +15,12 @@ sequenceDiagram
     participant API as Go API
     participant DB as PostgreSQL
 
+    Note over Render,API: Render's health check uses /healthz only
     Render->>API: GET /healthz
     API-->>Render: 200 OK (process alive)
-    Render->>API: GET /readyz
-    API->>DB: Ping via pgxpool
+    Note over Render,API: /readyz is the deploy gate and for manual checks
+    Render->>API: GET /readyz (deploy gate)
+    API->>DB: Ping via pgxpool (2 s timeout)
     alt DB reachable and pool has capacity
         DB-->>API: OK
         API-->>Render: 200 OK
@@ -40,6 +42,7 @@ sequenceDiagram
 
     loop Each request
         Client->>RL: GET /api/products
+        Note over RL: Client IP = X-Forwarded-For entry<br/>TRUSTED_PROXY_HOPS from the right
         alt Under 60 requests/min for this IP
             RL->>H: Forward
             H-->>Client: 200
@@ -47,7 +50,7 @@ sequenceDiagram
             RL-->>Client: 429 RATE_LIMITED + Retry-After
         end
     end
-    Note over Client,RL: /healthz, /readyz and POST /api/webhooks/payment are never limited. Checkout has its own limit of 10/min per user.
+    Note over Client,RL: /healthz, /readyz and POST /api/webhooks/payment are never limited. Per-user limits: checkout and reveal 10/min, order polling 120/min. Autocomplete 300/min per IP.
 ```
 
 ---

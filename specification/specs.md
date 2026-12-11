@@ -6,7 +6,7 @@
 > - **Currency:** EUR (stored as integer cents — never floats)
 > - **Languages:** English, Lithuanian
 >
-> Related docs: [General.md](./General.md) · [scope.md](./scope.md) · [orders.md](./orders.md) · [api-conventions.md](./api-conventions.md) · [operations.md](./operations.md) · [Payment-provider.md](./Payment-provider.md) · [event-sourcing.md](./event-sourcing.md)
+> Related docs: [General.md](./General.md) · [scope.md](./scope.md) · [orders.md](./orders.md) · [api-conventions.md](./api-conventions.md) · [api-contracts.md](./api-contracts.md) · [operations.md](./operations.md) · [Payment-provider.md](./Payment-provider.md) · [event-sourcing.md](./event-sourcing.md) · [implementation.md](./implementation.md) · [system-design review](./reviews/system-design-review.md)
 >
 > **MVP vs. later:** this document describes the full marketplace. The MVP builds only the buyer journey ([scope.md](./scope.md)). Anything marked **(deferred)** below is designed but not built yet.
 
@@ -171,8 +171,8 @@ sequenceDiagram
 
 ### What happens when things go wrong
 
-- **Buyer abandons checkout:** a background job runs every 60 seconds and expires `PENDING` orders older than 15 minutes, releasing their keys in the same transaction.
-- **Payment arrives after the order expired:** the system tries to allocate fresh keys. If none remain, the order becomes `NEEDS_FULFILLMENT` and is fixed by hand — the buyer's money is never silently lost.
+- **Buyer abandons checkout:** a background job runs at startup and every 60 seconds. For each `PENDING` order past its 15 minutes it asks the payment provider first — a paid session is fulfilled (the webhook got lost), an open one is expired so nobody can pay it — then expires the order and releases its keys.
+- **Payment arrives after the order expired** (a rare race): the system tries to allocate fresh keys. If any line can't be filled, the order becomes `NEEDS_FULFILLMENT`, an alert fires and a person fixes it — the buyer's money is never silently lost.
 - **Keys at rest:** all digital keys are encrypted with AES-256-GCM. They are decrypted on every reveal of a completed order and never stored in plaintext.
 
 ---

@@ -46,7 +46,7 @@ sequenceDiagram
 
     Buyer->>SPA: Select "Lietuvių"
     SPA->>SPA: Swap UI strings (no reload)
-    SPA->>API: PATCH /api/account { language: Lithuanian }
+    SPA->>API: PATCH /api/account { language: "lt" }
     API->>DB: UPDATE users SET language
     API-->>SPA: 200
     Note over SPA,API: Error responses carry codes only, SPA translates them

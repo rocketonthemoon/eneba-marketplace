@@ -16,10 +16,12 @@ Stories covering sign-in, sign-out, and session management.
 - [ ] After granting consent, the user is redirected back to the app and is signed in.
 - [ ] A new `users` row is created with `role = 'USER'`, `language = 'en'`, and `full_name`, `email` and `avatar_url` from the Google profile. `username` starts empty (the buyer sets it in Settings). Country and currency are fixed platform-wide (Lithuania, EUR) and are not stored per user.
 - [ ] An `oauth_accounts` row links the Google `sub` to the user.
-- [ ] A `sessions` row is created in Postgres and the browser gets an `HttpOnly`, `Secure`, `SameSite=Lax` session cookie (cookie only — no Bearer tokens; see [api-conventions.md §3](../api-conventions.md)).
+- [ ] A `sessions` row is created in Postgres and the browser gets an `HttpOnly`, `Secure`, `SameSite=Lax` cookie named `__Host-session` (cookie only — no Bearer tokens; see [api-conventions.md §3](../api-conventions.md)). Any session the browser already had is replaced.
+- [ ] Sign-in uses PKCE and an OIDC nonce, and requires `email_verified = true` ([api-conventions.md §4](../api-conventions.md)).
 - [ ] If the user already has an account (matched by `provider_user_id`), no duplicate is created — a new session is created for this browser.
-- [ ] Sessions last 30 days and slide forward when used.
-- [ ] If the user's Google email changed since last login, `users.email` is updated.
+- [ ] Sessions last 30 days and slide forward when used, but never beyond 90 days from sign-in.
+- [ ] If the user's Google email changed since last login, `users.email` is updated (unless another user already has that email — then the old one is kept and the case is logged).
+- [ ] A first sign-in whose email already belongs to a different account is refused with `oauth_failed`; accounts are never merged by email.
 
 ### Edge Cases
 

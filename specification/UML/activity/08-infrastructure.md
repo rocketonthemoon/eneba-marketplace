@@ -118,7 +118,7 @@ flowchart TD
     pool[Open pgxpool, small max connections<br/>e.g. 10 on free tier]
     migrate[Apply pending migrations<br/>under a Postgres advisory lock]
     migFail([Exit — Render keeps the old version])
-    sweep[Start 60 s order expiry sweeper<br/>also hourly expired-session cleanup]
+    sweep[Run one sweep now, then every 60 s:<br/>provider check, order expiry,<br/>session and webhook cleanup]
     serve([Serve HTTP])
 
     start --> load --> missing

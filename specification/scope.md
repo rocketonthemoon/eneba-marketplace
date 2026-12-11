@@ -72,8 +72,9 @@ sequenceDiagram
 **Key safety rules:**
 - Idempotency: `UNIQUE (user_id, idempotency_key)` plus a stored request hash — retries return the same session, never double-reserve.
 - Deadlock prevention: always lock keys sorted by `product_id ASC`, then `id ASC`.
-- Expiry sweeper: runs every 60 s, moves `PENDING` orders past `expires_at` to `EXPIRED` and releases their keys in one transaction.
-- Late webhook: if payment arrives after expiry, try allocating fresh keys; if none left, mark the order `NEEDS_FULFILLMENT` (never silently lose money).
+- Expiry sweeper: runs at startup and every 60 s, moves `PENDING` orders past `expires_at` to `EXPIRED` and releases their keys, one transaction per order.
+- Expiry closes the payment window: before releasing keys, the sweeper asks the provider and expires the open session (or fulfils it if it was paid and the webhook got lost).
+- Late webhook (rare race): try allocating fresh keys for every line; if any line is short, mark the order `NEEDS_FULFILLMENT` and alert (never silently lose money).
 
 ---
 
@@ -94,61 +95,9 @@ erDiagram
     order_items ||--o{ digital_keys : fulfilled_by
 
     orders ||--o{ webhook_events : deduplicates
-
-    users {
-        uuid id PK
-        text email UK
-        text username UK
-        text full_name
-        text avatar_url
-        text role
-        text language
-        int session_version
-        timestamptz banned_at
-        timestamptz created_at
-    }
-
-    products {
-        uuid id PK
-        text slug UK
-        text title
-        text product_type
-        text platform
-        text region
-        text cover_key
-        bigint price_cents
-        bigint original_price_cents
-        jsonb activation_steps
-        bool is_active
-    }
-
-    digital_keys {
-        uuid id PK
-        uuid product_id FK
-        bytea encrypted_code
-        text key_hash UK
-        text status
-        uuid order_item_id FK
-        timestamptz reserved_until
-        timestamptz revealed_at
-    }
-
-    orders {
-        uuid id PK
-        text order_number UK
-        uuid user_id FK
-        text idempotency_key
-        text request_hash
-        bigint total_cents
-        text status
-        text checkout_url
-        timestamptz expires_at
-        timestamptz waiver_accepted_at
-        timestamptz created_at
-    }
 ```
 
-The full column list, indexes and delete rules live in [ER/database-schema.md](./ER/database-schema.md). The diagram above shows relationships and the most important columns.
+The diagram shows only how the tables relate. Columns, types, constraints, indexes and delete rules live in **one place**, [ER/database-schema.md](./ER/database-schema.md), so they can't drift apart.
 
 ---
 

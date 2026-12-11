@@ -90,7 +90,7 @@ All parameters are optional. Combine freely. **Unknown filter values are ignored
 | `sort` | enum | `?sort=price_asc` | See sort table below |
 | `cursor` | string | `?cursor=eyJ…` | Opaque cursor for the next page |
 | `per_page` | int | `?per_page=24` | Default 24, max 100 |
-| `ids` | uuid list (max 50) | `?ids=3f2a…,9b1c…` | Only these products — used by the cart to refresh prices and stock. Ignores `cursor` |
+| `ids` | uuid list (max 50) | `?ids=3f2a…,9b1c…` | Only these products — used by the cart to refresh prices and stock. Ignores `cursor` **and `per_page`**: every match comes back in one response, `hasMore: false`. The cart holds at most 50 lines ([US-4.1](./userstories/04-cart-checkout.md)), so one call always covers it |
 
 **Default sort:** `relevance` when `q` is present, otherwise `newest`. An explicit `sort` always wins, even with `q` (then `q` only filters).
 
@@ -159,11 +159,13 @@ ORDER BY <order from the table below>
 LIMIT $per_page + 1;   -- one extra row tells us hasMore
 ```
 
+**Query plans for the catch-all filter.** pgx prepares statements, and after a few runs Postgres may switch to one *generic* plan that can't drop the `$x IS NULL OR …` branches — so it may pick the wrong index. The database pool therefore sets `plan_cache_mode = force_custom_plan` (a pgx runtime parameter), so each request is planned with its real values. The cost is a re-plan per query, which is tiny for these small queries. A test runs `EXPLAIN` for each sort and checks it uses the index in the table below.
+
 ### Sort table
 
 | `sort` | Cursor holds | Cursor condition | `ORDER BY` | Index |
 |:--|:--|:--|:--|:--|
-| `relevance` | `rank`, `id` | `(rank, p.id) < ($r, $id)` | `rank DESC, p.id DESC` | `idx_products_search` (rank computed per match) |
+| `relevance` | `rank` (integer), `id` | `(rank, p.id) < ($r, $id)` | `rank DESC, p.id DESC` | `idx_products_search` (rank computed per match) |
 | `price_asc` | `price_cents`, `id` | `(p.price_cents, p.id) > ($v, $id)` | `p.price_cents ASC, p.id ASC` | `idx_products_price` |
 | `price_desc` | `price_cents`, `id` | `(p.price_cents, p.id) < ($v, $id)` | `p.price_cents DESC, p.id DESC` | `idx_products_price` (backward) |
 | `newest` | `created_at`, `id` | `(p.created_at, p.id) < ($v, $id)` | `p.created_at DESC, p.id DESC` | `idx_products_created` |
@@ -172,8 +174,9 @@ LIMIT $per_page + 1;   -- one extra row tells us hasMore
 | `alpha_asc` | `title`, `id` | `(p.title, p.id) > ($v, $id)` | `p.title ASC, p.id ASC` | `idx_products_alpha` |
 | `alpha_desc` | `title`, `id` | `(p.title, p.id) < ($v, $id)` | `p.title DESC, p.id DESC` | `idx_products_alpha` (backward) |
 
-- For `relevance`, `rank` is `ts_rank(p.search_vector, plainto_tsquery('simple', $q))`.
-- The cursor is base64 JSON: `{ "s": "<sort>", "v": <sort value>, "id": "<uuid>" }`. A cursor whose `s` doesn't match the request's `sort` → `400 VALIDATION_FAILED`.
+- For `relevance`, `rank` is `round(ts_rank(p.search_vector, plainto_tsquery('simple', $q)) * 1000000)::bigint`. Using an integer — in `ORDER BY`, the cursor condition and the cursor itself — avoids float values that change slightly on their way through JSON and would skip or repeat rows.
+- The cursor is base64 JSON: `{ "s": "<sort>", "f": "<filter hash>", "v": <sort value>, "id": "<uuid>" }`. `f` is a short hash of `q` and the filters. A cursor whose `s` or `f` doesn't match the request → `400 VALIDATION_FAILED`, so a stale cursor can't silently return a page from a different search.
+- **Accepted drift:** `price_cents` and `sold_count` can change between pages, so a product may move across a page boundary and appear twice or not at all. Acceptable for browsing.
 - The `id` tiebreaker keeps ordering stable when two products share a value (for example two at €19.99).
 
 **Trade-off:** you can't jump to "page 47" — only "Load more". Fine for catalog browsing. If page numbers are ever needed, add a separate `count(*)` query.
@@ -189,7 +192,7 @@ If `q` is set, there is **no cursor** (first page), and full-text returned **few
 Counting `digital_keys` on every search would be slow at scale, so `products.available_count` stores the number of `AVAILABLE` keys. A trigger keeps it exact by **adding or subtracting 1** — never recounting.
 
 ```sql
--- In 002_search.sql
+-- In 001_init.sql, with the tables
 CREATE OR REPLACE FUNCTION digital_keys_stock_delta() RETURNS trigger AS $$
 BEGIN
   IF TG_OP IN ('UPDATE', 'DELETE') AND OLD.status = 'AVAILABLE' THEN
@@ -208,6 +211,15 @@ CREATE TRIGGER trg_digital_keys_stock
 ```
 
 **Why a trigger?** Keys change status in several places (reserve, sell, release, late re-allocation, revoke). A trigger catches all of them, inside the same transaction.
+
+**Safety net — the counter must never drift:**
+
+| Guard | What it does |
+|:--|:--|
+| `CHECK (available_count >= 0)` | A missed path fails the transaction instead of showing negative stock |
+| Invariant test | A Testcontainers test runs checkout, webhook, sweeper and late-payment paths, then asserts `available_count = count(*) WHERE status = 'AVAILABLE'` for every product |
+| Repair script | `UPDATE products p SET available_count = (SELECT count(*) FROM digital_keys k WHERE k.product_id = p.id AND k.status = 'AVAILABLE')` — run by hand after any manual SQL on keys |
+| Seed | Bulk-inserting thousands of keys fires the trigger once per row; the seed CLI runs the repair statement at the end, so the count is exact even if the seed is interrupted and re-run |
 
 **Limits and upgrade path:**
 - Each status change updates the product row, so concurrent checkouts of the **same product** queue briefly on it. Checkout locks keys in `product_id` order, so the product rows are also updated in a fixed order — no deadlocks.

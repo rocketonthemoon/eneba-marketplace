@@ -13,24 +13,25 @@
 ```mermaid
 flowchart TD
     start([Buyer clicks 'Sign in with Google'])
-    redirect[Backend OAuth start route sets state cookie, 5 min TTL<br/>and redirects to Google consent screen]
+    redirect[Backend OAuth start route sets signed, single-use state cookie, 5 min TTL,<br/>PKCE verifier and nonce, then redirects to Google consent screen]
     consent{Buyer grants consent?}
     oauthCb[Google redirects to<br/>/api/auth/google/callback]
     cbErr{Callback returned an error<br/>or network failed?}
     failed[Redirect to /login?error=oauth_failed<br/>show friendly message]
-    state{state param matches<br/>state cookie?}
+    state{state matches cookie,<br/>PKCE and nonce check out,<br/>email_verified = true?}
     retry[Redirect to /login?error=try_again]
     lookup[Look up oauth_accounts by<br/>provider + provider_user_id]
     exists{Account exists?}
+    emailTaken{Email already belongs<br/>to another user?}
     create[Create users row: role=USER, language=en,<br/>full_name, email, avatar_url from Google<br/>username empty]
     link[Create oauth_accounts row<br/>linking Google sub to user]
     emailChanged{Google email changed?}
-    updEmail[Update users.email]
+    updEmail[Update users.email,<br/>unless another user has it: keep old, log]
     banned{users.banned_at set?}
     suspended[Redirect to /login?error=account_suspended<br/>no session created]
-    session[Create a new sessions row<br/>store SHA-256 of the session id, 30-day sliding expiry]
-    cookie[Set session cookie<br/>HttpOnly, Secure, SameSite=Lax]
-    back[Redirect to the page the buyer<br/>originally tried to visit]
+    session[Delete any session the browser already sent,<br/>create a new sessions row: SHA-256 of the id,<br/>30-day sliding expiry, 90-day cap]
+    cookie[Set __Host-session cookie<br/>HttpOnly, Secure, SameSite=Lax]
+    back[Redirect to the same-origin path the buyer<br/>originally tried to visit, else /]
     done([Buyer is signed in])
     stop1([Buyer stays signed out])
 
@@ -41,7 +42,9 @@ flowchart TD
     cbErr -- No --> state
     state -- No --> retry --> stop1
     state -- Yes --> lookup --> exists
-    exists -- No, first sign-in --> create --> link --> session
+    exists -- No, first sign-in --> emailTaken
+    emailTaken -- Yes, never merge by email --> failed
+    emailTaken -- No --> create --> link --> session
     exists -- Yes, returning user --> emailChanged
     emailChanged -- Yes --> updEmail --> banned
     emailChanged -- No --> banned
@@ -54,7 +57,7 @@ flowchart TD
     classDef ext fill:#fef3c7,stroke:#b45309,color:#0f172a
     classDef err fill:#fee2e2,stroke:#b91c1c,color:#0f172a
     class start,consent buyer
-    class redirect,cbErr,state,lookup,exists,create,link,emailChanged,updEmail,banned,session,cookie,back api
+    class redirect,cbErr,state,lookup,exists,emailTaken,create,link,emailChanged,updEmail,banned,session,cookie,back api
     class oauthCb ext
     class failed,retry,suspended err
 ```

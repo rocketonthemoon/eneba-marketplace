@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #13 — System-design review fixes — Eneba Marketplace</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #13 — Apply the system-design review to the specs</h1>
+  <p class="meta">2026-12-11 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/13">GitHub PR #13</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-13.md"><code>pr-plans/pr-13.md</code></a> · Review: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/specification/reviews/system-design-review.md"><code>reviews/system-design-review.md</code></a> · <span class="pill">specs only</span></p>
+
+  <h2>Why</h2>
+  <p>Before any backend code is written, five independent reviewers checked <code>specification/</code> against system-design practice: data, transactions and payments, security, API and reliability, and operations. The core design was sound, but there were gaps — mostly things left unsaid — that would become bugs or lost money once code fills them in. Fixing them now costs a document edit; after launch it costs a migration.</p>
+
+  <h2>What changed</h2>
+  <h3>High findings (8, all fixed)</h3>
+  <table>
+    <tr><th>#</th><th>Gap</th><th>Fix</th></tr>
+    <tr><td>H1</td><td>A missed webhook could expire a paid order; an "unknown order" webhook was dropped</td><td>Match on <code>client_reference_id</code>; the sweeper asks Stripe and expires open sessions before releasing keys; payloads stored; alert on unknown order</td></tr>
+    <tr><td>H2</td><td>Client IP behind Render's proxies undefined</td><td><code>X-Forwarded-For</code> at a fixed trusted position (<code>TRUSTED_PROXY_HOPS</code>)</td></tr>
+    <tr><td>H3</td><td>Key ciphertext had no version and no row binding</td><td>Version byte + AAD (key id ‖ product id); staged rotation</td></tr>
+    <tr><td>H4</td><td>Statuses and enums unconstrained</td><td><code>CHECK</code>s everywhere, a key state rule, a composite key → order line FK</td></tr>
+    <tr><td>H5</td><td>No server timeouts or body caps</td><td>Timeouts table, 2 s pool wait → 503, 64 KB cap, graceful shutdown</td></tr>
+    <tr><td>H6</td><td>Field names contradicted each other</td><td>New <code>api-contracts.md</code> — one shape per endpoint</td></tr>
+    <tr><td>H7</td><td>Cart price refresh broke above 24 items</td><td><code>ids</code> ignores paging; cart capped at 50 lines</td></tr>
+    <tr><td>H8</td><td>First real deploy was the last PR</td><td>Walking-skeleton deploy is now roadmap PR 3 (plan grows to 19 PRs)</td></tr>
+  </table>
+
+  <h3>How expiry closes the payment window now</h3>
+  <div class="mermaid">
+flowchart LR
+  A[Order past 15 min] --> B{Ask Stripe for the session}
+  B -- paid --> C[Fulfil like the webhook]
+  B -- open --> D[Expire session at Stripe]
+  D --> E[Order EXPIRED, keys released]
+  B -- unreachable --> F{Past expires_at + 15 min?}
+  F -- no --> G[Retry next run]
+  F -- yes --> E
+  </div>
+
+  <h3>Medium findings (12, all fixed)</h3>
+  <ul>
+    <li><strong>Webhooks:</strong> raw-body signature check, 5-minute tolerance, 64 KB cap, and an event table (a declined card no longer expires an order).</li>
+    <li><strong>Sweeper:</strong> one transaction per order, a run at startup, an advisory lock, a 2-pending-orders cap, and late-allocation retries.</li>
+    <li><strong>Operations:</strong> JSON logs, Sentry, real alerts, health check on <code>/healthz</code>, migration rules (backward compatible, checksum, lock timeout), auto-deploy off, private encrypted backups and the 30-day rebuild runbook.</li>
+    <li><strong>Security:</strong> CSP and <code>no-store</code> headers, PKCE + nonce + <code>email_verified</code>, no merging accounts by email, a 90-day session cap with rotation, and a reveal rate limit plus audit line.</li>
+    <li><strong>Data:</strong> payment evidence on orders, stock-counter safety net, custom query plans for search, UUIDv7.</li>
+  </ul>
+
+  <h3>Files</h3>
+  <table>
+    <tr><th>File</th><th>Change</th></tr>
+    <tr><td><code>reviews/system-design-review.md</code></td><td>New — the review and where each fix lives</td></tr>
+    <tr><td><code>api-contracts.md</code></td><td>New — request/response per endpoint</td></tr>
+    <tr><td><code>orders.md</code>, <code>ER/database-schema.md</code>, <code>search.md</code></td><td>Payments and data fixes</td></tr>
+    <tr><td><code>api-conventions.md</code>, <code>operations.md</code>, <code>ci.md</code></td><td>API, security and operations fixes</td></tr>
+    <tr><td><code>implementation.md</code></td><td>Renumbered to 19 PRs: skeleton deploy as PR 3, sweeper split from webhook</td></tr>
+    <tr><td>User stories, UML, <code>edge-cases.md</code>, <code>scope.md</code>, <code>specs.md</code>, <code>event-sourcing.md</code></td><td>Aligned with the above</td></tr>
+  </table>
+
+  <h2>Checks</h2>
+  <table>
+    <tr><th>Check</th><th>Result</th></tr>
+    <tr><td>Relative links in <code>specification/</code></td><td>All resolve</td></tr>
+    <tr><td>Mermaid diagrams in <code>specification/</code></td><td>All parse (Mermaid 11, headless browser)</td></tr>
+    <tr><td>Spec length</td><td>Every file under 500 lines</td></tr>
+    <tr><td>Gitleaks · Trivy fs</td><td>No leaks · clean</td></tr>
+    <tr><td>Lint, tests, screenshots</td><td>Not applicable (specs only)</td></tr>
+  </table>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>

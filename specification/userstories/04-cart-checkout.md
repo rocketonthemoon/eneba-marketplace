@@ -16,7 +16,7 @@ Stories covering adding items to cart, the checkout flow, and payment processing
 - [ ] If the product is already in the cart, the quantity increments (no duplicate entries).
 - [ ] The cart icon in the header updates to show the number of items.
 - [ ] If the user requests more than the available stock, the quantity is capped and a "Only X left" message is shown.
-- [ ] Quantity per product is capped at **10** (the backend rejects more with `400 VALIDATION_FAILED`).
+- [ ] Quantity per product is capped at **10**, and the cart holds at most **50** different products (the backend rejects more with `400 VALIDATION_FAILED`).
 - [ ] A signed-out visitor who clicks "Add to Cart" sees a "Sign in to continue" prompt and returns to the same page after sign-in.
 - [ ] Cart state is stored client-side (acceptable for MVP).
 
@@ -95,7 +95,8 @@ Stories covering adding items to cart, the checkout flow, and payment processing
 
 ### Edge Cases
 
-- Webhook arrives after the order expired → allocate fresh `AVAILABLE` keys → `COMPLETED`. If none left, mark order `NEEDS_FULFILLMENT` (fixed by hand in the MVP — never lose money silently).
+- Webhook arrives after the order expired (rare: the sweeper expires the provider session first) → allocate fresh `AVAILABLE` keys for every line → `COMPLETED`. If any line is short after 3 tries, mark order `NEEDS_FULFILLMENT` and alert (fixed by hand in the MVP — never lose money silently).
+- The webhook never arrives → the sweeper asks the provider before expiring the order and fulfils a paid session ([orders.md §4](../orders.md)).
 - Success webhook for an order that is already `COMPLETED` or `NEEDS_FULFILLMENT` → ignored, `200`.
 - Duplicate webhook → deduplicated via `webhook_events`, returns `200`.
 - Unknown order or unhandled event type → stored, logged, `200`.
@@ -113,8 +114,8 @@ Stories covering adding items to cart, the checkout flow, and payment processing
 
 ### Acceptance Criteria
 
-- [ ] If the payment provider sends a failure/cancellation webhook for a `PENDING` order, the order moves to `EXPIRED` and its reserved keys are released to `AVAILABLE`. (A failure for a non-`PENDING` order is ignored.)
-- [ ] A background sweeper runs every 60 seconds. For each `PENDING` order with `expires_at < NOW()` it moves the order to `EXPIRED` and releases its keys **in one transaction**.
+- [ ] If the payment provider sends `checkout.session.expired` for a `PENDING` order, the order moves to `EXPIRED` and its reserved keys are released to `AVAILABLE`. (It is ignored for a non-`PENDING` order. A single declined card attempt is ignored too — the buyer can retry on the same page.)
+- [ ] A background sweeper runs at startup and then every 60 seconds. For each `PENDING` order with `expires_at < NOW()` it first asks the provider: a paid session is fulfilled, an open one is expired at the provider. Then it moves the order to `EXPIRED` and releases its keys **in one transaction per order** ([orders.md §4](../orders.md)).
 - [ ] Released keys immediately become available for other buyers.
 - [ ] The buyer's orders page shows the order as "Expired" (not "Failed" — less alarming).
 
@@ -134,7 +135,7 @@ Stories covering adding items to cart, the checkout flow, and payment processing
 - [ ] If still `PENDING` (webhook hasn't arrived yet) → show "Processing your payment…" with auto-refresh.
 - [ ] If `PENDING` and `?cancelled=1` → show "Payment cancelled. Your items are back in your cart."
 - [ ] If `EXPIRED` → show "Payment was not completed. Your keys have been released."
-- [ ] If `NEEDS_FULFILLMENT` → show "Payment received — we're preparing your keys. We'll email you within 24 hours."
+- [ ] If `NEEDS_FULFILLMENT` → show "Payment received — we're preparing your keys by hand. They will appear in your orders; your order number is EM-…" (the MVP sends no emails).
 - [ ] A link to `/orders` is always visible so the buyer can check later.
 
 ### Edge Cases
