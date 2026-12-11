@@ -128,7 +128,8 @@ flowchart LR
 | **Goal** | Prove the hosting assumptions on the real platform before features depend on them |
 | **Main files** | Render config (static site + web service + Postgres), `backend/Dockerfile` or Render native build, SPA shell |
 | **Covers** | [operations.md §3](./operations.md): auto-deploy off, health check on `/healthz`, `api migrate` at startup, the two static-site rewrites and headers; [api-conventions.md §3](./api-conventions.md) same-origin cookies |
-| **Checks on the live stack** | A test endpoint's `Set-Cookie` reaches the browser through the `/api/*` rewrite and comes back; the measured `X-Forwarded-For` chain sets `TRUSTED_PROXY_HOPS`; the Postgres major Render offers is pinned in CI, `compose.yaml` and `dbtest` ([ci.md](./ci.md), open decision 1) |
+| **Checks on the live stack** | A test endpoint's `Set-Cookie` reaches the browser through the `/api/*` rewrite and comes back; the measured `X-Forwarded-For` chain sets `TRUSTED_PROXY_HOPS`; the Postgres major Render offers is pinned in CI, `compose.yaml` and `dbtest` ([ci.md](./ci.md), open decision 1). Steps: [deploy-runbook.md](./deploy-runbook.md) |
+| **Temporary endpoints** | `GET /api/diag/cookie` and `GET /api/diag/forwarded` (`internal/platform/diag`) exist only for these checks. They echo only the caller's own request, and PR 4 removes them |
 | **Depends on** | 2 |
 | **Done when** | The deployed SPA shell loads, `/healthz` and `/readyz` are green, and the cookie check passes — or the custom domain is promoted to an MVP requirement |
 
@@ -140,6 +141,7 @@ flowchart LR
 | **Main files** | `backend/internal/platform/httpserver` (middleware) |
 | **Covers** | US-7.5, edge case 8.5, [api-conventions.md §5](./api-conventions.md) (limits table and client-IP rule) |
 | **Tests first** | 61st request in a minute from one IP → `429 RATE_LIMITED` with `Retry-After`; a forged leftmost `X-Forwarded-For` entry doesn't change the bucket; per-user limiter ready for checkout and reveal (mounted in PRs 12 and 16); webhook and health routes are never limited |
+| **Also** | Remove the temporary `internal/platform/diag` endpoints from PR 3, once the runbook's checks are recorded |
 | **Depends on** | 3 (the measured proxy hops) |
 | **Done when** | Middleware is mounted on all `/api` routes |
 

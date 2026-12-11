@@ -2,7 +2,7 @@
 
 How the app is configured and how the database changes safely over time.
 
-**Related docs:** [ci.md](./ci.md) · [specs.md §3–4](./specs.md) · [project-structure.md](./project-structure.md)
+**Related docs:** [ci.md](./ci.md) · [specs.md §3–4](./specs.md) · [project-structure.md](./project-structure.md) · [deploy-runbook.md](./deploy-runbook.md)
 
 ---
 
@@ -72,7 +72,7 @@ A migration is a SQL file that changes the database schema.
 | Local | Run `api migrate` against the `compose.yaml` database after the first start and whenever a new migration arrives. It applies only new files, so local data is kept |
 | Render (free plan) | Free web services have no pre-deploy command, so the backend runs the migration step **at startup, before it serves traffic**, holding a Postgres advisory lock so two instances can't both migrate. If a migration fails the process exits, the health check fails, and Render keeps the old version running |
 
-The migration step is a small subcommand of the backend binary (`api migrate`) that applies unapplied files in order and records them in `schema_migrations`. It reads the database from `DATABASE_URL` and the files from `-dir` (default `db/migrations`, relative to the working directory). A version recorded in the database but missing from the folder is ignored, so an older release (a rollback) still starts.
+The migration step is a small subcommand of the backend binary (`api migrate`) that applies unapplied files in order and records them in `schema_migrations`. It reads the database from `DATABASE_URL` and the files from `-dir` (default `db/migrations`, relative to the working directory). Serving (`api` with no subcommand) runs the same step first and takes the same `-dir` flag; if it fails, `api` logs `"alert": true` and exits before it listens. The Docker image keeps the files at `/app/db/migrations`, its working directory, so the default works there. A version recorded in the database but missing from the folder is ignored, so an older release (a rollback) still starts.
 
 **Upgrade path:** on a paid Render plan, move the step to a **pre-deploy command** so a failed migration stops the deploy before any new instance starts. If migrations get complex (data backfills, zero-downtime column changes), adopt a dedicated tool such as `goose` with the same file layout.
 
@@ -87,6 +87,7 @@ The migration step is a small subcommand of the backend binary (`api migrate`) t
 - **Rollback:** redeploy the previous commit from the dashboard. It works because every migration stays compatible with the previous release (section 2).
 - The static site has two rewrite rules: `/api/*` → backend URL (same-origin cookies, [api-conventions.md §3](./api-conventions.md)), and `/*` → `/index.html` (client-side routing). It also sets the security and cache headers in [api-conventions.md §9](./api-conventions.md).
 - **First deploy is early:** the walking-skeleton PR (roadmap PR 3, [implementation.md](./implementation.md)) deploys health checks, migrations, the SPA shell and the rewrite, and checks cookies, `TRUSTED_PROXY_HOPS` and the Postgres version Render offers. CI, `compose.yaml` and `dbtest` are then pinned to that same Postgres major ([ci.md, open decision 1](./ci.md)).
+- **Where it is written down:** [`render.yaml`](../render.yaml) (a Render Blueprint) holds the three services, the rewrites and the headers. [deploy-runbook.md](./deploy-runbook.md) lists the dashboard steps and the live checks.
 
 ---
 
