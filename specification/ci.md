@@ -183,6 +183,12 @@ Opens small PRs weekly to update dependencies. Each PR goes through the same CI.
 | npm | `/frontend` |
 | Go modules | `/backend` |
 
+**Paused update: TypeScript 6.1 and newer.**
+
+- **Why:** `typescript-eslint`, which lets ESLint check TypeScript, only works with TypeScript below 6.1 (its 8.75.0 peer range is `>=4.8.4 <6.1.0`). An upgrade past that breaks `npm ci`, so the PR can never pass. For example, Dependabot's PR #4 (TypeScript 7.0.2) failed this way and was closed.
+- **Rule:** `dependabot.yml` ignores `typescript` versions `>= 6.1.0`. 6.0.x patch updates still arrive.
+- **When to remove it:** once a `typescript-eslint` release accepts the newer TypeScript. Check with `npm view typescript-eslint peerDependencies`, then delete the rule and upgrade both packages in one PR.
+
 ### 2.10 Branch protection on `main`
 
 CI only *reports*; branch protection *enforces*. US-7.2 says "PR cannot be merged if any check fails" — that only becomes true with this repo setting:

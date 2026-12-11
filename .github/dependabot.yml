@@ -9,6 +9,11 @@ updates:
     directory: /frontend
     schedule:
       interval: weekly
+    ignore:
+      # typescript-eslint 8.x supports TypeScript < 6.1 only (ci.md §2.9).
+      # Remove this once typescript-eslint accepts newer TypeScript.
+      - dependency-name: typescript
+        versions: [">= 6.1.0"]
   - package-ecosystem: gomod
     directory: /backend
     schedule:
