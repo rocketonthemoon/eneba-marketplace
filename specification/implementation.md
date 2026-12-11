@@ -153,7 +153,7 @@ PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result
 | **Main files** | `backend/internal/platform/httpserver` (middleware) |
 | **Covers** | US-7.5, edge case 8.5, [api-conventions.md §5](./api-conventions.md) (limits table and client-IP rule) |
 | **Tests first** | 61st request in a minute from one IP → `429 RATE_LIMITED` with `Retry-After`; a forged leftmost `X-Forwarded-For` entry doesn't change the bucket; per-user limiter ready for checkout and reveal (mounted in PRs 12 and 16); webhook and health routes are never limited |
-| **Depends on** | 3 (the measured proxy hops) |
+| **Depends on** | 3 (merge order; the hops are measured later, with PR 19) |
 | **Done when** | Middleware is mounted on all `/api` routes |
 
 ### PR 5 — Keyvault and seed CLI
@@ -181,7 +181,7 @@ PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result
 | **Main files** | `backend/internal/auth` |
 | **Covers** | US-1.1–1.3; edge cases 1.1, 1.2, 1.5, 1.6; [api-conventions.md §3–4](./api-conventions.md) (PKCE, nonce, `email_verified`, no merging by email, `__Host-session`, 90-day cap, fresh session per sign-in, safe return path) |
 | **Tests first** | Callback creates the user and session; state mismatch is rejected; unverified email is rejected; a new Google id with an existing email is refused; expired, over-90-day, version-bumped or banned sessions → 401; logout deletes the session; `return_to=//evil.example` falls back to `/` |
-| **Depends on** | 3 (real callback URL and cookie behaviour) |
+| **Depends on** | 3 (merge order; built against a fake Google, and the real callback URL and cookie check come with PR 19) |
 | **New dependencies** | `goth` (already in the locked stack, [scope.md](./scope.md)) |
 | **Done when** | `/api/auth/google`, the callback, `/api/auth/me` and logout work locally and on Render |
 

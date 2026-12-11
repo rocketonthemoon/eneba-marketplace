@@ -141,13 +141,13 @@ curl -s https://eneba-web.onrender.com/api/diag/forwarded
 curl -s -H 'X-Forwarded-For: 198.51.100.1' https://eneba-api.onrender.com/api/diag/forwarded
 ```
 
-**Why the second one matters:** if calling the API directly gives a *smaller* count, a client could skip the static site and have the fake entry treated as their IP, which would let them dodge the rate limiter (roadmap PR 4 has to handle this).
+**Why the second one matters:** if calling the API directly gives a *smaller* count, a client could skip the static site and have the fake entry treated as their IP, which would let them dodge the rate limiter (handled with PR 19, see "What happens next").
 
 Then set the measured value: `eneba-api` → Environment → `TRUSTED_PROXY_HOPS` → Save (Render redeploys).
 
 ### Check 3 — The Postgres version
 
-`eneba-db` → **Info** shows the PostgreSQL version. Write down the **major** number (e.g. `17`). CI, `compose.yaml` and `dbtest` use 19 today and are pinned to Render's major in the next backend PR ([ci.md, open decision 1](./ci.md)).
+`eneba-db` → **Info** shows the PostgreSQL version. Write down the **major** number (e.g. `17`). CI, `compose.yaml` and `dbtest` use 19 today and are pinned to Render's major with PR 19 ([ci.md, open decision 1](./ci.md)).
 
 ### Check 4 — Response headers
 
