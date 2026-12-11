@@ -208,6 +208,59 @@ sequenceDiagram
     <tr><td>Spec-compliance subagent</td><td>Doc and comment mismatches only, all fixed</td></tr>
     <tr><td>govulncheck, Trivy, Hadolint, CodeScene</td><td>Not run here: govulncheck's database site is blocked (it runs in CI); Trivy isn't installed; there's no Dockerfile; CodeScene isn't available</td></tr>
   </table>
+  <h2>Push 5 — Spec review fixes, new order/API/ops specs, Trivy and container scans</h2>
+  <p class="meta">6 commits · docs and CI only · no visible UI change, so no screenshots</p>
+
+  <h3>Why</h3>
+  <p>Three reviewers checked <code>specification/</code> and found about 60 gaps and contradictions. Examples: checkout called the payment provider while holding database locks, abandoned orders never expired, keys could not be tied to an order line, and merchant features were inside the MVP phases. If these weren't fixed first, the code would copy the confusion. CI also had no dependency, container or misconfiguration scan.</p>
+
+  <h3>What changed</h3>
+  <table>
+    <tr><th>Area</th><th>Change</th></tr>
+    <tr><td>CI</td><td><code>security</code> job adds a checksum-verified <strong>Trivy fs</strong> scan (vulns, secrets, misconfig; HIGH/CRITICAL). New <code>container</code> job builds every Dockerfile and runs <strong>Trivy image</strong>; it passes with a skip message while none exist. Migrations run with <code>--single-transaction</code>.</td></tr>
+    <tr><td>New specs</td><td><code>orders.md</code> (two-transaction checkout, idempotency keys, order states, sweeper, webhooks, confirmation, reveal), <code>api-conventions.md</code> (endpoints, error codes, JSON naming, cookie sessions, CSRF, rate limits, guarded pages, cold starts), <code>operations.md</code> (env vars, migrations, deploys, backups, R2).</td></tr>
+    <tr><td>Decisions applied</td><td>Merchant/admin deferred · price on <code>products</code> in cents · <code>digital_keys.order_item_id</code> · decrypt on every reveal · request hash + 422 on key reuse · Stripe Test + mock · no uploads · cookie-only 30-day sliding sessions · <code>banned_at</code> by hand · backups a stretch goal · migration rules · <code>simple</code> search dictionary.</td></tr>
+    <tr><td>Spec-compliance fixes</td><td>Webhook checks status before amount; a mismatch releases reserved keys; one key lock order everywhere; new idempotency key after 503; unknown filters ignored; word-similarity typo fallback; <code>PAYMENT_WEBHOOK_SECRET</code> for both providers; migrations at startup on Render's free plan.</td></tr>
+    <tr><td>UML</td><td>Every activity and sequence diagram redrawn to match. Adds a seed diagram and the full CI pipeline.</td></tr>
+  </table>
+
+  <h3>Checkout, now in two short transactions</h3>
+  <div class="mermaid">
+sequenceDiagram
+    participant API
+    participant DB
+    participant Pay as Stripe Test
+    API->>DB: Tx 1 — lock keys, RESERVED, order PENDING, COMMIT
+    API->>Pay: Create checkout session (no locks held)
+    alt Provider OK
+        API->>DB: Tx 2 — save checkout URL
+    else Provider fails
+        API->>DB: Compensate — order EXPIRED, keys AVAILABLE (503)
+    end
+  </div>
+
+  <h3>Order states</h3>
+  <div class="mermaid">
+stateDiagram-v2
+    [*] --> PENDING
+    PENDING --> COMPLETED: paid
+    PENDING --> EXPIRED: failed / sweeper / provider error
+    PENDING --> NEEDS_FULFILLMENT: amount mismatch
+    EXPIRED --> COMPLETED: late payment, keys found
+    EXPIRED --> NEEDS_FULFILLMENT: late payment, no keys
+  </div>
+
+  <h3>Checks</h3>
+  <table>
+    <tr><th>Check</th><th>Result</th></tr>
+    <tr><td>Frontend lint, <code>tsc</code>; golangci-lint</td><td>Pass</td></tr>
+    <tr><td><code>go test -race</code></td><td>No Docker daemon here, so the Testcontainers test couldn't start. No Go code changed; CI runs it</td></tr>
+    <tr><td>actionlint, Gitleaks, Trivy fs</td><td>Pass (0 findings)</td></tr>
+    <tr><td>Mermaid render (68 diagrams), relative links, files under 500 lines</td><td>Pass</td></tr>
+    <tr><td>Built-in <code>/security-review</code>, Sentry review</td><td>No findings (only <code>ci.yml</code> is executable; read-only token, no untrusted interpolation, pinned checksums)</td></tr>
+    <tr><td>Spec-compliance subagent</td><td>11 divergences + nits found, all fixed in the last commit</td></tr>
+    <tr><td>Hadolint, CodeScene</td><td>Skipped: no Dockerfile; CodeScene not available</td></tr>
+  </table>
 </main>
 <script type="module">
   import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
