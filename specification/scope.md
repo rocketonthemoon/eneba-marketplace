@@ -154,6 +154,8 @@ The full column list, indexes and delete rules live in [ER/database-schema.md](.
 
 ## Milestones
 
+Each milestone is split into small PRs in [implementation.md](./implementation.md).
+
 ### 1. Foundation
 > DB migrations, seed CLI, CI pipeline
 
