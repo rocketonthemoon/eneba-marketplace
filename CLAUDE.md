@@ -71,7 +71,12 @@ Never commit directly to `main`. Every change follows this flow:
 2. **Commit to the branch** — small, logical commits with clear messages.
 3. **Push the branch** and **open a PR** against `main`.
 4. **Wait for CI to pass** — check the GitHub Actions status on the PR.
-5. **Merge to `main`** only after CI is green.
+5. **Merge to `main`** only after CI is green. For PRs Claude opens, this is automatic and needs no extra approval:
+   - **Watch** the PR right after opening it (subscribe to its activity), and schedule a one-off check about 15 minutes later in case the "CI finished" notice never arrives.
+   - **Merge** as soon as every check is green on the PR's **latest commit** and GitHub reports it mergeable. Pin the merge to that commit's SHA so a newer, untested push is never merged by mistake.
+   - **If a check fails,** investigate and report the fix first (it changes code, so "Report First" applies), then push it and keep watching.
+   - **Afterwards,** stop watching the PR, delete the scheduled check, and tell the user the merge commit.
+   - **Never auto-merge** PRs Claude did not open (Dependabot, other people). Those need the user's explicit go-ahead.
 6. **Pre-push checks.** Before every `git push`, run all of the following. Do not push if any check fails — fix first.
    - **Lint:** `golangci-lint run ./...` (backend), `npm run lint` (frontend).
    - **Type check:** `npx tsc --noEmit` (frontend).
