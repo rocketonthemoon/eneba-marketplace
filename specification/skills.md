@@ -61,7 +61,7 @@ To **re-download** them exactly as pinned (for example after deleting the folder
 npx skills install --agent claude-code
 ```
 
-This reads `skills-lock.json` and restores every skill at its pinned commit. Use `--frozen-lockfile` to fail instead of changing the lock file (CI does this by default).
+This reads `skills-lock.json` and restores every skill at its pinned commit. Use `--frozen-lockfile` in scripts to fail instead of changing the lock file.
 
 **Requirements:** Node.js (any version that runs `npx`) and network access to `github.com`.
 

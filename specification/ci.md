@@ -2,7 +2,7 @@
 
 What runs automatically on every pull request, what we add later, and when.
 
-**Related docs:** [specs.md §7](./specs.md) · [userstories/07-infrastructure.md (US-7.2)](./userstories/07-infrastructure.md) · [project-structure.md](./project-structure.md) · [CLAUDE.md pre-push checks](../CLAUDE.md)
+**Related docs:** [specs.md §7](./specs.md) · [userstories/07-infrastructure.md (US-7.2)](./userstories/07-infrastructure.md) · [project-structure.md](./project-structure.md) · [CLAUDE.md pre-push checks](../CLAUDE.md) · [skills.md](./skills.md)
 
 ---
 
@@ -131,7 +131,7 @@ This passes trivially until `001_init.sql` exists, then starts guarding real wor
 
 | Step | Tool | Why |
 |:--|:--|:--|
-| Secret scan | **Gitleaks** over the full git history | Blocks commits containing API keys, tokens, private keys |
+| Secret scan | **Gitleaks** over the full git history, using `.gitleaks.toml` (default rules plus one allowlisted file of fake example keys in a vendored skill — [skills.md §5](./skills.md)) | Blocks commits containing API keys, tokens, private keys |
 | Filesystem scan | **Trivy** `fs .` — vulnerabilities, secrets, misconfigurations; `HIGH`/`CRITICAL` with a fix available | One scanner for Go modules, npm packages and config files (Compose, workflows, later Dockerfiles). Overlaps `govulncheck` and `npm audit` on purpose: different vulnerability databases catch different things |
 
 Both tools are downloaded from their GitHub releases and **checked against a pinned SHA-256** before running, like the actions themselves are pinned.

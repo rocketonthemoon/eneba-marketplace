@@ -2,7 +2,7 @@
 
 How the repository, backend, and frontend are organized — and the rules that keep them that way.
 
-**Related docs:** [specs.md](./specs.md) · [scope.md](./scope.md) · [General.md](./General.md)
+**Related docs:** [specs.md](./specs.md) · [scope.md](./scope.md) · [General.md](./General.md) · [skills.md](./skills.md)
 
 ---
 
@@ -43,11 +43,15 @@ eneba-marketplace/
 ├── specification/        # Source of truth: specs, user stories, ER
 │   └── UML/              # Activity + sequence diagrams derived from the specs
 ├── changelogs/           # One HTML page per pushed branch
+├── .claude/
+│   └── skills/           # Claude Code skills, vendored and pinned (see skills.md)
 ├── .github/
 │   ├── workflows/        # ci.yml, codeql.yml now; deploy.yml, backup.yml later (see ci.md)
 │   └── dependabot.yml    # weekly dependency update PRs
 ├── compose.yaml          # local Postgres for running the app (not used by tests)
 ├── .env.example          # local defaults for Compose + backend (env var table: operations.md)
+├── .gitleaks.toml        # Gitleaks: default rules + one allowlisted skill example (skills.md §5)
+├── skills-lock.json      # exact commit of every installed skill
 ├── AGENTS.md
 └── CLAUDE.md
 ```
