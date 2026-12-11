@@ -1,0 +1,72 @@
+# Activity Diagrams — Buyer Account & Settings
+
+**Why this matters:** The account is small in the MVP (profile and language), but it accepts free text from users, so it needs validation and XSS-safe handling.
+
+**Sources:** [06-account.md](../../specification/userstories/06-account.md) · [edge-cases.md §7](../../specification/edge-cases.md)
+
+---
+
+## 1. Account overview (US-6.1)
+
+```mermaid
+flowchart TD
+    start([Buyer opens /account])
+    me[Load profile]
+    show[Show Google avatar, full name, username,<br/>read-only email, account creation date]
+    links([Links to /settings and /orders])
+
+    start --> me --> show --> links
+
+    classDef buyer fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
+    class start,me,show,links buyer
+```
+
+---
+
+## 2. Edit profile (US-6.2)
+
+```mermaid
+flowchart TD
+    start([Buyer edits full_name / username<br/>on /settings?tab=details])
+    save[PATCH /api/account]
+    sanitize[Sanitize input server-side<br/>no HTML / script tags]
+    unique{username already taken<br/>by another user?}
+    taken([Inline error: 'Username already taken'])
+    update[UPDATE users]
+    toast([Success toast])
+
+    start --> save --> sanitize --> unique
+    unique -- Yes --> taken
+    unique -- No --> update --> toast
+
+    classDef buyer fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
+    classDef api fill:#dcfce7,stroke:#15803d,color:#0f172a
+    classDef err fill:#fee2e2,stroke:#b91c1c,color:#0f172a
+    class start,save,toast buyer
+    class sanitize,unique,update api
+    class taken err
+```
+
+> Email is shown but not editable — it comes from Google.
+
+---
+
+## 3. Change language (US-6.3)
+
+```mermaid
+flowchart TD
+    start([Buyer picks English or Lithuanian<br/>in header or /settings])
+    ui[Switch UI strings immediately<br/>no page reload]
+    save[PATCH /api/account language]
+    persist[UPDATE users.language]
+    done([Preference persists across sessions and devices])
+
+    start --> ui --> save --> persist --> done
+
+    classDef buyer fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
+    classDef api fill:#dcfce7,stroke:#15803d,color:#0f172a
+    class start,ui,save,done buyer
+    class persist api
+```
+
+> The API returns **error codes** (e.g. `OUT_OF_STOCK`), never sentences. The frontend maps each code to an English or Lithuanian string (edge case 7.2). Region (Lithuania) and currency (EUR) stay locked.
