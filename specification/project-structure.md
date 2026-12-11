@@ -240,7 +240,7 @@ frontend/
     │   └── account/             # AccountPage, SettingsPage, LanguageSelector
     ├── shared/
     │   ├── api/                 # fetch client: 20 s timeout, 401 handling, error codes
-    │   ├── ui/                  # Button, Badge, Skeleton, icons, NetworkOverlay
+    │   ├── ui/                  # Button, Badge, Skeleton, icons, NetworkOverlay, StatusModal, MaintenanceZone
     │   ├── layout/              # Header, Footer, CheckoutLayout, PortalLayout
     │   ├── i18n/                # en.ts, lt.ts, error-code → message maps
     │   ├── money/               # formatCents() — EUR from integer cents

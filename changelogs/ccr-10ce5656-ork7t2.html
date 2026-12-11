@@ -17,6 +17,9 @@
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { background: var(--soft); }
   .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
   .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
 </style>
 </head>
@@ -119,6 +122,46 @@ flowchart TD
     <li>Pull <code>routes.tsx</code> and <code>providers.tsx</code> out of <code>App.tsx</code>.</li>
     <li>Decide whether the out-of-scope <code>/enebium</code> and <code>/wallet</code> routes stay live.</li>
   </ul>
+  <h2>Push 3 — Maintenance modal, security reviews, screenshot rule</h2>
+  <p class="meta">4 commits · UI change on out-of-scope pages only · MVP flows untouched</p>
+
+  <h3>Why</h3>
+  <p>The Enebium and Wallet pages are out of MVP scope, but they're still in the prototype. They should stay visible without pretending to work. Any attempt to use them now shows an "under maintenance" warning. The warning reuses the existing network-error modal design. <strong>This is temporary:</strong> each wrapper is removed when its feature is actually built.</p>
+
+  <h3>What changed</h3>
+  <table>
+    <tr><th>Commit</th><th>Change</th></tr>
+    <tr><td>UI</td><td>New <code>shared/ui/StatusModal</code>, the shared modal design, rendered through a portal so page styles can't leak in. New <code>shared/ui/MaintenanceZone</code>, which blocks clicks, keys and focus inside the content it wraps. It wraps Enebium and the signed-in Wallet. The network-error overlay now uses <code>StatusModal</code> and looks the same.</td></tr>
+    <tr><td>Skill</td><td>Added Sentry's OWASP security-review skill, pinned in <code>skills-lock.json</code>.</td></tr>
+    <tr><td>CLAUDE.md</td><td>Pre-push now runs both security reviews (Claude's built-in one and Sentry's) and requires screenshots of UI changes, approved by the user.</td></tr>
+    <tr><td>Rename</td><td>The Sentry skill was renamed to <code>sentry-security-review</code> so it no longer clashes with the built-in <code>/security-review</code>.</td></tr>
+  </table>
+
+  <h3>How it works</h3>
+  <div class="mermaid">
+flowchart LR
+    click([User clicks / types / focuses<br/>inside Enebium or Wallet]) --> zone{Inside MaintenanceZone?}
+    zone -- No: header, footer, side menu --> normal([Works normally])
+    zone -- Yes --> block[Block the event] --> modal[StatusModal:<br/>UNDER MAINTENANCE]
+    modal --> gotit([Got it: close])
+    modal --> home([Go to Homepage])
+  </div>
+
+  <h3>Screenshots</h3>
+  <figure class="shot"><img src="screenshots/ccr-10ce5656-ork7t2/maintenance-enebium.png" alt="Enebium page with maintenance modal"><figcaption>Enebium: clicking "Join Enebium Club" opens the maintenance modal.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/ccr-10ce5656-ork7t2/maintenance-wallet.png" alt="Wallet page with maintenance modal"><figcaption>Wallet (signed in): clicking a tab opens the same modal. The side menu stays usable.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/ccr-10ce5656-ork7t2/network-error-modal.png" alt="Network error modal"><figcaption>Network-error modal: looks the same as before, now built on the shared component.</figcaption></figure>
+
+  <h3>Checks</h3>
+  <table>
+    <tr><th>Check</th><th>Result</th></tr>
+    <tr><td><code>tsc</code>, <code>vite build</code>, <code>golangci-lint</code>, <code>go test -race</code></td><td>Pass</td></tr>
+    <tr><td>Browser click-through (Playwright)</td><td>Pass: blocked actions open the modal and nothing else fires. Header and sign-in still work, and there were no page errors.</td></tr>
+    <tr><td>Built-in <code>/security-review</code></td><td>No findings</td></tr>
+    <tr><td>Sentry <code>security-review</code></td><td>No high-confidence vulnerabilities</td></tr>
+    <tr><td>Spec-compliance subagent</td><td>No divergence</td></tr>
+    <tr><td>Frontend lint, Gitleaks, Trivy, Hadolint</td><td>Skipped: not available</td></tr>
+  </table>
 </main>
 <script type="module">
   import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
