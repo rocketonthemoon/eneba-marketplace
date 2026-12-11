@@ -127,7 +127,7 @@ flowchart LR
 |:--|:--|
 | **Goal** | Prove the hosting assumptions on the real platform before features depend on them |
 | **Main files** | Render config (static site + web service + Postgres), `backend/Dockerfile` or Render native build, SPA shell |
-| **Covers** | [operations.md §3](./operations.md): auto-deploy off, health check on `/healthz`, `api migrate` at startup, the two static-site rewrites and headers; [api-conventions.md §3](./api-conventions.md) same-origin cookies |
+| **Covers** | [operations.md §3](./operations.md): auto-deploy off, health check on `/healthz`, the migrate step at startup (`api` runs it before serving), the two static-site rewrites and headers; [api-conventions.md §3](./api-conventions.md) same-origin cookies |
 | **Checks on the live stack** | A test endpoint's `Set-Cookie` reaches the browser through the `/api/*` rewrite and comes back; the measured `X-Forwarded-For` chain sets `TRUSTED_PROXY_HOPS`; the Postgres major Render offers is pinned in CI, `compose.yaml` and `dbtest` ([ci.md](./ci.md), open decision 1). Steps: [deploy-runbook.md](./deploy-runbook.md) |
 | **Temporary endpoints** | `GET /api/diag/cookie` and `GET /api/diag/forwarded` (`internal/platform/diag`) exist only for these checks. They echo only the caller's own request, and PR 4 removes them |
 | **Depends on** | 2 |
@@ -325,7 +325,7 @@ flowchart LR
 |:--|:--|
 | **Goal** | Deploy only green `main`, and prove the full journey works |
 | **Main files** | `.github/workflows/deploy.yml`, `frontend/e2e/` |
-| **Covers** | US-7.2, [operations.md §3, §6](./operations.md) (deploy hooks, `/readyz` polling, uptime monitor, Sentry), [ci.md §3–4](./ci.md) (Playwright, Hadolint) |
+| **Covers** | US-7.2, [operations.md §3, §6](./operations.md) (deploy hooks, `/readyz` polling, uptime monitor, Sentry), [ci.md §3–4](./ci.md) (Playwright; Hadolint is already in PR 3) |
 | **Tests first** | Playwright: sign in → browse → checkout (mock) → reveal key, against Testcontainers Postgres |
 | **Depends on** | 18 |
 | **New dependencies** | `@playwright/test`, `testcontainers` (Node), Sentry SDKs — need approval in the PR plan |

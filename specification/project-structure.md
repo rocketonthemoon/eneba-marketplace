@@ -74,7 +74,7 @@ backend/
 ├── sqlc.yaml                    # (to create) one entry per feature package (see 2.4)
 ├── cmd/
 │   ├── api/
-│   │   └── main.go              # thin: load config, open DB, apply pending migrations, wire features, start server + sweeper; `api migrate` subcommand (operations.md §2)
+│   │   └── main.go              # thin: load config, apply pending migrations, open DB, wire features, start server + sweeper; `api migrate` subcommand (operations.md §2)
 │   └── seed/
 │       └── main.go              # go run ./cmd/seed (US-7.3)
 └── internal/

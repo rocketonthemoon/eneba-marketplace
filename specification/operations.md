@@ -82,7 +82,7 @@ The migration step is a small subcommand of the backend binary (`api migrate`) t
 
 - `main` is always deployable. Render deploys the frontend (static site) and backend (web service) from it.
 - **Render auto-deploy is off.** Otherwise Render would deploy every push to `main` before CI is green. Until `deploy.yml` exists, deploys are started by hand from the Render dashboard after CI passes; then `deploy.yml` calls the deploy hooks on green `main` and polls `/readyz`, failing loudly if it doesn't turn 200 ([ci.md §4](./ci.md)).
-- Order on each backend deploy (free plan): **build → start → `api migrate` runs at startup (section 2) → `/readyz` returns 200** → traffic switches.
+- Order on each backend deploy (free plan): **build → start → `api` runs the migrate step before it listens (section 2) → `/readyz` returns 200** → traffic switches.
 - **Render's health-check path is `/healthz`**, not `/readyz`. A brief database blip makes `/readyz` return 503, and Render would then restart a healthy instance.
 - **Rollback:** redeploy the previous commit from the dashboard. It works because every migration stays compatible with the previous release (section 2).
 - The static site has two rewrite rules: `/api/*` → backend URL (same-origin cookies, [api-conventions.md §3](./api-conventions.md)), and `/*` → `/index.html` (client-side routing). It also sets the security and cache headers in [api-conventions.md §9](./api-conventions.md).
@@ -107,7 +107,7 @@ The MVP holds only seed and test data, so nothing real is lost — but the date 
 |:--|:--|
 | 1. Calendar reminder | Set when the database is created, for day 25 |
 | 2. Create the new database | Render dashboard; copy its internal `DATABASE_URL` |
-| 3. Update the backend's `DATABASE_URL` and redeploy | Startup runs `api migrate` |
+| 3. Update the backend's `DATABASE_URL` and redeploy | Startup runs the migrate step (`api` applies pending files before serving) |
 | 4. Re-seed | `go run ./cmd/seed` with the **same** `KEY_ENCRYPTION_SECRET` from the password manager |
 | 5. Check | `/readyz` is 200, the catalog loads, a test checkout works |
 
@@ -146,7 +146,7 @@ The MVP holds only seed and test data, so nothing real is lost — but the date 
 | Valid webhook for an unknown order | Webhook ([orders.md §5](./orders.md)) |
 | Webhook handler returned `5xx` | Webhook |
 | Sweeper run failed, or the provider was unreachable for an order past `expires_at + 15 min` | Sweeper |
-| Migration failed at startup | `api migrate` |
+| Migration failed at startup | `api` (startup migrate step) |
 
 ### Uptime
 
