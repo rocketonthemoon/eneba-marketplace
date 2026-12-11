@@ -113,8 +113,8 @@ These events fire after the buyer leaves our site to pay, and when the payment p
 | `PaymentWebhookDeduplicated` | The provider's `(provider, event_id)` is inserted into `webhook_events` in the same transaction as fulfilment. If it's a duplicate, `ON CONFLICT DO NOTHING` prevents double-processing. | `POST /api/webhooks/payment` |
 | `OrderPaymentSucceeded` | Payment confirmed. Reserved keys are promoted to `SOLD` and the order becomes `COMPLETED`. | Webhook |
 | `LatePaymentAllocatedReplacement` | Payment arrived after the 15-min reservation expired and the original keys were reclaimed. The system tries to allocate new available keys in the same transaction. | Webhook (edge case) |
-| `OrderMarkedNeedsFulfillment` | Payment succeeded but zero keys are available for replacement, or the paid amount didn't match. The order is flagged and fixed by hand (with SQL in the MVP). Money is never lost silently. | Webhook (edge case) |
-| `PaymentFailedOrCancelled` | Payment failed or buyer cancelled. A `PENDING` order moves to `EXPIRED` and reserved keys are released. Ignored for any other status. | Webhook |
+| `OrderMarkedNeedsFulfillment` | Payment succeeded but **any** line couldn't be refilled (all-or-nothing), the key count didn't match, or the paid amount didn't match. `status_reason` records which. The order is flagged, an alert fires, and a person fixes it ([operations.md §6](./operations.md)). Money is never lost silently. | Webhook (edge case) |
+| `PaymentSessionExpired` | The provider session expired (`checkout.session.expired`), or the sweeper expired it. A `PENDING` order moves to `EXPIRED` and reserved keys are released. Ignored for any other status. A declined card attempt is **not** this event — the buyer can retry — and "Cancel" on the payment page is only a redirect, not a webhook ([orders.md §5–6](./orders.md)). | Webhook / sweeper |
 | *(deferred)* `ChargebackOpened` | The payment provider reports a chargeback. Dispute funds are frozen. | Webhook |
 | `OrderExpired` | A background job (every 60 seconds) moves `PENDING` orders past `expires_at` to `EXPIRED` and releases their keys in one transaction. | Background sweeper |
 

@@ -26,7 +26,7 @@ Stories covering profile management and preferences.
 
 ### Acceptance Criteria
 
-- [ ] The `/settings?tab=details` page shows editable fields for `full_name` and `username`.
+- [ ] The `/settings?tab=details` page shows editable fields for full name and username, sent as `fullName` and `username` ([api-contracts.md](../api-contracts.md)).
 - [ ] Changes are saved via `PATCH /api/account` and confirmed with a success toast.
 - [ ] `username` must be unique, ignoring case (`UNIQUE (lower(username))`). If taken → `409 USERNAME_TAKEN` and the inline error "Username already taken".
 - [ ] Input is sanitized server-side to prevent XSS (no HTML tags allowed in name fields).
@@ -44,7 +44,7 @@ Stories covering profile management and preferences.
 
 - [ ] A language selector is accessible from the header or `/settings`.
 - [ ] Options: English, Lithuanian.
-- [ ] Selecting a language calls `PATCH /api/account` to persist `users.language`.
+- [ ] Selecting a language calls `PATCH /api/account` with `{ "language": "lt" }` (or `"en"`) to persist `users.language`.
 - [ ] The UI updates immediately without a full page reload.
 - [ ] The preference persists across sessions (stored in the database, not just a cookie).
 - [ ] API error codes (not messages) are returned — the frontend maps codes to localized strings.

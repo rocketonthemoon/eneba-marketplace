@@ -1,4 +1,4 @@
-# Operations — Configuration, Migrations, Deploys, Backups
+# Operations — Configuration, Migrations, Deploys, Backups, Monitoring
 
 How the app is configured and how the database changes safely over time.
 
@@ -18,10 +18,14 @@ All secrets and settings come from environment variables — never from code ([G
 
 | Variable | Used by | Required | Example / notes |
 |:--|:--|:--|:--|
-| `DATABASE_URL` | Backend, seed | Yes | `postgres://eneba:eneba@localhost:5432/eneba?sslmode=disable` locally |
-| `KEY_ENCRYPTION_SECRET` | Backend, seed | Yes | 32 random bytes, base64. Encrypts keys (AES-256-GCM) |
+| `APP_ENV` | Backend, seed | Yes | `dev`, `test` or `production`. In `production` the config loader refuses `PAYMENT_PROVIDER=mock` (it would hand out keys for free) and any `DATABASE_URL` without `sslmode=require` or stricter |
+| `DATABASE_URL` | Backend, seed | Yes | `postgres://eneba:eneba@localhost:5432/eneba?sslmode=disable` locally; TLS required in production |
+| `KEY_ENCRYPTION_SECRET` · `KEY_ENCRYPTION_VERSION` | Backend, seed | Yes | 32 random bytes, base64, and its version number (1–255). Encrypts keys (AES-256-GCM); the version is the first byte of every ciphertext ([ER](./ER/database-schema.md)) |
+| `KEY_ENCRYPTION_SECRET_PREVIOUS` | Backend | Only during a rotation | The old secret, used to decrypt keys that still carry the old version byte |
 | `KEY_HASH_SECRET` | Backend, seed | Yes | 32 random bytes, base64. HMAC-SHA256 for duplicate-key detection. Separate from the encryption secret |
 | `GOOGLE_CLIENT_ID` · `GOOGLE_CLIENT_SECRET` | Backend | Yes | Google OAuth app |
+| `OAUTH_STATE_SECRET` | Backend | Yes | 32 random bytes, base64. Signs the short-lived OAuth `state` cookie ([api-conventions.md §4](./api-conventions.md)) |
+| `TRUSTED_PROXY_HOPS` | Backend | Yes | How many proxies append to `X-Forwarded-For` before the API (the static-site rewrite and Render's load balancer). Measured on the first deploy; `0` locally ([api-conventions.md §5](./api-conventions.md)) |
 | `OAUTH_CALLBACK_URL` | Backend | Yes | `https://<frontend>/api/auth/google/callback` |
 | `FRONTEND_ORIGIN` | Backend | Yes | Exact origin for the CSRF `Origin` check ([api-conventions.md §4](./api-conventions.md)) |
 | `PAYMENT_PROVIDER` | Backend | Yes | `stripe` or `mock` (tests and local dev) |
@@ -29,12 +33,16 @@ All secrets and settings come from environment variables — never from code ([G
 | `STRIPE_SECRET_KEY` | Backend | If `stripe` | Test-mode key only in the MVP |
 | `R2_ACCOUNT_ID` · `R2_ACCESS_KEY_ID` · `R2_SECRET_ACCESS_KEY` · `R2_BUCKET` | Seed | Yes for seed | Product cover images |
 | `R2_PUBLIC_BASE_URL` | Backend | Yes | Base URL the frontend uses for cover images |
+| `R2_BACKUP_BUCKET` · `BACKUP_ENCRYPTION_PUBLIC_KEY` | `backup.yml` | When backups exist | A **separate, private** bucket, and the `age` public key the dump is encrypted with (section 4) |
+| `SENTRY_DSN` · `VITE_SENTRY_DSN` | Backend · frontend build | No (empty = off) | Error tracking (section 6) |
 | `PORT` | Backend | No | Default `8080` |
 | `VITE_API_URL` | Frontend build | No | Default `/api` (same origin via the Render rewrite) |
 | `POSTGRES_USER` · `POSTGRES_PASSWORD` · `POSTGRES_DB` · `POSTGRES_PORT` | `compose.yaml` | No | Local Docker Postgres only |
 
 - Local defaults live in the root [`.env.example`](../.env.example). Copy it to `.env` (gitignored).
-- **Secret rotation:** rotating `KEY_ENCRYPTION_SECRET` needs a one-off re-encryption job ([edge-cases.md 6.3](./edge-cases.md)). Rotating `KEY_HASH_SECRET` needs every `key_hash` recomputed. Neither is in the MVP.
+- **Rotating `KEY_ENCRYPTION_SECRET`** (not in the MVP, but the format allows it): set the new secret with the next version number and move the old one to `_PREVIOUS`. New keys use the new version; a small job re-encrypts old keys in batches. Once no ciphertext carries the old version byte, drop `_PREVIOUS` ([edge-cases.md 6.3](./edge-cases.md)). Rotating `KEY_HASH_SECRET` needs every `key_hash` recomputed.
+- **Where the secrets live:** in Render's environment settings **and** in the team password manager. Render is not a backup: if `KEY_ENCRYPTION_SECRET` is lost, every stored key becomes unreadable.
+- **Limit and upgrade path:** the database URL and the key secret sit in the same Render environment, so one platform compromise exposes both. Before real buyers, move key encryption to a managed key service (envelope encryption: a cloud KMS encrypts per-key data keys).
 
 ---
 
@@ -48,15 +56,18 @@ A migration is a SQL file that changes the database schema.
 |:--|:--|:--|
 | Name files `NNN_short_name.sql`, three digits, no gaps | `001_init.sql`, `002_search.sql` | Filename order is apply order |
 | **Never edit a file once it is on `main`** | Fix a mistake with `003_fix_x.sql` | Databases that already ran it would silently diverge |
-| Forward-only | No "down" files | Simpler; restore from backup if something goes very wrong |
+| Forward-only | No "down" files | Simpler; fix forward with a new file. Before backups exist, the fallback is a rebuild from migrations + seed (section 4) |
+| **Works with the previous release** | Add a column in release N; drop or rename the old one in release N+1 ("expand, then contract") | While the new instance migrates, the old one keeps serving — and a rollback runs old code on the new schema |
 | One transaction per file | `psql --single-transaction -v ON_ERROR_STOP=1 -f 003_x.sql` | A failing file changes nothing |
-| Track what ran | Table `schema_migrations(version text PK, applied_at timestamptz)` | Re-running the runner is safe |
+| Escape hatch | A first line `-- migrate:no-transaction` runs that file outside a transaction | Needed for `CREATE INDEX CONCURRENTLY`, which can't run inside one. Such a file holds one statement only |
+| Don't block live traffic | The runner sets `lock_timeout = '5s'` | A schema change stuck behind a long transaction fails fast instead of queueing every checkout behind it |
+| Track what ran | Table `schema_migrations(version text PK, checksum text, applied_at timestamptz)` | Re-running the runner is safe. The runner stops if a file's SHA-256 no longer matches its stored checksum — that enforces "never edit" |
 
 ### Who applies them
 
 | Where | How |
 |:--|:--|
-| CI | The `migrations` job applies every file to a fresh Postgres ([ci.md §2.4](./ci.md)) |
+| CI | The `migrations` job applies every file to a fresh Postgres ([ci.md §2.4](./ci.md)). Once `api migrate` exists (roadmap PR 1) the job runs it instead of `psql`, and fails if a file that is already on `main` was changed |
 | Tests | Testcontainers runs every file when the container starts ([ci.md §2.3](./ci.md)) |
 | Local | `compose.yaml` runs them on an empty volume; later runs use the migration command |
 | Render (free plan) | Free web services have no pre-deploy command, so the backend runs the migration step **at startup, before it serves traffic**, holding a Postgres advisory lock so two instances can't both migrate. If a migration fails the process exits, the health check fails, and Render keeps the old version running |
@@ -70,9 +81,12 @@ The migration step is a small subcommand of the backend binary (`api migrate`) t
 ## 3. Deploys
 
 - `main` is always deployable. Render deploys the frontend (static site) and backend (web service) from it.
-- Order on each backend deploy: **build → pre-deploy migrations → start → `/readyz` must return 200** before traffic switches.
-- The static site has two rewrite rules: `/api/*` → backend URL (same-origin cookies, [api-conventions.md §3](./api-conventions.md)), and `/*` → `/index.html` (client-side routing).
-- Automating deploys from CI (`deploy.yml`) is a later step ([ci.md §4](./ci.md)).
+- **Render auto-deploy is off.** Otherwise Render would deploy every push to `main` before CI is green. Until `deploy.yml` exists, deploys are started by hand from the Render dashboard after CI passes; then `deploy.yml` calls the deploy hooks on green `main` and polls `/readyz`, failing loudly if it doesn't turn 200 ([ci.md §4](./ci.md)).
+- Order on each backend deploy (free plan): **build → start → `api migrate` runs at startup (section 2) → `/readyz` returns 200** → traffic switches.
+- **Render's health-check path is `/healthz`**, not `/readyz`. A brief database blip makes `/readyz` return 503, and Render would then restart a healthy instance.
+- **Rollback:** redeploy the previous commit from the dashboard. It works because every migration stays compatible with the previous release (section 2).
+- The static site has two rewrite rules: `/api/*` → backend URL (same-origin cookies, [api-conventions.md §3](./api-conventions.md)), and `/*` → `/index.html` (client-side routing). It also sets the security and cache headers in [api-conventions.md §9](./api-conventions.md).
+- **First deploy is early:** the walking-skeleton PR (roadmap PR 3, [implementation.md](./implementation.md)) deploys health checks, migrations, the SPA shell and the rewrite, and checks cookies, `TRUSTED_PROXY_HOPS` and the Postgres version Render offers. CI, `compose.yaml` and `dbtest` are then pinned to that same Postgres major ([ci.md, open decision 1](./ci.md)).
 
 ---
 
@@ -80,8 +94,21 @@ The migration step is a small subcommand of the backend binary (`api migrate`) t
 
 Render's free Postgres is deleted after 30 days ([specs.md §4.2](./specs.md)). For the MVP, a nightly backup is a **stretch goal** ([scope.md](./scope.md)):
 
-- `backup.yml` runs `pg_dump | gzip` and uploads `backups/pg-YYYY-MM-DD.sql.gz` to R2.
-- Until it exists, recreate the database from migrations + `cmd/seed`. The MVP holds only seed data, so nothing real is lost.
+- `backup.yml` runs `pg_dump` with a **read-only** database role, compresses it, **encrypts it with `age`** (the private key lives only in the password manager), and uploads `backups/pg-YYYY-MM-DD.sql.gz.age` to the **private** `R2_BACKUP_BUCKET` — never the public cover bucket. The dump holds emails, key ciphertext and session hashes.
+- **Restore is tested** once when the job is added, by restoring into a scratch database and running the stock-counter invariant check ([search.md](./search.md)).
+- **Targets:** lose at most one day of data (RPO 24 h); restore by hand within a few hours (RTO).
+
+### The 30-day rebuild (until backups exist)
+
+The MVP holds only seed and test data, so nothing real is lost — but the date is certain, so it is planned:
+
+| Step | Detail |
+|:--|:--|
+| 1. Calendar reminder | Set when the database is created, for day 25 |
+| 2. Create the new database | Render dashboard; copy its internal `DATABASE_URL` |
+| 3. Update the backend's `DATABASE_URL` and redeploy | Startup runs `api migrate` |
+| 4. Re-seed | `go run ./cmd/seed` with the **same** `KEY_ENCRYPTION_SECRET` from the password manager |
+| 5. Check | `/readyz` is 200, the catalog loads, a test checkout works |
 
 **Before real buyers:** backups become **required**, along with a paid Postgres plan.
 
@@ -94,3 +121,48 @@ Render's free Postgres is deleted after 30 days ([specs.md §4.2](./specs.md)). 
 | Product cover images | Yes | Uploaded by `cmd/seed`; the backend stores only `cover_key` |
 | Avatars | **No upload** | We show the Google profile picture URL (`users.avatar_url`) |
 | Browser uploads via presigned URLs | Deferred | Needed for avatar upload and the merchant portal. The design is kept in [specs.md §4.4](./specs.md) |
+
+---
+
+## 6. Monitoring and alerts
+
+**Why:** on the free tier nobody watches a dashboard, and some failures cost money (`NEEDS_FULFILLMENT`, a payment for an unknown order). They must reach a person, not just a log line.
+
+### Logs
+
+- One **JSON** line per request (Go `log/slog`): `request_id`, `user_id`, method, route pattern, status, latency in ms, client IP.
+- **Never logged:** request or response bodies, cookies, the `Authorization` header, decrypted key codes, OAuth tokens.
+- Events that need a human carry `"alert": true` (table below).
+- Render keeps logs only briefly on the free tier, which is why the money-relevant facts are also stored in the database (`orders.paid_*`, `webhook_events.payload`).
+
+### Error tracking and alerts
+
+**Sentry free tier** (Go SDK in the backend, browser SDK in the SPA) receives every `5xx`, every panic and every event logged with `alert: true`, and emails the team. The DSNs are optional, so local runs and tests need no account.
+
+| Alert | Raised by |
+|:--|:--|
+| Order became `NEEDS_FULFILLMENT` | Webhook / sweeper ([orders.md §4](./orders.md)) |
+| Valid webhook for an unknown order | Webhook ([orders.md §5](./orders.md)) |
+| Webhook handler returned `5xx` | Webhook |
+| Sweeper run failed, or the provider was unreachable for an order past `expires_at + 15 min` | Sweeper |
+| Migration failed at startup | `api migrate` |
+
+### Uptime
+
+An external free uptime monitor calls `/healthz` **every 30 minutes** and emails on failure. Not more often: a pinger every few minutes keeps the free instance awake all month and uses up the free instance hours.
+
+### Targets (draft, checked once there is traffic)
+
+| What | Target when the instance is awake |
+|:--|:--|
+| `GET /api/products` | 99% under 500 ms |
+| `POST /api/orders/checkout` | 99% under 3 s (includes the provider call) |
+| Webhook to `COMPLETED` | 99% within 5 s of the provider sending it |
+
+### Fixing a `NEEDS_FULFILLMENT` order (runbook)
+
+1. Find them: `SELECT id, order_number, status_reason, paid_amount_cents, provider_payment_id FROM orders WHERE status = 'NEEDS_FULFILLMENT'`.
+2. Check the payment in the Stripe dashboard using `provider_payment_id`, and the raw event in `webhook_events.payload`.
+3. If keys are now available, allocate them with the checked-in repair script (one transaction, keys locked in `product_id, id` order, order → `COMPLETED`). Otherwise refund in the Stripe dashboard and note it in the order (the `REFUNDED` status is deferred).
+
+**Upgrade path:** metrics (`/metrics` for Prometheus) and tracing (OpenTelemetry) once there is more than one instance or real traffic.

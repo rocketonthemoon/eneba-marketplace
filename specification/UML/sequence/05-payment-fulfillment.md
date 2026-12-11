@@ -16,22 +16,23 @@ sequenceDiagram
     participant DB as PostgreSQL
 
     Pay->>API: POST /api/webhooks/payment (HMAC-signed, no session, no rate limit)
-    alt Invalid HMAC
+    Note over API: Body ≤ 64 KB, verify HMAC on the raw bytes,<br/>timestamp within 5 min — before any JSON decoding
+    alt Invalid HMAC or stale timestamp
         API->>API: Log attempt
         API-->>Pay: 403
     else Valid HMAC
         API->>DB: BEGIN
-        API->>DB: INSERT INTO webhook_events (provider, event_id) ON CONFLICT DO NOTHING
+        API->>DB: INSERT INTO webhook_events (provider, event_id, payload) ON CONFLICT DO NOTHING
         alt Duplicate delivery
             API->>DB: COMMIT
             API-->>Pay: 200 (skipped)
-        else Other event type
+        else Other event type (incl. payment_intent.payment_failed)
             API->>DB: COMMIT
             API-->>Pay: 200 (stored, ignored)
-        else Success or failure event
-            API->>DB: SELECT order ... FOR UPDATE
+        else checkout.session.completed (paid) or checkout.session.expired
+            API->>DB: SELECT order WHERE id = client_reference_id FOR UPDATE
             alt Order not found
-                Note over API: Log "unknown order", change nothing
+                Note over API: Payload kept, alert "unknown order", change nothing
             else Order already final for this event (success on COMPLETED / NEEDS_FULFILLMENT, failure on anything but PENDING)
                 Note over API: Ignore — a failure never undoes a payment
             else Failure event and order PENDING
@@ -39,13 +40,14 @@ sequenceDiagram
             else Success on PENDING / EXPIRED, amount or currency mismatch
                 API->>DB: Order → NEEDS_FULFILLMENT, RESERVED keys → AVAILABLE (log alert)
             else Success and order PENDING
-                API->>DB: Reserved keys → SOLD (sold_at), order → COMPLETED
+                API->>DB: Reserved keys → SOLD (sold_at), count must equal quantity
+                API->>DB: Guarded update order → COMPLETED, save paid_* and provider_payment_id
             else Success and order EXPIRED (late payment)
                 API->>DB: SELECT fresh AVAILABLE keys for every line FOR UPDATE SKIP LOCKED
-                alt Every line filled
+                alt Every line filled (retry up to 3 times if short)
                     API->>DB: Keys → SOLD, order → COMPLETED
-                else Any line short
-                    API->>DB: Allocate nothing, order → NEEDS_FULFILLMENT
+                else Still short
+                    API->>DB: Allocate nothing, order → NEEDS_FULFILLMENT (NO_KEYS), alert
                 end
             end
             API->>DB: COMMIT
@@ -64,19 +66,29 @@ sequenceDiagram
     autonumber
     actor Buyer
     participant Pay as Stripe Test
-    participant Sweeper as Sweeper (every 60 s)
+    participant Sweeper as Sweeper (at startup, then every 60 s)
     participant DB as PostgreSQL
 
     Note over Buyer,Pay: Buyer closes the tab without paying
     Note over DB: Order stays PENDING, keys RESERVED until expires_at (15 min)
-    loop Every 60 seconds
-        Sweeper->>DB: SELECT orders WHERE status = PENDING AND expires_at < now() LIMIT 100 FOR UPDATE SKIP LOCKED
-        loop Each order, one transaction
-            Sweeper->>DB: Order → EXPIRED, RESERVED keys → AVAILABLE
-            DB->>DB: Trigger adjusts products.available_count
+    loop At startup, then every 60 seconds
+        Sweeper->>DB: pg_try_advisory_lock (only one instance sweeps)
+        Sweeper->>DB: SELECT candidates WHERE status = PENDING AND expires_at < now() LIMIT 100
+        loop Each order on its own
+            Sweeper->>Pay: Get checkout session (outside any transaction)
+            alt Session paid (webhook lost or late)
+                Sweeper->>DB: Run the success path (diagram 1)
+            else Session open
+                Sweeper->>Pay: Expire session — buyer can no longer pay
+                Sweeper->>DB: Tx: guarded update PENDING → EXPIRED,<br/>RESERVED keys → AVAILABLE (product_id, id order)
+                DB->>DB: Trigger adjusts products.available_count
+            else Provider unreachable
+                Note over Sweeper: Skip until next run. After expires_at + 15 min<br/>the session is dead anyway, so expire locally
+            end
         end
+        Sweeper->>DB: Delete expired sessions, webhook_events older than 90 days
     end
-    Note over DB: Keys are buyable again. A late success webhook can still complete the order (diagram 1)
+    Note over DB: Keys are buyable again. A payment racing the expiry still takes the late-payment path (diagram 1)
 ```
 
 ---

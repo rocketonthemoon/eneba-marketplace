@@ -15,6 +15,7 @@ Stories covering developer experience, CI, and deployment reliability.
 - [ ] `GET /healthz` returns `200 OK` if the server is running (liveness).
 - [ ] `GET /readyz` returns `200 OK` if the server can connect to Postgres (readiness).
 - [ ] `GET /readyz` returns `503` if the database connection pool is exhausted or unreachable.
+- [ ] Render's health check points at `/healthz`, not `/readyz`: a brief database blip must not make Render restart the instance. `/readyz` is the deploy gate ([operations.md §3](../operations.md)).
 
 ---
 

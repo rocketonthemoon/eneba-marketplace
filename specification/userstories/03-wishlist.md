@@ -12,7 +12,7 @@ Stories covering saving products for later.
 
 ### Acceptance Criteria
 
-- [ ] Clicking the heart icon on a product card or detail page calls `POST /api/wishlist` with `product_id`.
+- [ ] Clicking the heart icon on a product card or detail page calls `POST /api/wishlist` with `{ "productId": … }` ([api-contracts.md](../api-contracts.md)).
 - [ ] The heart icon fills in immediately (optimistic UI update).
 - [ ] The product appears on the `/wishlist` page.
 - [ ] Adding the same product twice is harmless (server uses `ON CONFLICT DO NOTHING`).

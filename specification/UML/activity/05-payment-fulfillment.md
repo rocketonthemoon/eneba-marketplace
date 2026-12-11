@@ -13,26 +13,26 @@ The route has **no session auth, no Origin check and no rate limit** — the HMA
 ```mermaid
 flowchart TD
     start([Provider sends webhook])
-    hmac{HMAC signature valid?<br/>checked before any DB write}
+    hmac{Body ≤ 64 KB, HMAC valid on raw bytes,<br/>timestamp within 5 min?<br/>checked before any DB write}
     e403([Log attempt → 403])
     begin[BEGIN — one transaction for dedup + fulfilment]
-    dedup["INSERT INTO webhook_events (provider, event_id)<br/>ON CONFLICT DO NOTHING"]
+    dedup["INSERT INTO webhook_events (provider, event_id, payload)<br/>ON CONFLICT DO NOTHING"]
     dup{Row inserted?}
     skip([Duplicate → COMMIT, 200])
     kind{Event type}
     other([Other type → COMMIT, 200 — stored, ignored])
-    find{Order found?<br/>lock FOR UPDATE}
-    unknown([COMMIT, 200 — log 'unknown order'])
+    find{Order found by client_reference_id?<br/>lock FOR UPDATE}
+    unknown([COMMIT, 200 — payload kept, alert 'unknown order'])
     status{Order status}
     ignore([Ignore → COMMIT, 200])
     fail[Order PENDING → EXPIRED<br/>RESERVED keys → AVAILABLE]
     amt{Amount = total_cents<br/>and currency = EUR?}
     sold[Reserved keys → SOLD, stamp sold_at]
     realloc[Late payment: lock fresh AVAILABLE keys<br/>for every line, FOR UPDATE SKIP LOCKED]
-    enough{Every line filled?}
+    enough{Every line filled?<br/>retry up to 3 times if short}
     soldNew[Mark fresh keys SOLD]
     nf[Order → NEEDS_FULFILLMENT<br/>allocate nothing, RESERVED keys → AVAILABLE<br/>log alert]
-    complete[Order → COMPLETED]
+    complete[Guarded update: order → COMPLETED<br/>save paid_* and provider_payment_id]
     commit[COMMIT]
     ok([200 OK])
     err([Any error → ROLLBACK, 500<br/>provider retries])
@@ -83,22 +83,37 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    tick([Every 60 seconds])
-    find["SELECT orders WHERE status = PENDING<br/>AND expires_at &lt; now()<br/>LIMIT 100 FOR UPDATE SKIP LOCKED"]
+    tick([At startup, then every 60 seconds])
+    lock{pg_try_advisory_lock acquired?}
+    skipRun([Another instance sweeps])
+    find["SELECT candidates WHERE status = PENDING<br/>AND expires_at &lt; now() LIMIT 100 (no lock)"]
     any{Any found?}
-    idle([Nothing to do])
-    each[For each order, one transaction]
-    expire[Order → EXPIRED]
-    release[Its RESERVED keys → AVAILABLE]
+    idle([Housekeeping only])
+    each[For each order, on its own]
+    ask{Ask provider for the session<br/>outside any transaction}
+    paid[Paid → run the success path<br/>section 1]
+    expSess[Open → expire the session at the provider]
+    down{Unreachable — past expires_at + 15 min?}
+    later([Skip until next run])
+    expire[One transaction: guarded update PENDING → EXPIRED,<br/>RESERVED keys → AVAILABLE in product_id, id order]
     count[Trigger adjusts products.available_count]
     done([Keys buyable again])
+    house[Delete expired sessions and<br/>webhook_events older than 90 days]
 
-    tick --> find --> any
-    any -- No --> idle
-    any -- Yes --> each --> expire --> release --> count --> done
+    tick --> lock
+    lock -- No --> skipRun
+    lock -- Yes --> find --> any
+    any -- No --> idle --> house
+    any -- Yes --> each --> ask
+    ask -- Paid --> paid
+    ask -- Open --> expSess --> expire
+    ask -- Unreachable --> down
+    down -- No --> later
+    down -- Yes --> expire
+    expire --> count --> done --> house
 
     classDef api fill:#dcfce7,stroke:#15803d,color:#0f172a
-    class tick,find,any,idle,each,expire,release,count,done api
+    class tick,lock,skipRun,find,any,idle,each,ask,paid,expSess,down,later,expire,count,done,house api
 ```
 
 ---
@@ -109,8 +124,8 @@ flowchart TD
 stateDiagram-v2
     [*] --> PENDING : Checkout Tx 1, keys RESERVED
     PENDING --> COMPLETED : Success webhook, keys still reserved
-    PENDING --> NEEDS_FULFILLMENT : Success webhook, amount mismatch
-    PENDING --> EXPIRED : Failure webhook / sweeper / provider error
+    PENDING --> NEEDS_FULFILLMENT : Success webhook, amount or key-count mismatch
+    PENDING --> EXPIRED : Session-expired webhook / sweeper / provider error
     EXPIRED --> COMPLETED : Late success webhook, fresh keys found
     EXPIRED --> NEEDS_FULFILLMENT : Late success webhook, no fresh keys
     COMPLETED --> [*]
@@ -137,7 +152,7 @@ flowchart TD
     wait[Wait 2 s]
     stop([Stop polling, keep the message and the /orders link])
     expired([Payment was not completed.<br/>Your keys have been released.])
-    nf([Payment received — we're preparing your keys.<br/>We'll email you within 24 hours.])
+    nf([Payment received — we're preparing your keys by hand.<br/>They will appear in your orders])
 
     start --> link --> check --> status
     status -- COMPLETED --> success
