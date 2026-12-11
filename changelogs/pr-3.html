@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog — PR #3</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #3 — CI pipeline, CodeQL, Testcontainers and latest stable versions</h1>
+  <p class="meta"><a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/3">Pull request #3</a> · merged 2026-12-11</p>
+  <p class="meta">6 commits · no visible UI change · first automated checks for the repo</p>
+
+  <h3>Why</h3>
+  <p>PR #2 merged with no automated checks. This push adds CI that runs on every pull request. Money and keys are at stake: the race and dedup tests must never be skipped. Integration tests now start their own Postgres with <strong>Testcontainers</strong>, so they run the same way on a laptop and in CI, and only need Docker. Every tool and dependency was moved to its <strong>latest stable</strong> version.</p>
+
+  <h3>What changed</h3>
+  <table>
+    <tr><th>Area</th><th>Change</th></tr>
+    <tr><td>CI (<code>ci.yml</code>)</td><td>Four parallel jobs. <code>frontend</code>: lint, build, <code>npm audit</code>. <code>backend</code>: gofmt, tidy, golangci-lint, vet, govulncheck, race tests. <code>migrations</code>: apply to a fresh DB. <code>security</code>: Gitleaks over full history. Actions are pinned to commit SHAs, permissions are read-only, and older runs on the same branch are cancelled.</td></tr>
+    <tr><td>CodeQL (<code>codeql.yml</code>)</td><td>Security analysis of Go and TypeScript with the <code>security-extended</code> rules, on every PR, push to <code>main</code>, and weekly.</td></tr>
+    <tr><td>Dependabot</td><td>Weekly update PRs for actions, npm and Go modules.</td></tr>
+    <tr><td>Testcontainers (<code>dbtest</code>)</td><td><code>dbtest.NewDatabase(t)</code> starts one <code>postgres:19</code> container per package, runs the migrations, and gives each test its own fresh database.</td></tr>
+    <tr><td>Docker Compose</td><td><code>compose.yaml</code> and <code>.env.example</code>: local Postgres 19 for running the app. Tests don't use it.</td></tr>
+    <tr><td>Versions</td><td>Go 1.24 → 1.27.5, Node 22 → 26 LTS, Postgres 16 → 19, Vite 6 → 8, TypeScript 5.9 → 6.0.3 (7 isn't supported by typescript-eslint yet), golangci-lint 2.16, govulncheck 1.11. ESLint added.</td></tr>
+    <tr><td>UML moved</td><td><code>UML/</code> now lives at <code>specification/UML/</code>, next to the specs it's drawn from. Links were updated and history kept (<code>git mv</code>). The <a href="pr-2.html">PR #2 changelog</a> still uses the old path.</td></tr>
+    <tr><td>Specs</td><td>New <code>specification/ci.md</code> (now / when code exists / later). <code>project-structure.md</code>, <code>specs.md</code> §7 and US-7.2 updated to match.</td></tr>
+  </table>
+
+  <h3>How integration tests get a database</h3>
+  <div class="mermaid">
+sequenceDiagram
+    participant T as Test
+    participant H as dbtest
+    participant D as Docker
+    T->>H: NewDatabase(t)
+    alt first call in package
+        H->>D: start postgres:19 + run migrations
+    end
+    H->>D: CREATE DATABASE test_N TEMPLATE eneba
+    H-->>T: connection string
+    T->>H: test ends → DROP DATABASE test_N
+  </div>
+
+  <h3>Checks</h3>
+  <table>
+    <tr><th>Check</th><th>Result</th></tr>
+    <tr><td>Frontend lint, <code>tsc</code>, <code>vite build</code>, <code>npm audit</code></td><td>Pass (0 lint errors, 0 vulnerabilities)</td></tr>
+    <tr><td>gofmt, <code>go mod tidy</code>, <code>go vet</code>, golangci-lint 2.16</td><td>Pass</td></tr>
+    <tr><td><code>go test -race</code></td><td>Pass, except the <code>dbtest</code> tests, which couldn't pull <code>postgres:19</code> here (Docker Hub 429). They run first in CI.</td></tr>
+    <tr><td>actionlint, <code>docker compose config</code>, Gitleaks</td><td>Pass</td></tr>
+    <tr><td>Vite 8 render check</td><td>Home page renders, no console errors</td></tr>
+    <tr><td>Built-in <code>/security-review</code>, Sentry review</td><td>No findings</td></tr>
+    <tr><td>Spec-compliance subagent</td><td>Doc and comment mismatches only, all fixed</td></tr>
+    <tr><td>govulncheck, Trivy, Hadolint, CodeScene</td><td>Not run here: govulncheck's database site is blocked (it runs in CI); Trivy isn't installed; there's no Dockerfile; CodeScene isn't available</td></tr>
+  </table>
+</main>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true, theme: "neutral" });
+</script>
+</body>
+</html>
