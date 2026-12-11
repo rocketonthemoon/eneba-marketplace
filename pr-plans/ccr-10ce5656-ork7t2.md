@@ -40,3 +40,4 @@ Keys must be encrypted at rest before the first one is stored. The format can't 
 
 ## Approval
 - 2026-12-11: standing approval ("Dont wait for me continue prs one by one then commit watch and merge").
+- 2026-12-11: added during the work (Claude, within the standing approval). Production refuses key secrets that are one repeated byte, so `.env.example`'s public fake values can't reach production. `operations.md` §1 says so.
