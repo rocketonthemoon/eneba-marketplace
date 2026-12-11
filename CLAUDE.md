@@ -16,6 +16,14 @@ The report should cover:
 
 Reading files, searching, and answering questions need no approval. Approval covers only the plan that was shown. If the plan changes, report again and wait.
 
+### Save the approved plan in `pr-plans/`
+
+Every approved plan is saved, so each PR keeps a record of what was agreed. See [pr-plans/README.md](./pr-plans/README.md) for the template.
+
+- **Save it** to `pr-plans/<branch-name>.md` as soon as the user approves it, before any other work starts.
+- **Rename it** to `pr-plans/pr-<number>.md` once the PR is open, and commit it to the same branch.
+- **Update it** when the plan changes, after the user approves the change, with a dated line under "Approval".
+
 ---
 
 ## Specification Writing Style
@@ -99,3 +107,4 @@ Never commit directly to `main`. Every change follows this flow:
    - Save it to `changelogs/pr-<number>.html`. Open the PR first to get its number, then commit the page to the same branch.
    - Add a row for it at the top of `changelogs/index.html` (newest first), and a "← All changelogs" link back to the index on the page.
    - If the PR gets more pushes, add a "Push N" section to the same page instead of making a new file.
+   - Link the page to the PR's plan in `pr-plans/pr-<number>.md`.
