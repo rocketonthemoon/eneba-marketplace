@@ -7,10 +7,14 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database/dbtest"
 )
@@ -91,6 +95,101 @@ func TestRun_ServeRefusesToStartWithMissingConfig(t *testing.T) {
 	}
 }
 
+// repoMigrations is db/migrations seen from this package's folder.
+var repoMigrations = filepath.Join("..", "..", "..", "db", "migrations")
+
+func TestRun_ServeMigratesBeforeServing(t *testing.T) {
+	t.Parallel()
+	dsn := dbtest.NewEmptyDatabase(t)
+	port := freePort(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var out syncBuffer
+	done := make(chan error, 1)
+	go func() { done <- run(ctx, []string{"-dir", repoMigrations}, getenvOf(serveEnv(dsn, port)), &out) }()
+	waitFor(t, "http://127.0.0.1:"+port+"/healthz")
+
+	conn, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.Background()) }()
+	var n int
+	if err := conn.QueryRow(ctx, "SELECT count(*) FROM schema_migrations WHERE version = '001'").Scan(&n); err != nil || n != 1 {
+		t.Fatalf("001 recorded %d times (err %v), want 1 before the server answers", n, err)
+	}
+
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("run() after shutdown = %v", err)
+	}
+	if !strings.Contains(out.String(), "migrations applied") {
+		t.Errorf("no migrations log line in %q", out.String())
+	}
+}
+
+func TestRun_ServeExitsWhenMigrationFails(t *testing.T) {
+	t.Parallel()
+	dsn := dbtest.NewEmptyDatabase(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "001_broken.sql"), []byte("CREATE TABLE ("), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	port := freePort(t)
+	var out syncBuffer
+
+	err := run(context.Background(), []string{"-dir", dir}, getenvOf(serveEnv(dsn, port)), &out)
+	if err == nil || !strings.Contains(err.Error(), "migrate") {
+		t.Fatalf("run() = %v, want a migrate error", err)
+	}
+	if !strings.Contains(out.String(), `"alert":true`) {
+		t.Errorf("log %q has no \"alert\":true line", out.String())
+	}
+	if _, err := http.Get("http://127.0.0.1:" + port + "/healthz"); err == nil {
+		t.Error("server answered although migrations failed")
+	}
+}
+
+func TestRun_ServeRejectsBadFlags(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{name: "missing folder", args: []string{"-dir", "/no/such/dir"}, wantErr: "no/such/dir"},
+		{name: "unknown flag", args: []string{"-nope"}, wantErr: "usage"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			err := run(context.Background(), tt.args, getenvOf(serveEnv("postgres://u:p@localhost/x", "8080")), &bytes.Buffer{})
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("run() error = %v, want it to mention %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+// syncBuffer is a bytes.Buffer safe to read while the server writes logs.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
 func getenvOf(m map[string]string) func(string) string { return env(m) }
 
 func freePort(t *testing.T) string {
@@ -113,7 +212,7 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 
 	var out bytes.Buffer
 	done := make(chan error, 1)
-	go func() { done <- run(ctx, nil, getenvOf(serveEnv(dsn, port)), &out) }()
+	go func() { done <- run(ctx, []string{"-dir", repoMigrations}, getenvOf(serveEnv(dsn, port)), &out) }()
 
 	base := "http://127.0.0.1:" + port
 	waitFor(t, base+"/healthz")
