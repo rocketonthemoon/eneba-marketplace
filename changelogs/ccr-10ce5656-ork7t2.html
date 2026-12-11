@@ -261,6 +261,39 @@ stateDiagram-v2
     <tr><td>Spec-compliance subagent</td><td>11 divergences + nits found, all fixed in the last commit</td></tr>
     <tr><td>Hadolint, CodeScene</td><td>Skipped: no Dockerfile; CodeScene not available</td></tr>
   </table>
+  <h2>Push 6 — Go, React and TypeScript skills, skills.md, TDD rule</h2>
+  <p class="meta">8 commits · tooling and docs only · no visible UI change, so no screenshots</p>
+
+  <h3>Why</h3>
+  <p>Coding starts next. Shared skills make Claude follow the same Go, React and TypeScript practices for everyone, and the TDD rule means every behavior is pinned by a test taken from the specs before any code is written.</p>
+
+  <h3>What changed</h3>
+  <table>
+    <tr><th>Area</th><th>Change</th></tr>
+    <tr><td>Skills</td><td>46 <code>golang-*</code> skills (<code>samber/cc-skills-golang</code>), <code>vercel-react-best-practices</code> and <code>typescript-best-practices</code>, vendored in <code>.claude/skills/</code> and pinned in <code>skills-lock.json</code>. Each was read and scanned before commit.</td></tr>
+    <tr><td><code>specification/skills.md</code></td><td>What's installed, how to download or restore it (<code>npx skills install</code>), how to add, update and remove skills, review rules, and how to scale this later.</td></tr>
+    <tr><td><code>CLAUDE.md</code></td><td>New "Use the Skills When Writing Code" section: Go skills for the backend, TypeScript + React skills for the frontend, specs win. New "Test-Driven Development" section: red → green → refactor.</td></tr>
+    <tr><td><code>.gitleaks.toml</code></td><td>Default rules plus one allowlisted file: a skill's "don't do this" example with fake keys.</td></tr>
+  </table>
+
+  <h3>TDD loop</h3>
+  <div class="mermaid">
+flowchart LR
+    spec([User story / edge case]) --> red[Write a failing test]
+    red --> green[Least code to pass]
+    green --> ref[Refactor, still green]
+    ref --> commit([Commit]) --> red
+  </div>
+
+  <h3>Checks</h3>
+  <table>
+    <tr><th>Check</th><th>Result</th></tr>
+    <tr><td>Frontend lint, <code>tsc</code>, actionlint</td><td>Pass</td></tr>
+    <tr><td>Gitleaks (history, with the new config), Trivy fs</td><td>Pass (0 findings)</td></tr>
+    <tr><td>Built-in <code>/security-review</code>, Sentry review</td><td>No findings: only config and vendored docs/examples changed, nothing CI builds or the app runs</td></tr>
+    <tr><td>Spec-compliance subagent</td><td>No feature or design divergence; 3 doc gaps found and fixed</td></tr>
+    <tr><td>Go tests, Hadolint, CodeScene</td><td>No Go code changed (CI runs the tests); no Dockerfile; CodeScene not available</td></tr>
+  </table>
 </main>
 <script type="module">
   import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
