@@ -1,0 +1,8 @@
+# Gitleaks config: default rules plus one narrow allowlist.
+# See specification/skills.md §5.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake example secrets in a vendored skill's 'what not to do' section"
+paths = ['''^\.claude/skills/golang-security/references/secrets\.md$''']
