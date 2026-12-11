@@ -322,6 +322,8 @@ flowchart TD
 | `pages/EnebiumPage.tsx` | `deferred/EnebiumPage.tsx` — out of MVP scope, kept for later |
 | `weft/*` (design-tool screen exports) | `design-reference/` — reference only, not imported by feature code |
 
+**Deferred pages are view-only.** The Enebium page and the signed-in Wallet view still render, but their content is wrapped in `shared/ui/MaintenanceZone`. Any click, key press, or focus inside it is blocked and shows an "under maintenance" warning. The warning reuses `shared/ui/StatusModal`, the same design as the network-error modal. The header, footer, and side menu keep working.
+
 `features/cart/`, `features/orders/`, `shared/api/` and `shared/money/` exist but are empty (`.gitkeep`) until their code is written.
 
 ### 4.2 Still to do (when each feature is built)

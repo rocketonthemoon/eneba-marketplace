@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../state/AppContext';
 import { WifiOffIcon } from './EnebaIcons';
+import { StatusModal } from './StatusModal';
 
 export function GlobalFeedbackOverlay() {
   const navigate = useNavigate();
@@ -32,50 +33,23 @@ export function GlobalFeedbackOverlay() {
 
       {/* Optional Network Error Simulator Overlay */}
       {simulateNetworkError && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(21, 7, 52, 0.92)',
-            zIndex: 8500,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 20,
-          }}
-        >
-          <div className="eneba-panel" style={{ maxWidth: 500, width: '100%', alignItems: 'center', textAlign: 'center', borderColor: 'var(--color-danger)' }}>
-            <div style={{ width: 64, height: 64, backgroundColor: 'var(--color-bg-section-alt)', border: '1px solid var(--color-danger)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-danger-bright)' }}>
-              <WifiOffIcon size={30} />
-            </div>
-            <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--color-danger-bright)' }}>NETWORK HICCUP · ERR_CONNECTION_TIMED_OUT</span>
-            <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>Something went wrong while loading</h2>
-            <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--color-text-secondary)' }}>
-              Your connection hiccuped or Eneba servers took too long to respond. Your cart and wallet balance are safe.
-            </span>
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center', width: '100%' }}>
-              <button
-                type="button"
-                className="eneba-btn-primary"
-                style={{ width: 170, height: 44 }}
-                onClick={() => setSimulateNetworkError(false)}
-              >
-                Try again
-              </button>
-              <button
-                type="button"
-                className="eneba-btn-outline"
-                style={{ width: 170, height: 44 }}
-                onClick={() => {
-                  setSimulateNetworkError(false);
-                  navigate('/');
-                }}
-              >
-                Go to Homepage
-              </button>
-            </div>
-          </div>
-        </div>
+        <StatusModal
+          icon={<WifiOffIcon size={30} />}
+          tag="NETWORK HICCUP · ERR_CONNECTION_TIMED_OUT"
+          title="Something went wrong while loading"
+          message="Your connection hiccuped or Eneba servers took too long to respond. Your cart and wallet balance are safe."
+          actions={[
+            { label: 'Try again', onClick: () => setSimulateNetworkError(false) },
+            {
+              label: 'Go to Homepage',
+              variant: 'outline',
+              onClick: () => {
+                setSimulateNetworkError(false);
+                navigate('/');
+              },
+            },
+          ]}
+        />
       )}
 
       {/* Optional Slow Network Loader Bar */}

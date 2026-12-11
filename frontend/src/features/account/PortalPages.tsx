@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useApp } from '../../shared/state/AppContext';
 import { PortalLayout } from '../../shared/layout/PortalLayout';
+import { MaintenanceZone } from '../../shared/ui/MaintenanceZone';
 import {
   CopyIcon,
   KeyIcon,
@@ -331,6 +332,7 @@ export function WalletPage() {
 
   return (
     <PortalLayout breadcrumb="Balance">
+      <MaintenanceZone>
       {/* Wallet Sub-Tabs */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
         {[
@@ -621,6 +623,7 @@ export function WalletPage() {
           )}
         </div>
       )}
+      </MaintenanceZone>
     </PortalLayout>
   );
 }

@@ -3,6 +3,7 @@ import { useApp } from '../shared/state/AppContext';
 import { StoreHeader } from '../shared/layout/Header';
 import { StoreFooterFull } from '../shared/layout/Footer';
 import { CartIcon, GemIcon } from '../shared/ui/EnebaIcons';
+import { MaintenanceZone } from '../shared/ui/MaintenanceZone';
 
 const FAQS = [
   { q: 'What is Enebium and how does it work?', a: 'Enebium is Eneba’s loyalty gem currency earned automatically on purchases and club achievements.' },
@@ -18,6 +19,8 @@ export function EnebiumPage() {
   return (
     <div className="eneba-page" style={{ minHeight: '100vh' }}>
       <StoreHeader />
+
+      <MaintenanceZone>
 
       <section style={{ width: '100%', backgroundColor: '#220a52', padding: '44px 20px' }}>
         <div className="eneba-container" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 28 }}>
@@ -95,6 +98,7 @@ export function EnebiumPage() {
           </div>
         </div>
       </section>
+      </MaintenanceZone>
 
       <StoreFooterFull />
     </div>
