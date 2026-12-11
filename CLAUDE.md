@@ -1,0 +1,43 @@
+# Eneba Marketplace — Claude Code Guidelines
+
+For coding conventions, directory ownership, testing requirements, and project-wide rules, see [AGENTS.md](./AGENTS.md).
+
+---
+
+## Specification Writing Style
+
+Specs in `specification/` must be **easy to read** for any team member, not just senior engineers.
+
+- **Plain language first.** Avoid jargon when a simpler word works. If a technical term is necessary, define it on first use.
+- **Short paragraphs and bullet points.** Wall-of-text sections are not acceptable — break information into scannable chunks.
+- **Lead with the "why."** Each section should open with *what problem it solves* or *why the reader should care*, before diving into how.
+- **Use concrete examples.** Don't just describe a flow abstractly — show a sample request/response, a UI state, or a before/after.
+- **Tables for comparisons, not prose.** When comparing options, trade-offs, or capabilities, use a table.
+- **One idea per heading.** If a section covers two distinct topics, split it.
+- **Mermaid diagrams for flows.** Use `mermaid` code blocks for architecture, sequence, and state diagrams instead of describing them in words.
+- **No spec longer than ~500 lines.** If a spec grows past that, split it into focused documents and link between them.
+- **Design with scalability in mind.** Every approach should work for the MVP *and* describe a clear upgrade path for when traffic or data grows. State the limits of the current solution and name what to switch to when those limits are hit.
+
+---
+
+## Git Workflow
+
+Never commit directly to `main`. Every change follows this flow:
+
+1. **Create a feature branch** from `main` (e.g., `feat/search-api`, `fix/session-expiry`).
+2. **Commit to the branch** — small, logical commits with clear messages.
+3. **Push the branch** and **open a PR** against `main`.
+4. **Wait for CI to pass** — check the GitHub Actions status on the PR.
+5. **Merge to `main`** only after CI is green.
+6. **Pre-push checks.** Before every `git push`, run all of the following. Do not push if any check fails — fix first.
+   - **Lint:** `golangci-lint run ./...` (backend), `npm run lint` (frontend).
+   - **Type check:** `npx tsc --noEmit` (frontend).
+   - **Unit tests:** `go test -race ./...` (backend), `npm test` (frontend, if tests exist).
+   - **Integration tests:** Run any integration tests that exist (e.g., concurrent checkout race test, webhook dedup test).
+   - **Gitleaks:** `gitleaks detect --source .` — scan for leaked secrets in the commit history.
+   - **Trivy:** `trivy fs .` — scan for known vulnerabilities in dependencies.
+   - **Hadolint:** `hadolint Dockerfile` — lint any Dockerfiles (skip if none exist).
+   - **CodeScene:** Run `code_health_review` and `pre_commit_code_health_safeguard` via the CodeScene MCP if available. Do not block the push if CodeScene is unavailable.
+   - **Code security check:** Invoke the `/code-security` skill to scan for OWASP Top 10 vulnerabilities in changed files.
+   - **Spec compliance check:** Spawn a subagent (Sonnet or Haiku, high effort) to review every commit on the branch against the specs in `specification/`. The subagent must verify: no features were added beyond what the specs define, no architectural changes diverge from the specs, and no edge cases are handled differently than `edge-cases.md` describes. If the subagent finds a divergence, it messages the parent agent to fix it — do not push until the code matches the specification. The `specification/` folder is the single source of truth.
+7. **Generate a changelog page** after each push — a standalone HTML+CSS file (no JS frameworks) summarizing all changes in that push. Include what changed and why, with Mermaid diagrams where relevant (use the Mermaid CDN script to render them). Save it to `changelogs/<branch-name>.html`.

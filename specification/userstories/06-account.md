@@ -1,0 +1,50 @@
+# User Stories — Buyer Account & Settings
+
+Stories covering profile management and preferences.
+
+---
+
+## US-6.1: View my account overview
+
+**As a** signed-in buyer,
+**I want to** see my account overview page,
+**so that** I can see my profile information at a glance.
+
+### Acceptance Criteria
+
+- [ ] The `/account` page shows: avatar (from Google), full name, username, email (read-only, from Google), and account creation date.
+- [ ] A link to `/settings` is visible for editing details.
+- [ ] A link to `/orders` is visible for quick access to purchase history.
+
+---
+
+## US-6.2: Edit my profile
+
+**As a** signed-in buyer,
+**I want to** update my display name and username,
+**so that** my profile reflects what I want others to see.
+
+### Acceptance Criteria
+
+- [ ] The `/settings?tab=details` page shows editable fields for `full_name` and `username`.
+- [ ] Changes are saved via `PATCH /api/account` and confirmed with a success toast.
+- [ ] `username` must be unique — if taken, show "Username already taken" inline error.
+- [ ] Input is sanitized server-side to prevent XSS (no HTML tags allowed in name fields).
+- [ ] `email` is displayed but not editable (it comes from Google).
+
+---
+
+## US-6.3: Change my interface language
+
+**As a** buyer who prefers Lithuanian,
+**I want to** switch the interface language to Lithuanian,
+**so that** I can navigate the site in my native language.
+
+### Acceptance Criteria
+
+- [ ] A language selector is accessible from the header or `/settings`.
+- [ ] Options: English, Lithuanian.
+- [ ] Selecting a language calls `PATCH /api/account` to persist `users.language`.
+- [ ] The UI updates immediately without a full page reload.
+- [ ] The preference persists across sessions (stored in the database, not just a cookie).
+- [ ] API error codes (not messages) are returned — the frontend maps codes to localized strings.
