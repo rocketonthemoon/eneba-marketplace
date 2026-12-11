@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog — PR #8</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #8 — Pause Dependabot TypeScript upgrades to 6.1+</h1>
+  <p class="meta"><a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/8">Pull request #8</a> · CI config and docs only · no visible app change, so no screenshots</p>
+
+  <h3>Why</h3>
+  <p>Dependabot opened PR #4 to move TypeScript from 6.0.3 to 7.0.2. Its <code>frontend</code> job failed because <code>typescript-eslint</code>, which lets ESLint check TypeScript, only works with TypeScript below 6.1, so <code>npm ci</code> refused to install them together. That PR could never pass. Dependabot would keep reopening it, so we closed it and told Dependabot to wait.</p>
+
+  <h3>What changed</h3>
+  <table>
+    <tr><th>Area</th><th>Change</th></tr>
+    <tr><td><code>.github/dependabot.yml</code></td><td>The npm entry ignores <code>typescript</code> versions <code>&gt;= 6.1.0</code>. 6.0.x patch updates still arrive.</td></tr>
+    <tr><td><code>specification/ci.md</code> §2.9</td><td>New "Paused update" note: why, the rule, and when to remove it (check <code>npm view typescript-eslint peerDependencies</code>, then upgrade both in one PR).</td></tr>
+    <tr><td>PR #4</td><td>Closed without merging. <code>main</code> stays on TypeScript 6.0.3.</td></tr>
+  </table>
+
+  <h3>Version check</h3>
+  <div class="mermaid">
+flowchart LR
+    ts7[TypeScript 7.0.2] --> q{typescript-eslint accepts it?}
+    q -- "No: needs below 6.1" --> pause[Dependabot ignores 6.1+]
+    q -- "Later: yes" --> up[Remove rule, upgrade both in one PR]
+  </div>
+
+  <h3>Checks</h3>
+  <table>
+    <tr><th>Check</th><th>Result</th></tr>
+    <tr><td>actionlint, YAML parse, Gitleaks, Trivy fs, frontend lint, <code>tsc</code></td><td>Pass</td></tr>
+    <tr><td>Built-in <code>/security-review</code>, Sentry review</td><td>No findings (config only)</td></tr>
+    <tr><td>Spec-compliance subagent</td><td>No problems</td></tr>
+  </table>
+</main>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true, theme: "neutral" });
+</script>
+</body>
+</html>
