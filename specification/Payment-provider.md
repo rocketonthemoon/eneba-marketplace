@@ -1,57 +1,87 @@
-# Payment Provider ToS & Selection Guide — Eneba Marketplace
+# Payment Provider — Selection Guide & Terms of Service
 
-> **Scope:** Game key & digital goods marketplace (`User`, `Merchant`, `Admin`), locked to **Lithuania / `EUR`**.
-
----
-
-## 1. Core ToS Blockers (Why Most Providers Ban Key Marketplaces)
-
-1. **Unauthorized Reselling / IP Proof:** Visa/Mastercard and MoRs prohibit selling game/software keys without direct publisher or authorized wholesaler contracts/invoices. Retail arbitrage = **ban**.
-2. **Multi-Vendor (`Merchant` Role) Compliance:** Collecting funds for third-party sellers triggers EU **PSD2** (marketplace escrow/payout rules), seller **KYC/KYB**, and **DAC7** tax reporting. Standard single-vendor MoRs forbid multi-vendor marketplaces.
-3. **High Chargebacks (`> 0.9%`):** Keys lack physical delivery proof ("friendly fraud" + stolen card testing), causing **120-day fund freezes** or termination.
-4. **Closed-Loop Wallets Only:** Buyer store credit (`credit_ledger`) must **never** be withdrawable or transferable, otherwise EU EMI licensing applies.
+> Digital game-key marketplaces face unique payment challenges. This doc explains **why most providers reject us**, which ones don't, and how to pass their underwriting.
 
 ---
 
-## 2. Hard Rejections (Do Not Use in Production)
+## 1. Why Most Providers Ban Key Marketplaces
 
-- **Lemon Squeezy:** Shutting down permanently on **March 31, 2027** (new sign-ups closed).
-- **Paddle / Polar.sh / Creem / Stripe Managed Payments:** Single-entity MoRs; explicitly ban third-party key reselling and multi-vendor marketplaces.
-- **Stripe / Stripe Connect & Cardinity (LT):** High suspension/120-day reserve risk on digital keys unless every key has formal publisher distribution proof. *(Use Stripe Test mode **only** for local staging tests).*
-- **kevin. (LT):** Onboarding restricted by Bank of Lithuania.
+Before evaluating providers, you need to understand four blockers that eliminate most options upfront.
+
+- **Unauthorized reselling.** Visa/Mastercard rules prohibit selling game keys without a direct publisher contract or authorized wholesaler invoice. Retail arbitrage (buying cheap keys and reselling) = instant ban.
+- **Multi-vendor compliance.** Collecting money on behalf of third-party sellers (`Merchant` role) triggers EU PSD2 rules — marketplace escrow, seller KYC/KYB, and DAC7 tax reporting. Single-vendor providers don't support this.
+- **High chargebacks.** Digital keys have no physical delivery proof. "Friendly fraud" and stolen-card testing push chargeback rates above the 0.9% threshold, leading to 120-day fund freezes or account termination.
+- **Wallet regulations.** Our buyer store credit (`credit_ledger`) must stay **closed-loop** — no withdrawals, no transfers. Otherwise we'd need an EU Electronic Money Institution license.
 
 ---
 
-## 3. Viable Providers & Free-Tier Breakdown
+## 2. Providers That Won't Work (Hard Rejections)
 
-> **Free Tier Note:** Payment providers make money per transaction—none offer free transaction processing, so **"Free Tier"** here means **€0 monthly subscription / pay-as-you-go** (+ free dev sandbox) vs. fixed monthly fees or minimums.
+Don't waste time evaluating these — they're ruled out for concrete reasons.
 
-| Provider | Model | Free / €0 Monthly Tier? | Game Key ToS Fit | Best Role |
+| Provider | Why It's Out |
+| :--- | :--- |
+| **Lemon Squeezy** | Shutting down permanently on March 31, 2027. New sign-ups already closed. |
+| **Paddle / Polar.sh / Creem** | Single-entity Merchant-of-Record models. They explicitly ban third-party key reselling and multi-vendor marketplaces. |
+| **Stripe Connect** | High suspension risk on digital keys without formal publisher distribution proof. 120-day rolling reserve likely. |
+| **Cardinity (LT)** | Same risk profile as Stripe for digital goods. |
+| **kevin. (LT)** | Onboarding restricted by Bank of Lithuania — can't get approved. |
+
+> **Stripe Test Mode** is fine for local dev/staging — just don't plan to go live with it.
+
+---
+
+## 3. Viable Providers
+
+These providers either explicitly support digital goods or have terms compatible with our model. "Free Tier" here means **€0 monthly fee / pay-per-transaction** — no provider processes transactions for free.
+
+| Provider | Monthly Cost | Transaction Fees | Game Key Fit | Best Use |
 | :--- | :--- | :--- | :--- | :--- |
-| **Paysera** *(LT)* | EMI + Open Banking (`PIS`) | **Yes (€0/mo Checkout Modern plugin; ~€5/mo LT business account)**. `0%` commission on LT bank payments; cards ~`1.25–1.45% + €0.15`. Free test mode. | **High** if legitimate sourcing + passed onboarding review; multi-vendor needs compliance clearance. | **Primary LT `EUR` Rail (MVP)** |
-| **Montonio** *(Baltics)* | Open Banking + Cards | **No free tier** — Starter starts at **€11.99/mo** (+ €0.20/bank txn). Has ComplyPay add-on for EU multi-vendor/DAC7. | **Moderate–High** (strict EU AML/catalog screening). | **LT/Baltic Alternative** |
-| **PayOp** | High-Risk PSP + APMs | **Yes (€0/mo subscription; pay-per-txn)**, cards ~`2.4%+`, chargeback fee (~$20), rolling reserve applies. | **High** — explicitly underwrites high-risk gaming, digital goods, Skrill/Paysafecard. | **Day-1 Cards / Paysafecard** |
-| **Solidgate** | Digital Card PSP | **No free tier** — custom contracts often carry a **minimum monthly fee**. | **High** — built for high-volume digital goods with 3DS/SCA + cascading, requires clean IP proof. | **Scaling Card Processing** |
-| **Xsolla** | Gaming MoR (+ PSP) | **Yes (€0/mo SaaS fee; ~5% rev-share + payment fees)**, minimum payout thresholds apply. | **Strict** — **Model A only** (requires official developer/publisher authorization; bans gray-market P2P). | **Official Publisher Deals** |
-| **PayPro Global / FastSpring** | Software MoR | **Yes (€0/mo fixed fee; pay-per-txn)**, minimum payout balance (~$400 on PayPro). | **Strict** — **Model A only** (authorized software/game license distribution). | **Official B2C Storefront** |
-| **Nuvei / Emerchantpay / Adyen / Checkout.com** | Enterprise PSP / Acquirer | **No free tier** — custom enterprise contracts, monthly minimums, reserves. | **Strict** — enterprise volume + strict KYC/wholesale contracts required. | **Post-Scale Marketplaces** |
+| **Paysera** (LT) | €0 (checkout plugin) ~€5/mo business account | 0% on LT bank transfers; ~1.3% + €0.15 on cards | **High** — if sourcing is legitimate and onboarding passes | **Primary LT/EUR rail for MVP** |
+| **PayOp** | €0 | ~2.4%+ on cards; ~$20 chargeback fee; rolling reserve | **High** — explicitly underwrites gaming and digital goods | **Day-1 cards + Paysafecard** |
+| **Montonio** (Baltics) | From €11.99/mo | €0.20/bank transaction | **Moderate–High** — strict AML screening; has ComplyPay for multi-vendor | **Baltic alternative** |
+| **Solidgate** | Custom (minimum monthly fee) | Custom | **High** — built for high-volume digital goods with 3DS cascading | **Scaling card processing** |
+| **Xsolla** | €0 (5% revenue share + payment fees) | Included in rev-share | **Strict** — only authorized publisher/developer keys (no gray market) | **Official publisher deals only** |
+| **PayPro Global / FastSpring** | €0 (pay-per-txn) | Per-transaction; ~$400 minimum payout (PayPro) | **Strict** — authorized software distribution only | **Official B2C storefront** |
+| **Nuvei / Adyen / Checkout.com** | Enterprise contracts with minimums | Custom | **Strict** — requires enterprise volume + wholesale contracts | **Post-scale only** |
 
 ---
 
-## 4. Recommended Stack for Our Architecture
+## 4. Recommended Stack
 
-1. **Staging / Dev:** Keep a generic `PaymentProvider` interface in Go (`backend/internal/integration/payment/`) with a `Mock` / `StripeTest` adapter for atomic checkout tests. *(Note: rename `mor_*` columns to `provider_*` in `001_init.sql`.)*
-2. **MVP Launch (`Lithuania` / `EUR`):**
-   - **Primary (`€0/mo` plugin):** **Paysera Open Banking (PIS)** — Lithuanian bank transfers (`Swedbank`, `SEB`, `Luminor`, `Revolut`) eliminate card chargebacks and cost almost nothing.
-   - **Optional Cards / Paysafecard (`€0/mo` base):** **PayOp** (high-risk friendly, accepts digital key stores without enterprise minimums).
-   - **Alternative if purely official publisher keys (No 3rd-party sellers):** **Xsolla** or **PayPro Global** (`€0/mo` fixed fee, handles global tax as MoR).
+### For development and staging
+
+Use a generic `PaymentProvider` Go interface (`backend/internal/integration/payment/`) with a `Mock` or `StripeTest` adapter. This lets you test the full checkout flow without a real provider.
+
+> **Note:** Rename `mor_*` columns in `001_init.sql` to `provider_*` — we may not use a Merchant-of-Record model.
+
+### For MVP launch (Lithuania / EUR)
+
+- **Primary:** **Paysera Open Banking (PIS)** — Lithuanian bank transfers (Swedbank, SEB, Luminor, Revolut) cost almost nothing and eliminate card chargebacks entirely.
+- **Optional cards:** **PayOp** — high-risk friendly, accepts digital key stores, no enterprise minimums.
+- **If selling only official publisher keys:** **Xsolla** or **PayPro Global** handle global tax as MoR with €0 monthly fee.
+
+```mermaid
+flowchart LR
+    Buyer -->|"LT bank transfer (€0 fee)"| Paysera
+    Buyer -->|"Card / Paysafecard"| PayOp
+    Paysera -->|"Webhook (HMAC)"| GoAPI["Go Backend"]
+    PayOp -->|"Webhook (HMAC)"| GoAPI
+    GoAPI -->|"Fulfill order"| DB["PostgreSQL"]
+```
 
 ---
 
 ## 5. Five Rules to Pass Provider Underwriting
 
-1. **`Merchant` KYC + Invoice Proof:** `Admin` approves sellers (`merchants.kyc_status = 'APPROVED'`) only after checking company registration + wholesale invoices.
-2. **EU Withdrawal Waiver:** Require an audited checkbox (`waiver_accepted_at`) waiving the 14-day EU refund right **before** decrypting/revealing a key.
-3. **Mandatory 3DS2 / SCA:** Force 3DS on every card payment so stolen-card chargeback liability shifts to the card issuer.
-4. **14-Day Seller Escrow:** Credit `merchant_ledger` as `SALE_PENDING` and hold funds for 14 days before SEPA payout to absorb disputes/clawbacks.
-5. **Storefront Legal Pages:** Publish real Terms, Refund/Dispute rules, Company info, and Lithuanian VAT (`PVM`) details in the footer before applying.
+Providers will audit your platform before approving you. Here's what they check and what to have ready.
+
+1. **Seller KYC + invoice proof.** `Admin` approves merchants only after verifying company registration and wholesale invoices. No invoice = no listing.
+
+2. **EU withdrawal waiver.** Buyers must check a box waiving the 14-day EU refund right **before** we decrypt and reveal a key. Store `waiver_accepted_at` on the order.
+
+3. **Mandatory 3DS2 on every card payment.** This shifts stolen-card chargeback liability to the card issuer instead of us.
+
+4. **14-day seller escrow.** Credit `merchant_ledger` as `SALE_PENDING` and hold funds for 14 days before SEPA payout. This absorbs disputes and clawbacks.
+
+5. **Legal pages on the storefront.** Publish Terms of Service, Refund/Dispute policy, Company info, and Lithuanian VAT (PVM) details in the footer — providers check for these before approving your application.
