@@ -22,8 +22,11 @@ Skills are **instructions that run with the agent's full permissions**. That's w
 |:--|:--|:--|
 | [`getsentry/skills`](https://github.com/getsentry/skills) | `sentry-security-review` (1) | OWASP-based security review before every push ([CLAUDE.md](../CLAUDE.md)) |
 | [`samber/cc-skills-golang`](https://github.com/samber/cc-skills-golang) | All `golang-*` skills (46) | Go code style, errors, concurrency, database, testing, security, CI, performance, debugging |
+| [`vercel-labs/agent-skills`](https://github.com/vercel-labs/agent-skills) | `vercel-react-best-practices` (1) | React performance: avoiding request waterfalls, bundle size, re-renders |
 
 `sentry-security-review` is the upstream `security-review` skill, renamed so it doesn't clash with Claude Code's built-in `/security-review`.
+
+**React skill and our stack:** our frontend is a React SPA built with **Vite, not Next.js**. The skill's client-side, re-render, bundle and JavaScript rules apply. Its Next.js-only rules (server components, `server-` rules, `next/dynamic`) don't, so ignore them. Use plain `React.lazy` for code splitting instead.
 
 ### The Go skills, grouped
 
@@ -67,6 +70,9 @@ npx skills add samber/cc-skills-golang --skill '*' --agent claude-code --yes
 
 # Install just one
 npx skills add samber/cc-skills-golang --skill golang-testing --agent claude-code --yes
+
+# The React skill (a full GitHub URL works too)
+npx skills add https://github.com/vercel-labs/agent-skills --skill vercel-react-best-practices --agent claude-code --yes
 ```
 
 **Example:** the command that installed the Go skills:
@@ -99,6 +105,7 @@ Every install writes the files to `.claude/skills/<name>/` and adds an entry to 
 |:--|:--|
 | Update all project skills | `npx skills update --project --yes` |
 | Update one source only | `npx skills update --project --source samber/cc-skills-golang --yes` |
+| Update the React skill | `npx skills update vercel-react-best-practices --project --yes` |
 | Remove a skill | `npx skills remove golang-grpc` |
 | List what's installed | `npx skills list` |
 
