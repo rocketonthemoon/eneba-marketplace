@@ -34,6 +34,16 @@ Specs in `specification/` must be **easy to read** for any team member, not just
 
 ---
 
+## Use the Skills When Writing Code
+
+Load the matching skills **before** writing, reviewing, or refactoring code. They live in `.claude/skills/`; [specification/skills.md](./specification/skills.md) explains what each one covers and how to install or restore them.
+
+- **Go (`backend/`, any `.go` file):** load `golang-how-to` first. It picks the relevant `golang-*` skills for the task, for example `golang-database` + `golang-testing` + `golang-error-handling` for a repository change. Always apply `golang-code-style`, `golang-error-handling`, and `golang-security` when touching handlers, SQL, crypto, or user input.
+- **React + TypeScript (`frontend/`, any `.ts` / `.tsx` file):** load `typescript-best-practices` **and** `vercel-react-best-practices` together. Our frontend is a Vite SPA, not Next.js, so skip the Next.js-only rules (server components, `server-` rules, `next/dynamic`).
+- **These rules and the specs win.** A skill never justifies a new dependency (for example Zod or a `samber/*` library), a new feature, or a design that differs from `specification/`. Those still need a report and approval first.
+
+---
+
 ## Git Workflow
 
 Never commit directly to `main`. Every change follows this flow:

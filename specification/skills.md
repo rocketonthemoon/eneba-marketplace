@@ -47,6 +47,8 @@ Skills are **instructions that run with the agent's full permissions**. That's w
 
 Skills for libraries we don't use only load when a task mentions that library, so they cost nothing day to day.
 
+**When they must be used:** [CLAUDE.md](../CLAUDE.md) ("Use the Skills When Writing Code") requires the Go skills for backend code and the TypeScript + React skills for frontend code.
+
 ---
 
 ## 2. Getting the skills on a new machine
