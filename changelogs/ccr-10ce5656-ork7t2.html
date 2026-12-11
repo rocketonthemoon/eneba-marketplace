@@ -74,6 +74,51 @@ flowchart LR
     <tr><td>Gitleaks, Trivy, CodeScene, /code-security</td><td>Skipped: not available in this environment</td></tr>
     <tr><td>Spec-compliance subagent</td><td>Ran, and all findings were fixed</td></tr>
   </table>
+  <h2>Push 2 — Feature-based project structure</h2>
+  <p class="meta">3 commits · spec, CLAUDE.md rule, folder restructure · no behavior changes</p>
+
+  <h3>Why</h3>
+  <p>Code was grouped by type (<code>pages/</code>, <code>components/</code>), so one feature was spread across many folders. Now <strong>everything for one feature lives in one folder</strong>, on both the frontend and the backend.</p>
+
+  <h3>What changed</h3>
+  <table>
+    <tr><th>Commit</th><th>Change</th></tr>
+    <tr><td>Spec</td><td>New <code>specification/project-structure.md</code>: layout, import rules, a move map and an upgrade path. <code>specs.md</code> §1 and <code>Payment-provider.md</code> now point to it.</td></tr>
+    <tr><td>CLAUDE.md</td><td>New rule: give a short report and wait for approval before any change.</td></tr>
+    <tr><td>Restructure</td><td>57 frontend files moved with <code>git mv</code> into <code>app/</code>, <code>features/*</code> and <code>shared/*</code>. Only import paths changed, and nothing was deleted. A Go module skeleton was added, with one package per feature plus <code>platform/</code>, along with placeholders for <code>db/</code>, <code>.github/workflows</code> and <code>e2e/</code>.</td></tr>
+  </table>
+
+  <h3>New layout and import rules</h3>
+  <div class="mermaid">
+flowchart TD
+    subgraph FE [frontend/src]
+        app[app/] --> features["features/<br/>auth, catalog, wishlist, cart,<br/>checkout, orders, account"]
+        app --> shared["shared/<br/>api, ui, layout, i18n, types, state, mocks"]
+        features --> shared
+    end
+    subgraph BE [backend/internal]
+        f2["auth, catalog, wishlist,<br/>orders, payment, account"] --> kv[keyvault]
+        f2 --> plat["platform/<br/>config, database, httpserver, health, storage"]
+        orders2[orders] -->|PaymentProvider interface| pay2[payment]
+    end
+  </div>
+
+  <h3>Checks</h3>
+  <table>
+    <tr><th>Check</th><th>Result</th></tr>
+    <tr><td><code>tsc --noEmit</code>, <code>vite build</code></td><td>Pass</td></tr>
+    <tr><td><code>golangci-lint</code>, <code>go vet</code>, <code>go test -race ./...</code></td><td>Pass (no tests yet)</td></tr>
+    <tr><td>Frontend lint</td><td>Skipped: no <code>lint</code> script</td></tr>
+    <tr><td>Gitleaks, Trivy, Hadolint, CodeScene</td><td>Skipped: not installed</td></tr>
+    <tr><td>Spec-compliance subagent</td><td>Pass: pure moves, and the layout matches the spec</td></tr>
+  </table>
+
+  <h3>Still to do</h3>
+  <ul>
+    <li>Split <code>CartCheckoutPages.tsx</code>, <code>PortalPages.tsx</code> and <code>AppContext.tsx</code> into their features (spec §4.2).</li>
+    <li>Pull <code>routes.tsx</code> and <code>providers.tsx</code> out of <code>App.tsx</code>.</li>
+    <li>Decide whether the out-of-scope <code>/enebium</code> and <code>/wallet</code> routes stay live.</li>
+  </ul>
 </main>
 <script type="module">
   import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
