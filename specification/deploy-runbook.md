@@ -183,8 +183,8 @@ Paste this table, filled in, into the conversation. The next PRs use it.
 
 | PR | Uses |
 |:--|:--|
-| Roadmap PR 4 (rate limiting) | `TRUSTED_PROXY_HOPS`, the direct-call finding, the Postgres major (pin CI, `compose.yaml`, `dbtest`); removes `/api/diag/*` |
-| Roadmap PR 6 (auth) | The cookie result; if it failed, the custom domain first |
+| The deploy work with roadmap PR 19 (live services come last, [implementation.md](./implementation.md)) | Sets the measured `TRUSTED_PROXY_HOPS`; handles the direct-call finding in the rate limiter; pins CI, `compose.yaml` and `dbtest` to the Postgres major; removes `/api/diag/*` |
+| Auth (roadmap PR 6, already built against a fake Google) | The cookie result; if it failed, the custom domain becomes a requirement |
 
 ---
 

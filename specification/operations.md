@@ -36,6 +36,7 @@ All secrets and settings come from environment variables — never from code ([G
 | `R2_BACKUP_BUCKET` · `BACKUP_ENCRYPTION_PUBLIC_KEY` | `backup.yml` | When backups exist | A **separate, private** bucket, and the `age` public key the dump is encrypted with (section 4) |
 | `SENTRY_DSN` · `VITE_SENTRY_DSN` | Backend · frontend build | No (empty = off) | Error tracking (section 6) |
 | `PORT` | Backend | No | Default `8080` |
+| `RATE_LIMIT_PER_MINUTE` | Backend | No | Default `60`. Requests per minute per client IP on `/api` routes ([api-conventions.md §5](./api-conventions.md)) |
 | `VITE_API_URL` | Frontend build | No | Default `/api` (same origin via the Render rewrite) |
 | `POSTGRES_USER` · `POSTGRES_PASSWORD` · `POSTGRES_DB` · `POSTGRES_PORT` | `compose.yaml` | No | Local Docker Postgres only |
 

@@ -79,6 +79,18 @@ flowchart LR
     P18 --> P19[19 Deploy automation + e2e]
 ```
 
+### Live services come last (decision of 2026-12-11)
+
+**Why:** building features doesn't need the real Render, Google or Stripe accounts, and setting them up once, at the end, is less work than keeping them in step with every PR.
+
+| Live service | Until it is set up | When it is set up (with PR 19) |
+|:--|:--|:--|
+| Render (PR 3's runbook) | `TRUSTED_PROXY_HOPS` stays configurable, Postgres stays at 19 in CI, compose and `dbtest`, and the temporary `/api/diag/*` endpoints stay | Run the runbook's checks; set the measured hops; pin Postgres to Render's major; remove `/api/diag/*` |
+| Google OAuth (PR 6) | Tests use a fake Google server (`httptest`) | Create the OAuth app; set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OAUTH_CALLBACK_URL` |
+| Stripe (PR 11) | Tests use a fake Stripe server and locally signed webhooks; local runs use `PAYMENT_PROVIDER=mock` | Create the account; set the keys and the webhook secret |
+
+PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result) are built and tested now; the live check is done with PR 19.
+
 ---
 
 ## Rules for every PR
@@ -129,7 +141,7 @@ flowchart LR
 | **Main files** | Render config (static site + web service + Postgres), `backend/Dockerfile` or Render native build, SPA shell |
 | **Covers** | [operations.md §3](./operations.md): auto-deploy off, health check on `/healthz`, the migrate step at startup (`api` runs it before serving), the two static-site rewrites and headers; [api-conventions.md §3](./api-conventions.md) same-origin cookies |
 | **Checks on the live stack** | A test endpoint's `Set-Cookie` reaches the browser through the `/api/*` rewrite and comes back; the measured `X-Forwarded-For` chain sets `TRUSTED_PROXY_HOPS`; the Postgres major Render offers is pinned in CI, `compose.yaml` and `dbtest` ([ci.md](./ci.md), open decision 1). Steps: [deploy-runbook.md](./deploy-runbook.md) |
-| **Temporary endpoints** | `GET /api/diag/cookie` and `GET /api/diag/forwarded` (`internal/platform/diag`) exist only for these checks. They echo only the caller's own request, and PR 4 removes them |
+| **Temporary endpoints** | `GET /api/diag/cookie` and `GET /api/diag/forwarded` (`internal/platform/diag`) exist only for these checks. They echo only the caller's own request. They stay until the runbook's checks are run, with PR 19 (see "Live services come last") |
 | **Depends on** | 2 |
 | **Done when** | The deployed SPA shell loads, `/healthz` and `/readyz` are green, and the cookie check passes — or the custom domain is promoted to an MVP requirement |
 
@@ -141,7 +153,6 @@ flowchart LR
 | **Main files** | `backend/internal/platform/httpserver` (middleware) |
 | **Covers** | US-7.5, edge case 8.5, [api-conventions.md §5](./api-conventions.md) (limits table and client-IP rule) |
 | **Tests first** | 61st request in a minute from one IP → `429 RATE_LIMITED` with `Retry-After`; a forged leftmost `X-Forwarded-For` entry doesn't change the bucket; per-user limiter ready for checkout and reveal (mounted in PRs 12 and 16); webhook and health routes are never limited |
-| **Also** | Remove the temporary `internal/platform/diag` endpoints from PR 3, once the runbook's checks are recorded |
 | **Depends on** | 3 (the measured proxy hops) |
 | **Done when** | Middleware is mounted on all `/api` routes |
 
