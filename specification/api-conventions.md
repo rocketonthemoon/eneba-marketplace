@@ -76,7 +76,7 @@ Every non-2xx response has the same body. The backend never sends user-facing te
 
 - `code` is always **UPPER_SNAKE_CASE**.
 - `details` is optional and machine-readable only. For `VALIDATION_FAILED` it is `{ "fields": [{ "field": "username", "reason": "format" }] }`.
-- **Request IDs:** every response carries an `X-Request-ID` header, and error bodies repeat it as `requestId`, so a buyer's screenshot leads straight to the log line. The API always generates its own id; an incoming `X-Request-ID` is only logged as `clientRequestId`, never trusted. The id is passed to the payment provider call and every log line of the request.
+- **Request IDs:** every response carries an `X-Request-ID` header, and error bodies repeat it as `requestId`, so a buyer's screenshot leads straight to the log line. The API always generates its own id; an incoming `X-Request-ID` is only logged as `client_request_id` (first 64 characters), never trusted. The id is passed to the payment provider call and every log line of the request.
 - **Every error goes through one writer:** a recovery middleware turns panics into `500 INTERNAL`, and unknown routes, wrong methods, malformed JSON and oversized bodies get the JSON shape too — never plain text.
 
 ### Error codes
@@ -138,7 +138,7 @@ Render serves the SPA and API on different `*.onrender.com` subdomains, and brow
 CSRF means another website tricking a signed-in buyer's browser into sending a request to our API.
 
 - `SameSite=Lax` already stops cookies on cross-site `POST`, `PATCH` and `DELETE`.
-- **Second layer:** every non-`GET` request must carry an `Origin` header equal to `FRONTEND_ORIGIN` ([operations.md](./operations.md)). Otherwise `403 ORIGIN_NOT_ALLOWED`.
+- **Second layer:** every request other than `GET` and `HEAD` (both read-only) must carry an `Origin` header equal to `FRONTEND_ORIGIN` ([operations.md](./operations.md)). Otherwise `403 ORIGIN_NOT_ALLOWED`.
 - **Exempt:** `POST /api/webhooks/payment` (server-to-server, protected by HMAC).
 - The OAuth `state` cookie protects the sign-in redirect (below).
 

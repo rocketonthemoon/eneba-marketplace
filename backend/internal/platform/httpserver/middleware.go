@@ -20,6 +20,9 @@ const (
 // protected by an HMAC signature instead (api-conventions.md §4).
 const webhookPath = "/api/webhooks/payment"
 
+// maxClientRequestID caps the untrusted client id before it is logged.
+const maxClientRequestID = 64
+
 // RequestID returns the id the server generated for this request.
 func RequestID(r *http.Request) string {
 	id, _ := r.Context().Value(requestIDKey).(string)
@@ -90,6 +93,9 @@ func withAccessLog(next http.Handler, logger *slog.Logger, hops int) http.Handle
 			slog.String("client_ip", ClientIP(r, hops)),
 		}
 		if cid := r.Header.Get("X-Request-ID"); cid != "" {
+			if len(cid) > maxClientRequestID {
+				cid = cid[:maxClientRequestID]
+			}
 			attrs = append(attrs, slog.String("client_request_id", cid))
 		}
 		logger.LogAttrs(r.Context(), slog.LevelInfo, "request", attrs...)

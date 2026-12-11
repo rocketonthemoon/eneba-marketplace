@@ -357,3 +357,28 @@ func TestWriteError_Details(t *testing.T) {
 		t.Errorf("body = %s", w.Body.String())
 	}
 }
+
+func TestAccessLog_CapsClientRequestID(t *testing.T) {
+	t.Parallel()
+	var logs bytes.Buffer
+	r := httptest.NewRequest("GET", "/ok", nil)
+	r.Header.Set("X-Request-ID", strings.Repeat("x", 500))
+	do(t, newTestHandler(t, &logs), r)
+	var line map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &line); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := line["client_request_id"].(string); len(got) != 64 {
+		t.Errorf("client_request_id has %d characters, want it capped at 64", len(got))
+	}
+}
+
+// HEAD is read-only like GET, and the mux serves it from GET routes.
+func TestOrigin_HeadIsExempt(t *testing.T) {
+	t.Parallel()
+	r := httptest.NewRequest("HEAD", "/ok", nil)
+	r.Header.Set("Origin", "https://evil.example")
+	if w := do(t, newTestHandler(t, nil), r); w.Code != http.StatusOK {
+		t.Errorf("HEAD status = %d, want 200", w.Code)
+	}
+}

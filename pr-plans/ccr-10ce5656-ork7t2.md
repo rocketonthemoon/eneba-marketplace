@@ -30,6 +30,13 @@ The shared plumbing every feature PR uses (US-7.1, api-conventions §2, §4, §8
 | Request id format | UUIDv7 from `github.com/google/uuid` (already in `go.sum`, named by the ER doc) |
 | `api migrate` at startup | Roadmap PR 3, as the roadmap says |
 
+## Follow-ups for later PRs (from the spec-compliance review)
+- Keyvault PR: add `KEY_ENCRYPTION_SECRET` and friends to the config loader, so edge case 6.3 "fails fast" is fully met.
+- Every feature store: query through `database.Acquire` so the 2 s rule (edge case 8.2) holds.
+- Checkout PR: a per-route 25 s deadline.
+- Auth PR: add `user_id` to the access-log line.
+- Catalog PR: override `Cache-Control` with `public, max-age=30` on `GET /api/products*`.
+
 ## Steps
 - [ ] Tests first for each behaviour in the roadmap's "Tests first" row, then code
 - [ ] Pre-push checks, security reviews, spec-compliance subagent
@@ -39,3 +46,4 @@ No screenshots (backend only).
 
 ## Approval
 - 2026-12-11: user: "Dont wait for me continue prs one by one then commit watch and merge".
+- 2026-12-11: after the spec-compliance review: the client request id is capped at 64 characters in the log; api-conventions §2/§4 and edge case 8.8 now say `client_request_id` and "other than GET and HEAD".
