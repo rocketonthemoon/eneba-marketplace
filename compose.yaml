@@ -2,14 +2,13 @@
 #
 #   docker compose up -d        # start Postgres 19 (same major version as CI)
 #   docker compose down         # stop (data kept in the "pgdata" volume)
-#   docker compose down -v      # stop and wipe data (re-runs migrations on next up)
+#   docker compose down -v      # stop and wipe data
 #
-# Migrations in db/migrations/*.sql are applied automatically, in filename order,
-# the first time the database is created (empty volume). That is a local
-# shortcut: the real path is `api migrate` (specification/operations.md §2).
-# A volume built this way has no schema_migrations table, so don't run
-# `api migrate` on it; after pulling a new migration, run `docker compose down -v`
-# and `up -d` again (local data is throwaway).
+# Apply migrations with the same command production uses (specification/
+# operations.md §2). Run it after the first `up` and again whenever a new
+# migration arrives; it applies only new files, so local data is kept:
+#   cd backend && DATABASE_URL=postgres://eneba:eneba@localhost:5432/eneba?sslmode=disable \
+#     go run ./cmd/api migrate -dir ../db/migrations
 #
 # This database is for running the app locally. Tests do NOT use it: integration
 # and e2e tests start their own throwaway Postgres with Testcontainers, so
@@ -30,7 +29,6 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432" # bound to localhost only
     volumes:
       - pgdata:/var/lib/postgresql # Postgres 18+ images keep data in a versioned subfolder here
-      - ./db/migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s

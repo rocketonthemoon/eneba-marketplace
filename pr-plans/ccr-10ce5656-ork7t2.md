@@ -8,7 +8,8 @@
 - `backend/cmd/api/main.go`: only `api migrate`, reading `DATABASE_URL` and `-dir` (default `db/migrations`).
 - `dbtest`: builds the template with the runner; adds `NewEmptyDatabase(t)` for the runner's own tests.
 - CI migrations job: runs `go run ./cmd/api migrate`, and fails if a file under `db/migrations/` that is already on `main` was modified, renamed or deleted.
-- `operations.md` §2: where the runner reads files. `compose.yaml` comment: `api migrate` is the real path.
+- `operations.md` §2: where the runner reads files. `compose.yaml`: no init-scripts mount; its comment shows how to run `api migrate`.
+- `ci.md` §2.3–2.4 describe the new path.
 
 ## Why
 Every later PR needs the schema and a safe way to change it.
@@ -19,6 +20,7 @@ Every later PR needs the schema and a safe way to change it.
 | How does `dbtest` build its template? | (1a) With the runner, so tests use the real path |
 | What does compose do? | (2a) Keeps its init scripts for local runs |
 | Where does the runner read files? | (3a) From disk, with a `-dir` flag |
+| How is the local database migrated? | Changed from 2a: `api migrate`, so new migrations never wipe local data |
 
 ## Steps
 - [ ] Tests first (runner behaviour, schema catalog, illegal states, stock trigger, delete rules), then code
@@ -30,3 +32,7 @@ No new dependencies. No screenshots (backend only). Limit: the runner is small; 
 
 ## Approval
 - 2026-12-11: plan approved ("Yes go ahead with your picks").
+- 2026-12-11: change approved ("Yes switch to api migrate locally and push"):
+  - The runner ignores applied versions missing from the folder, so a rolled-back release still starts.
+  - Local setup uses `api migrate` instead of compose init scripts (replaces 2a), so local data is never wiped.
+  - `ci.md` §2.3–2.4 updated; the delete-rule test expects SQLSTATE 23001 (explicit RESTRICT).
