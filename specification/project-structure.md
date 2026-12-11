@@ -139,7 +139,7 @@ flowchart TD
     wishlist --> auth
     orders --> auth
     orders --> keyvault
-    orders -->|"uses Provider interface"| payment
+    orders -->|"uses PaymentProvider interface"| payment
     account --> auth
     auth & catalog & wishlist & orders & payment & account --> platform
 ```
@@ -155,7 +155,7 @@ flowchart TD
 
 ```go
 // internal/payment/provider.go — orders calls this
-type Provider interface {
+type PaymentProvider interface {
     CreateCheckoutSession(ctx context.Context, o CheckoutRequest) (CheckoutSession, error)
 }
 
@@ -224,6 +224,8 @@ frontend/
 ├── e2e/                         # Playwright: login → browse → checkout → reveal (specs.md §8)
 └── src/
     ├── main.tsx                 # Vite entry — renders <App />
+    ├── deferred/                # out-of-MVP prototype pages, kept for later
+    ├── design-reference/        # design-tool screen exports, reference only
     ├── app/
     │   ├── App.tsx              # providers + router
     │   ├── routes.tsx           # every route in one list, incl. guarded ones (US-1.4)
@@ -299,27 +301,41 @@ flowchart TD
 
 ## 4. Moving the current frontend prototype
 
-The current `frontend/src/` is organized by type (`pages/`, `components/`, `context/`, `data/`). This table maps each part to its new home. Move in small commits, one feature at a time, and keep `npm run build` green after each.
+**Why:** the prototype was organized by type (`pages/`, `components/`, `context/`, `data/`). It has been moved file-for-file into the new layout. Nothing was deleted, and `npm run build` still passes.
 
-| Today | Moves to |
+### 4.1 What moved where (done)
+
+| Was | Now |
 |:--|:--|
-| `App.tsx` | `app/App.tsx` + `app/routes.tsx` |
-| `context/AppContext.tsx` | Split per concern: `features/auth` (user), `features/cart` (cart), `shared/i18n` (language) |
-| `pages/AuthPage.tsx` | `features/auth/LoginPage.tsx` |
-| `pages/HomePage.tsx`, `StoreCatalogPage.tsx`, `ProductDetailPage.tsx` | `features/catalog/` |
-| `components/catalog/ProductCard.tsx` | `features/catalog/ProductCard.tsx` |
-| `pages/WishlistPage.tsx` | `features/wishlist/` |
-| `pages/CartCheckoutPages.tsx` | Split: `features/cart/CartPage.tsx`, `features/checkout/CheckoutPage.tsx`, `features/orders/KeyRevealPage.tsx` |
-| `pages/PortalPages.tsx` | Split: `features/account/` (overview, settings), `features/orders/OrdersPage.tsx` |
-| `pages/LoadingErrorPage.tsx`, `components/common/NetworkOverlay.tsx` | `shared/ui/` |
-| `components/layout/*` | `shared/layout/` |
-| `components/icons/EnebaIcons.tsx` | `shared/ui/icons.tsx` |
+| `App.tsx` | `app/App.tsx` |
+| `context/AppContext.tsx` | `shared/state/AppContext.tsx` |
+| `pages/AuthPage.tsx` | `features/auth/AuthPage.tsx` |
+| `pages/HomePage.tsx`, `StoreCatalogPage.tsx`, `ProductDetailPage.tsx`, `components/catalog/ProductCard.tsx` | `features/catalog/` |
+| `pages/WishlistPage.tsx` | `features/wishlist/WishlistPage.tsx` |
+| `pages/CartCheckoutPages.tsx` | `features/checkout/CartCheckoutPages.tsx` |
+| `pages/PortalPages.tsx` | `features/account/PortalPages.tsx` |
+| `pages/LoadingErrorPage.tsx`, `components/common/NetworkOverlay.tsx`, `ScreenViewer.tsx`, `components/icons/EnebaIcons.tsx` | `shared/ui/` |
 | `components/common/LocaleModal.tsx` | `shared/i18n/LocaleModal.tsx` |
-| `data/catalog.ts`, `data/categoryMenu.ts` | `features/catalog/mocks.ts` — deleted once the catalog API is live |
-| `types/index.ts` | Per feature `types.ts`; only cross-feature types go to `shared/types/` |
-| `weft/*` (design-tool screen exports) | `frontend/design-reference/` — outside `src/`, reference only, not imported by app code |
+| `components/layout/*` | `shared/layout/` |
+| `data/catalog.ts`, `data/categoryMenu.ts` | `shared/mocks/` — mock data, replaced by API calls later |
+| `types/index.ts` | `shared/types/index.ts` |
+| `pages/EnebiumPage.tsx` | `deferred/EnebiumPage.tsx` — out of MVP scope, kept for later |
+| `weft/*` (design-tool screen exports) | `design-reference/` — reference only, not imported by feature code |
 
-**Out of MVP scope — not given a feature folder:** `pages/EnebiumPage.tsx` and the Wallet page inside `PortalPages.tsx` cover Enebium points and wallet, which [scope.md](./scope.md) defers. Remove their routes during the move; they remain in git history for when those features are built.
+`features/cart/`, `features/orders/`, `shared/api/` and `shared/money/` exist but are empty (`.gitkeep`) until their code is written.
+
+### 4.2 Still to do (when each feature is built)
+
+These are **splits**, not moves. They change code, so they happen feature by feature:
+
+| File | Split into |
+|:--|:--|
+| `features/checkout/CartCheckoutPages.tsx` | `features/cart/CartPage.tsx`, `features/checkout/CheckoutPage.tsx`, `features/orders/KeyRevealPage.tsx` |
+| `features/account/PortalPages.tsx` | `features/account/` (overview, settings), `features/orders/OrdersPage.tsx`; the Wallet page moves to `deferred/` (out of MVP scope) |
+| `shared/state/AppContext.tsx` | `features/auth` (user), `features/cart` (cart), `shared/i18n` (language) |
+| Each feature | Add its `index.ts` public API and switch imports to it |
+
+**Temporary exception:** `shared/mocks/` and `shared/state/` exist only because the prototype's single context and mock data are used everywhere. Both go away once the splits above are done and the API is live.
 
 ---
 
@@ -332,6 +348,6 @@ This layout is sized for the MVP (one API binary, one SPA, ~7 features). Here's 
 | A feature package passes ~1,500 lines or mixes clearly separate jobs | Split it into sub-packages, e.g. `orders/checkout`, `orders/reveal`, keeping `orders/` as the public face |
 | The sweeper (or future cashback/escrow jobs) slows the API or needs its own schedule | Add `cmd/worker/main.go` and run jobs there; the job code itself does not move |
 | Merchant and admin flows start (deferred in scope.md) | Add `internal/merchant`, `internal/admin` and `features/merchant`, `features/admin` — same file conventions, role-gated routes |
-| A real payment provider replaces Stripe Test | Add an adapter folder under `internal/payment/` (e.g. `paysera/`); nothing outside `payment` changes because callers use the `Provider` interface |
+| A real payment provider replaces Stripe Test | Add an adapter folder under `internal/payment/` (e.g. `paysera/`); nothing outside `payment` changes because callers use the `PaymentProvider` interface |
 | The SPA bundle gets slow to load | Lazy-load each feature's pages in `app/routes.tsx` (`React.lazy`) — the feature-folder layout makes each one a natural chunk |
 | Two frontends appear (e.g. a separate admin app) | Move `frontend/src/shared` into a workspace package and keep one app per folder |

@@ -26,8 +26,6 @@ flowchart LR
 
 ### Where code lives in the repo
 
-| Folder | What it does |
-| :--- | :--- |
 Code is grouped **by feature, not by layer** — everything for one feature sits in one folder. Full layout and rules: [project-structure.md](./project-structure.md).
 
 | Folder | What it does |
