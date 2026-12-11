@@ -26,10 +26,10 @@ sequenceDiagram
     API->>DB: Full-text query on search_vector ('simple' dictionary) + filters (parameterized), LIMIT per_page + 1
     DB-->>API: Ranked rows
     opt First page and fewer than 3 full-text results
-        API->>DB: Trigram fallback: same filters, title % q, ORDER BY similarity (has_more = false)
+        API->>DB: Trigram fallback: same filters, q <% title, ORDER BY word_similarity (hasMore = false)
         DB-->>API: Fuzzy matches
     end
-    API-->>SPA: 200 { products[], next_cursor, has_more }
+    API-->>SPA: 200 { products[], nextCursor, hasMore }
     alt products is empty
         SPA-->>Buyer: "No products found" + suggestions
     else Results
@@ -37,10 +37,10 @@ sequenceDiagram
     end
 
     Buyer->>SPA: Click "Load more"
-    SPA->>API: GET /api/products?...&cursor=next_cursor
+    SPA->>API: GET /api/products?...&cursor=nextCursor
     API->>DB: Keyset query WHERE (sort_value, id) past cursor LIMIT per_page + 1
     DB-->>API: Next rows
-    API-->>SPA: 200 { products[], next_cursor, has_more }
+    API-->>SPA: 200 { products[], nextCursor, hasMore }
     SPA-->>Buyer: Append to grid
 ```
 

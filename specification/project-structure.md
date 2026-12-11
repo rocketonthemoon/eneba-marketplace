@@ -67,7 +67,7 @@ backend/
 ├── sqlc.yaml                    # (to create) one entry per feature package (see 2.4)
 ├── cmd/
 │   ├── api/
-│   │   └── main.go              # thin: load config, open DB, wire features, start server + sweeper; `api migrate` subcommand (operations.md §2)
+│   │   └── main.go              # thin: load config, open DB, apply pending migrations, wire features, start server + sweeper; `api migrate` subcommand (operations.md §2)
 │   └── seed/
 │       └── main.go              # go run ./cmd/seed (US-7.3)
 └── internal/
@@ -114,7 +114,7 @@ internal/wishlist/
 **Example — adding a wishlist item end to end:**
 
 ```text
-POST /api/wishlist  →  wishlist/handler.go   AddItem()     parses { product_id }
+POST /api/wishlist  →  wishlist/handler.go   AddItem()     parses { productId }
                     →  wishlist/service.go   Add()         checks the product is active
                     →  wishlist/store.go     Insert()      INSERT ... ON CONFLICT DO NOTHING
                     ←  200 (edge case 3.1)
@@ -170,7 +170,7 @@ type Fulfiller interface {
 
 // cmd/api/main.go — the only place both are known
 ordersSvc := orders.NewService(db, stripeTestProvider, vault)
-payment.Routes(r, payment.WebhookDeps{Fulfiller: ordersSvc, Secret: cfg.WebhookSecret})
+payment.Routes(r, payment.WebhookDeps{Fulfiller: ordersSvc, Secret: cfg.PaymentWebhookSecret})
 ```
 
 `orders` → `payment` is the only direction. `payment` never knows `orders` exists.

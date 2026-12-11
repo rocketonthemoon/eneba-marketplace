@@ -76,7 +76,7 @@ CREATE INDEX idx_products_title_trgm ON products USING GIN (title gin_trgm_ops);
 
 ### `GET /api/products`
 
-All parameters are optional. Combine freely. Invalid values → `400 VALIDATION_FAILED` ([api-conventions.md](./api-conventions.md)).
+All parameters are optional. Combine freely. **Unknown filter values are ignored** (US-2.3, edge case 2.4). Only malformed input — a non-numeric price, more than 50 `ids`, or a bad cursor — returns `400 VALIDATION_FAILED` ([api-conventions.md](./api-conventions.md)).
 
 | Parameter | Type | Example | What it does |
 |:--|:--|:--|:--|
@@ -103,17 +103,17 @@ All parameters are optional. Combine freely. Invalid values → `400 VALIDATION_
       "id": "...",
       "slug": "the-witcher-3-wild-hunt",
       "title": "The Witcher 3: Wild Hunt",
-      "product_type": "game",
+      "productType": "game",
       "platform": "Steam",
       "region": "GLOBAL",
-      "cover_url": "https://cdn.example.com/covers/witcher3.webp",
-      "price_cents": 1999,
-      "original_price_cents": 3999,
-      "available_count": 12
+      "coverUrl": "https://cdn.example.com/covers/witcher3.webp",
+      "priceCents": 1999,
+      "originalPriceCents": 3999,
+      "availableCount": 12
     }
   ],
-  "next_cursor": "eyJzIjoicHJpY2VfYXNjIiwidiI6MTk5OSwiaWQiOiJhYmMxMjMifQ==",
-  "has_more": true
+  "nextCursor": "eyJzIjoicHJpY2VfYXNjIiwidiI6MTk5OSwiaWQiOiJhYmMxMjMifQ==",
+  "hasMore": true
 }
 ```
 
@@ -122,7 +122,7 @@ All parameters are optional. Combine freely. Invalid values → `400 VALIDATION_
 Lightweight endpoint for the header search dropdown. Returns up to **5** active products.
 
 ```sql
-SELECT slug, title, cover_key, price_cents
+SELECT slug, title, cover_key, price_cents   -- API turns cover_key into coverUrl
 FROM products
 WHERE is_active = true
   AND $1 <% title                       -- word similarity: close to a word (or word start) in the title
@@ -156,7 +156,7 @@ WHERE p.is_active = true
   AND ($ids::uuid[] IS NULL OR p.id = ANY($ids))   -- cart refresh; a missing id means inactive
   AND <cursor condition from the table below>
 ORDER BY <order from the table below>
-LIMIT $per_page + 1;   -- one extra row tells us has_more
+LIMIT $per_page + 1;   -- one extra row tells us hasMore
 ```
 
 ### Sort table
@@ -180,7 +180,7 @@ LIMIT $per_page + 1;   -- one extra row tells us has_more
 
 ### Typo fallback
 
-If `q` is set, there is **no cursor** (first page), and full-text returned **fewer than 3** rows, the API runs the same filter block with the text condition replaced by `p.title % $q` and `ORDER BY similarity(p.title, $q) DESC, p.id DESC`. The fallback page has `has_more: false`. Scores from the two methods are never mixed in one list.
+If `q` is set, there is **no cursor** (first page), and full-text returned **fewer than 3** rows, the API runs the same filter block with the text condition replaced by `$q <% p.title` and `ORDER BY word_similarity($q, p.title) DESC, p.id DESC`. Word similarity compares the query with the closest **word** in the title, so "witchre" still matches "The Witcher 3: Wild Hunt" (whole-title `%` would score it too low). The fallback page ignores `sort` and has `hasMore: false`. Scores from the two methods are never mixed in one list.
 
 ---
 

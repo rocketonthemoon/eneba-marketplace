@@ -25,7 +25,8 @@ All secrets and settings come from environment variables — never from code ([G
 | `OAUTH_CALLBACK_URL` | Backend | Yes | `https://<frontend>/api/auth/google/callback` |
 | `FRONTEND_ORIGIN` | Backend | Yes | Exact origin for the CSRF `Origin` check ([api-conventions.md §4](./api-conventions.md)) |
 | `PAYMENT_PROVIDER` | Backend | Yes | `stripe` or `mock` (tests and local dev) |
-| `STRIPE_SECRET_KEY` · `STRIPE_WEBHOOK_SECRET` | Backend | If `stripe` | Test-mode keys only in the MVP |
+| `PAYMENT_WEBHOOK_SECRET` | Backend | Yes | Verifies the webhook HMAC for **both** adapters. With `stripe` it is Stripe's webhook signing secret; with `mock` any random string, which the mock also signs with |
+| `STRIPE_SECRET_KEY` | Backend | If `stripe` | Test-mode key only in the MVP |
 | `R2_ACCOUNT_ID` · `R2_ACCESS_KEY_ID` · `R2_SECRET_ACCESS_KEY` · `R2_BUCKET` | Seed | Yes for seed | Product cover images |
 | `R2_PUBLIC_BASE_URL` | Backend | Yes | Base URL the frontend uses for cover images |
 | `PORT` | Backend | No | Default `8080` |
@@ -58,11 +59,11 @@ A migration is a SQL file that changes the database schema.
 | CI | The `migrations` job applies every file to a fresh Postgres ([ci.md §2.4](./ci.md)) |
 | Tests | Testcontainers runs every file when the container starts ([ci.md §2.3](./ci.md)) |
 | Local | `compose.yaml` runs them on an empty volume; later runs use the migration command |
-| Render | A **pre-deploy command** runs the migration step before the new backend version starts. If it fails, the deploy stops and the old version keeps running |
+| Render (free plan) | Free web services have no pre-deploy command, so the backend runs the migration step **at startup, before it serves traffic**, holding a Postgres advisory lock so two instances can't both migrate. If a migration fails the process exits, the health check fails, and Render keeps the old version running |
 
 The migration step is a small subcommand of the backend binary (`api migrate`) that applies unapplied files in order and records them in `schema_migrations`.
 
-**Upgrade path:** if migrations get complex (data backfills, zero-downtime column changes), adopt a dedicated tool such as `goose` with the same file layout.
+**Upgrade path:** on a paid Render plan, move the step to a **pre-deploy command** so a failed migration stops the deploy before any new instance starts. If migrations get complex (data backfills, zero-downtime column changes), adopt a dedicated tool such as `goose` with the same file layout.
 
 ---
 

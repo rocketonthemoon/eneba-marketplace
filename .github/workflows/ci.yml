@@ -107,7 +107,7 @@ jobs:
           if [ ${#files[@]} -eq 0 ]; then echo "No migrations yet — nothing to apply."; exit 0; fi
           for f in "${files[@]}"; do
             echo "Applying $f"
-            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"
+            psql "$DATABASE_URL" --single-transaction -v ON_ERROR_STOP=1 -f "$f"
           done
 
   security:

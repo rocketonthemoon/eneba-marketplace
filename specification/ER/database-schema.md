@@ -205,7 +205,7 @@ Each index exists for a query in the specs. Search indexes are listed in [search
 | `orders (user_id, created_at DESC)` | Order history, newest first (US-5.1) |
 | `orders (provider, provider_checkout_id)` | Matching a webhook to its order |
 | `sessions (user_id)` | Logging a user out everywhere |
-| `sessions (expires_at)` | Nightly cleanup of expired sessions |
+| `sessions (expires_at)` | Hourly cleanup of expired sessions by the background sweeper ([api-conventions.md §3](../api-conventions.md)) |
 | `wishlists (user_id, created_at DESC)` | Wishlist page (US-3.3) |
 
 ---

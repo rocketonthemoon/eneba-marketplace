@@ -21,7 +21,7 @@ sequenceDiagram
         SPA-->>Buyer: "Sign in to save your wishlist"
     else Signed in
         SPA-->>Buyer: Fill heart (optimistic)
-        SPA->>API: POST /api/wishlist { product_id }
+        SPA->>API: POST /api/wishlist { productId }
         API->>DB: INSERT INTO wishlists ON CONFLICT DO NOTHING
         API-->>SPA: 200 (new or duplicate)
     end

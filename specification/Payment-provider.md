@@ -37,7 +37,7 @@ These providers either explicitly support digital goods or have terms compatible
 
 | Provider | Monthly Cost | Transaction Fees | Game Key Fit | Best Use |
 | :--- | :--- | :--- | :--- | :--- |
-| **Paysera** (LT) | €0 (checkout plugin) ~€5/mo business account | 0% on LT bank transfers; ~1.3% + €0.15 on cards | **High** — if sourcing is legitimate and onboarding passes | **Primary LT/EUR rail for MVP** |
+| **Paysera** (LT) | €0 (checkout plugin) ~€5/mo business account | 0% on LT bank transfers; ~1.3% + €0.15 on cards | **High** — if sourcing is legitimate and onboarding passes | **Primary LT/EUR rail for launch** |
 | **PayOp** | €0 | ~2.4%+ on cards; ~$20 chargeback fee; rolling reserve | **High** — explicitly underwrites gaming and digital goods | **Day-1 cards + Paysafecard** |
 | **Montonio** (Baltics) | From €11.99/mo | €0.20/bank transaction | **Moderate–High** — strict AML screening; has ComplyPay for multi-vendor | **Baltic alternative** |
 | **Solidgate** | Custom (minimum monthly fee) | Custom | **High** — built for high-volume digital goods with 3DS cascading | **Scaling card processing** |

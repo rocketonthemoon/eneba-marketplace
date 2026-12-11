@@ -93,7 +93,8 @@ The browser sends an `Idempotency-Key` header (a UUID) with every checkout. The 
 |:--|:--|
 | First "Pay Now" | Yes |
 | Network retry / double click of the same request | **No** — reuse it |
-| Any `4xx` answer (`OUT_OF_STOCK`, `PRICE_CHANGED`, waiver missing…) | Yes |
+| Any `4xx` answer (`OUT_OF_STOCK`, `PRICE_CHANGED`, waiver missing, `ORDER_ALREADY_FINALIZED`…) | Yes |
+| `503 SERVICE_UNAVAILABLE` (the compensating step already expired the order) | Yes |
 | The cart changes | Yes |
 | Redirect to the payment page happened | Yes (next checkout is a new purchase) |
 
@@ -127,7 +128,7 @@ The browser sends an `Idempotency-Key` header (a UUID) with every checkout. The 
 stateDiagram-v2
     [*] --> PENDING: checkout Tx 1
     PENDING --> COMPLETED: success webhook, keys still reserved
-    PENDING --> NEEDS_FULFILLMENT: success webhook, keys gone and no replacement / amount mismatch
+    PENDING --> NEEDS_FULFILLMENT: success webhook, amount mismatch
     PENDING --> EXPIRED: failure webhook / sweeper / provider error
     EXPIRED --> COMPLETED: late success webhook, replacement keys found
     EXPIRED --> NEEDS_FULFILLMENT: late success webhook, no replacement keys
@@ -137,12 +138,15 @@ stateDiagram-v2
 
 | Event | Order is… | Result |
 |:--|:--|:--|
-| Success webhook | `PENDING` | Reserved keys → `SOLD`, order → `COMPLETED` (or late path if reservations already expired) |
+| Success webhook | `PENDING` | Reserved keys → `SOLD`, order → `COMPLETED`. Keys and order share one expiry, so a `PENDING` order always still holds its keys |
 | Success webhook | `EXPIRED` | **Late payment:** allocate fresh `AVAILABLE` keys for **every** line → `COMPLETED`. If any line can't be filled, allocate nothing → `NEEDS_FULFILLMENT` (all-or-nothing keeps the manual fix simple) |
 | Success webhook | `COMPLETED` or `NEEDS_FULFILLMENT` | Ignore, return 200 |
 | Failure / cancel / expired webhook | `PENDING` | Order → `EXPIRED`, keys → `AVAILABLE` |
 | Failure / cancel / expired webhook | Anything else | Ignore, return 200 (a failure never undoes a payment) |
 | Sweeper finds `expires_at < now()` | `PENDING` | Order → `EXPIRED`, keys → `AVAILABLE` |
+| Success webhook with wrong amount or currency | `PENDING` or `EXPIRED` | Order → `NEEDS_FULFILLMENT`; any `RESERVED` keys → `AVAILABLE` so they never stay stuck. A person allocates keys by hand after checking the payment |
+
+**Lock order:** every path that changes keys (checkout, webhook, sweeper, compensating step) updates them `ORDER BY product_id, id`. The stock trigger then updates product rows in the same order, so two paths can't deadlock.
 
 ### The expiry sweeper
 
@@ -169,8 +173,10 @@ flowchart TD
     kind -- Other type --> ok2([COMMIT, 200 — stored, ignored])
     kind -- Success / failure --> find{Order found? lock FOR UPDATE}
     find -- No --> ok3([COMMIT, 200 — log 'unknown order'])
-    find -- Yes --> amt{Success: amount = total_cents<br/>and currency = EUR?}
-    amt -- No --> nf([Order → NEEDS_FULFILLMENT, log alert, COMMIT, 200])
+    find -- Yes --> st{Event changes this status?<br/>see table, section 4}
+    st -- No --> ok5([COMMIT, 200 — ignored])
+    st -- Yes --> amt{Success: amount = total_cents<br/>and currency = EUR?}
+    amt -- No --> nf([Order → NEEDS_FULFILLMENT, release reserved keys,<br/>log alert, COMMIT, 200])
     amt -- Yes / failure event --> apply[Apply the transition table, section 4]
     apply --> ok4([COMMIT, 200])
     tx -. any error .-> rb([ROLLBACK, 500 — provider retries])

@@ -22,10 +22,10 @@ flowchart TD
     hasQ{q present?}
     fts[Full-text search on search_vector, 'simple' dictionary<br/>title A, publisher+developer B, description C]
     few{First page and fewer than 3<br/>full-text hits?}
-    trgm[Trigram fallback on title, p.title % q<br/>catches typos like 'witchre'<br/>has_more = false, scores never mixed]
+    trgm[Trigram fallback: q &lt;% title<br/>ORDER BY word_similarity, ignores sort<br/>catches typos like 'witchre', hasMore = false]
     filters[Apply WHERE filters: is_active, type, platform,<br/>region, min/max price in cents,<br/>available_count &gt; 0 only when in_stock=true]
-    sort[Order by sort param<br/>default relevance when q present]
-    page[LIMIT per_page + 1 to compute has_more<br/>build next_cursor]
+    sort[Order by sort param, default relevance when q present<br/>typo fallback: word_similarity instead]
+    page[LIMIT per_page + 1 to compute hasMore<br/>build nextCursor]
     any{Any products?}
     empty[Show 'No products found'<br/>+ clear filters / try other keywords / browse categories]
     grid[Render cards: cover, title, platform,<br/>EUR price, stock status]
@@ -64,12 +64,12 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    start([Buyer clicks 'Load more'<br/>previous response had has_more = true])
-    apiCall[GET /api/products with same params<br/>+ cursor=next_cursor]
+    start([Buyer clicks 'Load more'<br/>previous response had hasMore = true])
+    apiCall[GET /api/products with same params<br/>+ cursor=nextCursor]
     decode[Backend decodes cursor<br/>last row's sort value + id]
     where[WHERE sort_value, id is past the cursor<br/>ORDER BY sort_value, id LIMIT per_page + 1]
     append[Append results below current grid]
-    done([Updated grid + new next_cursor])
+    done([Updated grid + new nextCursor])
 
     start --> apiCall --> decode --> where --> append --> done
 

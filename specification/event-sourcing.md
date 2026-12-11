@@ -212,7 +212,7 @@ Every admin action below writes an immutable record to `audit_logs` (who did wha
 | Event | What Happens | Schedule |
 |:------|:-------------|:---------|
 | `OrderExpired` | Sweeper expires unpaid `PENDING` orders and releases their keys. | Every 60 seconds |
-| `CashbackExpired` | Unclaimed cashback older than 90 days is voided. Reminder sent at day 83. | Daily job |
+| *(deferred)* `CashbackExpired` | Unclaimed cashback older than 90 days is voided. Reminder sent at day 83. | Daily job |
 | *(deferred)* `MerchantEscrowCleared` | Matured pending sales with no disputes become withdrawable. | Daily job |
 | *(stretch goal)* `NightlyDatabaseBackupUploaded` | `pg_dump \| gzip` uploaded to private R2 `backups/` prefix. | Daily cron (CI) |
 

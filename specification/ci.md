@@ -123,6 +123,7 @@ func TestCheckoutLastKeyRace(t *testing.T) {
 | Step | Why |
 |:--|:--|
 | Apply every `db/migrations/*.sql`, in filename order, to a **fresh** Postgres | Proves a brand-new database can be built from scratch (specs.md §7) — the same thing Render does on a new instance |
+| Each file runs with `psql --single-transaction -v ON_ERROR_STOP=1` | Same one-transaction-per-file rule as the app's migration step ([operations.md §2](./operations.md)) |
 
 This passes trivially until `001_init.sql` exists, then starts guarding real work.
 
@@ -167,7 +168,7 @@ Findings appear on the PR and in **Security → Code scanning**.
 | Triggers | `pull_request` + `push` to `main` | US-7.2 |
 | Permissions | `contents: read` only | A compromised step can't push or change the repo |
 | Concurrency | Cancel older runs on the same branch | A new push makes the old run useless; saves free minutes |
-| Timeouts | 10 minutes per job (15 for `backend`, which pulls the Postgres image; 20 for CodeQL) | A hung job fails fast instead of burning minutes |
+| Timeouts | 10 minutes per job (15 for `backend`, which pulls the Postgres image, and for `container`, which builds images; 20 for CodeQL) | A hung job fails fast instead of burning minutes |
 | Action pinning | Every third-party action pinned to a full commit SHA | A hijacked action tag can't inject code (supply-chain safety) |
 | Versions | **Latest stable everywhere**: Node 26 LTS · Go 1.27 (from `backend/go.mod`) · **Postgres 19** · latest golangci-lint, govulncheck, Gitleaks and Trivy | Dependabot bumps actions, npm and Go modules. Tool versions pinned inside `ci.yml` (golangci-lint, govulncheck, Gitleaks, Trivy) and the Postgres image tag are bumped by hand. Postgres 19 appears in `ci.yml`, `compose.yaml` and `dbtest.Image` — change all three together. Postgres must also be offered by Render — confirm |
 | Caching | npm cache, Go module + build cache | Faster runs |

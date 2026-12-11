@@ -31,7 +31,7 @@ flowchart TD
     realloc[Late payment: lock fresh AVAILABLE keys<br/>for every line, FOR UPDATE SKIP LOCKED]
     enough{Every line filled?}
     soldNew[Mark fresh keys SOLD]
-    nf[Order → NEEDS_FULFILLMENT<br/>allocate nothing, log alert]
+    nf[Order → NEEDS_FULFILLMENT<br/>allocate nothing, RESERVED keys → AVAILABLE<br/>log alert]
     complete[Order → COMPLETED]
     commit[COMMIT]
     ok([200 OK])

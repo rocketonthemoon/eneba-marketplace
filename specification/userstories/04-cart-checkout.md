@@ -56,9 +56,9 @@ Stories covering adding items to cart, the checkout flow, and payment processing
 - [ ] A mandatory **EU 14-day Digital Withdrawal Waiver** checkbox must be checked before proceeding. The text explains that revealing a digital key waives the right to a 14-day refund.
 - [ ] Clicking "Pay Now" (with waiver checked) sends `POST /api/orders/checkout` with:
   - An `Idempotency-Key` header (UUID generated client-side, stored in session storage). A **new** key is generated after any `4xx`, any cart change, or a redirect to the payment page ([orders.md §3](../orders.md)).
-  - The list of `product_id` + `quantity` pairs.
+  - A body `{ items: [{ productId, quantity, unitPriceCents }], waiverAccepted: true }` — `unitPriceCents` is the price the buyer saw ([orders.md §1](../orders.md)).
 - [ ] The backend:
-  - **Transaction 1:** validates stock and current prices from the database (ignores client-sent prices), locks available keys with `SELECT ... FOR UPDATE SKIP LOCKED` (sorted by `product_id ASC, id ASC`), marks them `RESERVED` with a 15-minute expiry, creates a `PENDING` order (with `waiver_accepted_at`, `expires_at`, request hash), and **commits**.
+  - **Transaction 1:** checks the waiver (`400 WAIVER_REQUIRED`), compares each `unitPriceCents` with the current database price (`409 PRICE_CHANGED` if any differs — the database price is always the one charged), locks available keys with `SELECT ... FOR UPDATE SKIP LOCKED` (sorted by `product_id ASC, id ASC`), marks them `RESERVED` with a 15-minute expiry, creates a `PENDING` order (with `waiver_accepted_at`, `expires_at`, request hash), and **commits**.
   - Creates a checkout session with Stripe Test (10-second timeout).
   - **Transaction 2:** saves the checkout URL.
   - Returns `201 { orderId, checkoutUrl }`.

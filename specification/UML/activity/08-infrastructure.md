@@ -116,17 +116,21 @@ flowchart TD
     missing{Any required variable missing?<br/>e.g. KEY_ENCRYPTION_SECRET, KEY_HASH_SECRET}
     crash([Exit immediately with an error])
     pool[Open pgxpool, small max connections<br/>e.g. 10 on free tier]
-    sweep[Start 60 s order expiry sweeper]
+    migrate[Apply pending migrations<br/>under a Postgres advisory lock]
+    migFail([Exit — Render keeps the old version])
+    sweep[Start 60 s order expiry sweeper<br/>also hourly expired-session cleanup]
     serve([Serve HTTP])
 
     start --> load --> missing
     missing -- Yes --> crash
-    missing -- No --> pool --> sweep --> serve
+    missing -- No --> pool --> migrate
+    migrate -- Failed --> migFail
+    migrate -- OK --> sweep --> serve
 
     classDef api fill:#dcfce7,stroke:#15803d,color:#0f172a
     classDef err fill:#fee2e2,stroke:#b91c1c,color:#0f172a
-    class start,load,missing,pool,sweep,serve api
-    class crash err
+    class start,load,missing,pool,migrate,sweep,serve api
+    class crash,migFail err
 ```
 
 ---

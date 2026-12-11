@@ -17,7 +17,7 @@ sequenceDiagram
     participant DB as PostgreSQL
 
     Buyer->>SPA: Change username to "nightowl", click Save
-    SPA->>API: PATCH /api/account { full_name, username }
+    SPA->>API: PATCH /api/account { fullName, username }
     API->>API: Sanitize (strip HTML / script)
     API->>DB: UPDATE users SET full_name, username WHERE id = $auth_user_id
     alt Unique index on lower(username) violated

@@ -84,7 +84,7 @@ Stories covering browsing, searching, filtering, and viewing product details.
 ### Acceptance Criteria
 
 - [ ] The API returns 24 products per page by default.
-- [ ] The response includes a `next_cursor` and `has_more` flag.
+- [ ] The response includes a `nextCursor` and a `hasMore` flag.
 - [ ] Clicking "Load more" appends the next page of results below the current ones.
 - [ ] Changing filters, search, or sort resets to the first page.
 

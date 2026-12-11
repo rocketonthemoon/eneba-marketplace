@@ -93,7 +93,7 @@ erDiagram
     order_items }o--|| products : references
     order_items ||--o{ digital_keys : fulfilled_by
 
-    webhook_events ||..|| orders : deduplicates
+    orders ||--o{ webhook_events : deduplicates
 
     users {
         uuid id PK
@@ -159,7 +159,7 @@ The full column list, indexes and delete rules live in [ER/database-schema.md](.
 
 - Create `001_init.sql` with the 9 tables above
 - Build `backend/cmd/seed/` — seeds products, covers (R2), and AES-256-GCM encrypted test keys
-- Set up CI ([ci.md](./ci.md)): lint, build, `go test -race ./...`, migrations, security scans
+- Set up CI ([ci.md](./ci.md)): lint, build, `go test -race ./...`, migrations, security scans (Gitleaks, Trivy fs, container image scan, CodeQL)
 - Write `AGENTS.md`
 
 ### 2. Auth + Catalog + Wishlist

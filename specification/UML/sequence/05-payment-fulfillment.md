@@ -32,10 +32,12 @@ sequenceDiagram
             API->>DB: SELECT order ... FOR UPDATE
             alt Order not found
                 Note over API: Log "unknown order", change nothing
+            else Order already final for this event (success on COMPLETED / NEEDS_FULFILLMENT, failure on anything but PENDING)
+                Note over API: Ignore — a failure never undoes a payment
             else Failure event and order PENDING
                 API->>DB: Order → EXPIRED, RESERVED keys → AVAILABLE
-            else Success and amount or currency mismatch
-                API->>DB: Order → NEEDS_FULFILLMENT (log alert)
+            else Success on PENDING / EXPIRED, amount or currency mismatch
+                API->>DB: Order → NEEDS_FULFILLMENT, RESERVED keys → AVAILABLE (log alert)
             else Success and order PENDING
                 API->>DB: Reserved keys → SOLD (sold_at), order → COMPLETED
             else Success and order EXPIRED (late payment)
@@ -45,8 +47,6 @@ sequenceDiagram
                 else Any line short
                     API->>DB: Allocate nothing, order → NEEDS_FULFILLMENT
                 end
-            else Order already final for this event
-                Note over API: Ignore — a failure never undoes a payment
             end
             API->>DB: COMMIT
             API-->>Pay: 200 OK

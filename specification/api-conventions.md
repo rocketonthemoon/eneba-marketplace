@@ -35,6 +35,17 @@ Without shared rules, each handler invents its own error shape and auth check. T
 
 ---
 
+### JSON naming
+
+| Where | Style | Example |
+|:--|:--|:--|
+| JSON request and response fields | `camelCase` | `productId`, `nextCursor`, `checkoutUrl` |
+| Query parameters | `snake_case` | `?in_stock=true&per_page=24` |
+| Database columns | `snake_case` | `price_cents`, `order_item_id` |
+| Error codes | `UPPER_SNAKE_CASE` | `OUT_OF_STOCK` |
+
+The Go structs carry `json:"camelCase"` tags; the frontend never sees column names.
+
 ### Success codes
 
 | Response | When |
@@ -97,6 +108,7 @@ Every non-2xx response has the same body. The backend never sends user-facing te
 | Lifetime | **30 days, sliding**: `expires_at` is pushed forward at most once a day when the session is used | Buyers stay signed in without a forever-valid cookie |
 | Invalidate all | Bump `users.session_version` | Logs a user out everywhere in one update |
 | Banned user | `users.banned_at` is set **by hand with SQL** in the MVP (no admin console). Their sessions are deleted and sign-in redirects to `/login?error=account_suspended` | Lets us stop abuse before the admin console exists |
+| Cleanup | The background sweeper also deletes sessions whose `expires_at` has passed, once an hour | Keeps the table small; an expired row is already useless |
 
 ### Same origin, so cookies are first-party
 

@@ -221,6 +221,7 @@ Full detail — what runs now, what comes later, and why — is in [ci.md](./ci.
 - **Frontend:** Install dependencies → lint → build → dependency audit; Playwright smoke test added once the checkout flow runs end to end ([ci.md §3](./ci.md))
 - **Backend:** Lint (`golangci-lint`) → vet → `go test -race`; integration tests start an ephemeral Postgres container with Testcontainers (tests include concurrent key-locking races and duplicate webhook handling)
 - **Migrations:** Apply all SQL migrations to a fresh Postgres to verify they're clean
+- **Security:** Gitleaks over the full history, Trivy filesystem scan, and a container job that builds and Trivy-scans any Dockerfile; CodeQL runs in its own workflow
 
 ### On green `main` (`deploy.yml`)
 

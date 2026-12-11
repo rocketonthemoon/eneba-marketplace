@@ -93,7 +93,9 @@ flowchart TD
     resp{Response}
     newKey[Drop the stored Idempotency-Key]
     redirect([Redirect to provider's hosted checkout page])
-    final[409 ORDER_ALREADY_FINALIZED:<br/>open that order]
+    final{409 ORDER_ALREADY_FINALIZED:<br/>status EXPIRED?}
+    openOrder([Open that order])
+    dropKey[Drop the stored key —<br/>the next click makes a new one]
     oos[409 OUT_OF_STOCK:<br/>highlight items that need updating]
     price[409 PRICE_CHANGED:<br/>update summary with new prices]
     bad[400 WAIVER_REQUIRED / VALIDATION_FAILED]
@@ -106,21 +108,22 @@ flowchart TD
     waiver -- Yes --> payClick --> disable --> idem --> post --> resp
     resp -- "201 / 200: orderId + checkoutUrl" --> newKey --> redirect
     resp -- 409 ORDER_ALREADY_FINALIZED --> final
-    resp -- 409 OUT_OF_STOCK --> oos --> fix
-    resp -- 409 PRICE_CHANGED --> price --> fix
-    resp -- 400 --> bad --> fix
-    resp -- 503 --> down --> fix
+    final -- No --> openOrder
+    final -- Yes --> dropKey
+    resp -- 409 OUT_OF_STOCK --> oos --> dropKey
+    resp -- 409 PRICE_CHANGED --> price --> dropKey
+    resp -- 400 --> bad --> dropKey
+    resp -- 503 --> down --> dropKey
+    dropKey --> fix
     resp -- no answer --> net --> fix
-    oos -.-> newKey
-    price -.-> newKey
 
     classDef buyer fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
     classDef err fill:#fee2e2,stroke:#b91c1c,color:#0f172a
-    class start,summary,waiver,blocked,payClick,disable,idem,post,resp,newKey,redirect,final,net,fix buyer
+    class start,summary,waiver,blocked,payClick,disable,idem,post,resp,newKey,redirect,final,openOrder,dropKey,net,fix buyer
     class oos,price,bad,down err
 ```
 
-A new Idempotency-Key is made after any `4xx`, any cart change, and every redirect to the payment page ([orders.md §3](../../orders.md)).
+A new Idempotency-Key is made after any `4xx`, a `503`, any cart change, and every redirect to the payment page. Only a network error keeps the key, so the retry can't create a second order ([orders.md §3](../../orders.md)).
 
 ---
 
