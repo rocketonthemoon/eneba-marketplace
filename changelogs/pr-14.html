@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #14 — Schema and api migrate — Eneba Marketplace</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #14 — Database schema and <code>api migrate</code></h1>
+  <p class="meta">2026-12-11 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/14">GitHub PR #14</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-14.md"><code>pr-plans/pr-14.md</code></a> · Roadmap PR 1 · <span class="pill">backend + database</span></p>
+
+  <h2>Why</h2>
+  <p>Every later roadmap PR (auth, catalog, checkout, …) needs the tables, and a safe way to change them once real data exists. This PR creates the 9 MVP tables and the one command that applies migrations everywhere: production, CI, tests and your laptop.</p>
+
+  <h2>What changed</h2>
+  <h3>The schema (<code>db/migrations/001_init.sql</code>)</h3>
+  <p>The database itself refuses bad data, so a bug in Go code fails loudly instead of corrupting orders or stock.</p>
+  <table>
+    <tr><th>Rule</th><th>Example the database now rejects</th></tr>
+    <tr><td>Known values only (<code>CHECK</code>)</td><td>Order status <code>'COMPLETE'</code>, currency <code>'USD'</code>, region <code>'EU'</code></td></tr>
+    <tr><td>Key state rule</td><td>A <code>RESERVED</code> key with no order line; an <code>AVAILABLE</code> key still attached to one; <code>revealed_at</code> on an unsold key</td></tr>
+    <tr><td>Composite foreign key</td><td>A key for product A attached to an order line for product B</td></tr>
+    <tr><td>Uniqueness</td><td><code>BUYER@example.com</code> when <code>buyer@example.com</code> exists; the same key uploaded twice; two orders for one payment session</td></tr>
+    <tr><td>Money and counters</td><td>Negative prices or stock, a "discount" above the price, quantity 11</td></tr>
+    <tr><td>Delete rules</td><td>Deleting a user with orders, an order with lines, or a product with keys</td></tr>
+  </table>
+  <p>A trigger keeps <code>products.available_count</code> exact by adding or subtracting 1 on every key status change.</p>
+
+  <h3>The runner (<code>api migrate</code>)</h3>
+  <div class="mermaid">
+flowchart TD
+  A[api migrate] --> B[Check file names: 001, 002, ... no gaps]
+  B --> C[Take advisory lock: other runners wait]
+  C --> D{Applied file edited? checksum differs}
+  D -- yes --> X[Stop with an error]
+  D -- no --> E[For each new file]
+  E --> F[One transaction, lock_timeout 5s: run file and record it]
+  F --> E
+  E -- done --> G[Release lock, log applied versions]
+  </div>
+  <ul>
+    <li>A file that fails changes nothing, because it runs in one transaction with its tracking row.</li>
+    <li>A version in the database but not in the folder is skipped, so an older release (a rollback) still starts.</li>
+    <li><code>-- migrate:no-transaction</code> files (for <code>CREATE INDEX CONCURRENTLY</code>) run outside a transaction, and Postgres refuses them if they hold more than one statement.</li>
+  </ul>
+
+  <h3>Where it runs</h3>
+  <table>
+    <tr><th>Place</th><th>Before</th><th>Now</th></tr>
+    <tr><td>CI <code>migrations</code> job</td><td><code>psql</code> loop over files</td><td><code>api migrate</code> twice (second run applies nothing), and a PR that edits, renames or deletes a migration already on <code>main</code> fails</td></tr>
+    <tr><td>Tests (<code>dbtest</code>)</td><td>Container init scripts</td><td>The same runner builds the template database</td></tr>
+    <tr><td>Local (<code>compose.yaml</code>)</td><td>Init scripts on an empty volume only</td><td>Run <code>api migrate</code> after <code>up</code>; new migrations apply without wiping local data</td></tr>
+  </table>
+
+  <h3>Files</h3>
+  <table>
+    <tr><th>File</th><th>Change</th></tr>
+    <tr><td><code>db/migrations/001_init.sql</code></td><td>New — 9 tables, constraints, indexes, stock trigger</td></tr>
+    <tr><td><code>backend/internal/platform/database/migrate/</code></td><td>New — runner and its tests</td></tr>
+    <tr><td><code>backend/internal/platform/database/migrations_test.go</code></td><td>New — schema tests</td></tr>
+    <tr><td><code>backend/cmd/api/main.go</code></td><td>New — <code>api migrate</code> subcommand</td></tr>
+    <tr><td><code>backend/internal/platform/database/dbtest/dbtest.go</code></td><td>Uses the runner; adds <code>NewEmptyDatabase</code></td></tr>
+    <tr><td><code>.github/workflows/ci.yml</code>, <code>compose.yaml</code></td><td>New migration path</td></tr>
+    <tr><td><code>specification/operations.md</code>, <code>ci.md</code></td><td>Describe the new path and the rollback rule</td></tr>
+  </table>
+
+  <h2>Checks</h2>
+  <table>
+    <tr><th>Check</th><th>Result</th></tr>
+    <tr><td>Go tests (<code>go test -race</code>, real Postgres 19 via Testcontainers)</td><td>Pass — written first and seen failing before the code existed</td></tr>
+    <tr><td>gofmt · go vet · golangci-lint v2.16.0 · go mod tidy</td><td>Clean · clean · 0 issues · unchanged</td></tr>
+    <tr><td>Frontend lint · tsc</td><td>Clean (no frontend changes)</td></tr>
+    <tr><td>Gitleaks · Trivy fs · actionlint · hadolint</td><td>No leaks · clean · clean · no Dockerfiles</td></tr>
+    <tr><td><code>/security-review</code> · <code>/sentry-security-review</code></td><td>No findings</td></tr>
+    <tr><td>Spec-compliance subagent</td><td>No must-fix divergences</td></tr>
+    <tr><td>Local compose flow</td><td><code>up</code>, then <code>api migrate</code> twice: applied <code>001</code>, then none</td></tr>
+    <tr><td>Screenshots</td><td>Not applicable (no UI change)</td></tr>
+  </table>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>
