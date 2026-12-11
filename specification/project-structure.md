@@ -233,7 +233,6 @@ frontend/
 └── src/
     ├── main.tsx                 # Vite entry — renders <App />
     ├── deferred/                # out-of-MVP prototype pages, kept for later
-    ├── design-reference/        # design-tool screen exports, reference only
     ├── app/
     │   ├── App.tsx              # providers + router
     │   ├── routes.tsx           # (to create) every route in one list, incl. guarded ones (api-conventions.md §6)
@@ -324,13 +323,13 @@ flowchart TD
 | `pages/WishlistPage.tsx` | `features/wishlist/WishlistPage.tsx` |
 | `pages/CartCheckoutPages.tsx` | `features/checkout/CartCheckoutPages.tsx` |
 | `pages/PortalPages.tsx` | `features/account/PortalPages.tsx` |
-| `pages/LoadingErrorPage.tsx`, `components/common/NetworkOverlay.tsx`, `ScreenViewer.tsx`, `components/icons/EnebaIcons.tsx` | `shared/ui/` |
+| `pages/LoadingErrorPage.tsx`, `components/common/NetworkOverlay.tsx`, `components/icons/EnebaIcons.tsx` | `shared/ui/` |
 | `components/common/LocaleModal.tsx` | `shared/i18n/LocaleModal.tsx` |
 | `components/layout/*` | `shared/layout/` |
 | `data/catalog.ts`, `data/categoryMenu.ts` | `shared/mocks/` — mock data, replaced by API calls later |
 | `types/index.ts` | `shared/types/index.ts` |
 | `pages/EnebiumPage.tsx` | `deferred/EnebiumPage.tsx` — out of MVP scope, kept for later |
-| `weft/*` (design-tool screen exports) | `design-reference/` — reference only, not imported by feature code |
+| `weft/*` (design-tool screen exports), `ScreenViewer.tsx` | Removed — design exports were bloat and only fed a `/design-system` showcase page |
 
 **Deferred pages are view-only.** The Enebium page and the signed-in Wallet view still render, but their content is wrapped in `shared/ui/MaintenanceZone`. Any click, key press, or focus inside it is blocked and shows an "under maintenance" warning. The warning reuses `shared/ui/StatusModal`, the same design as the network-error modal. The header, footer, and side menu keep working. **This is temporary:** when a deferred feature is actually built, remove its `MaintenanceZone` wrapper (and `MaintenanceZone` itself once no page uses it).
 

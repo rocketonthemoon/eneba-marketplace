@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog — PR #9</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #9 — Remove design-reference screens and the /design-system page</h1>
+  <p class="meta"><a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/9">Pull request #9</a> · frontend cleanup · one page removed</p>
+
+  <h3>Why</h3>
+  <p>The design-tool exports in <code>src/design-reference/</code> were reference-only bloat: 60% of the frontend source and part of the app download, but not part of the real app. Only one of them was used, to power a <code>/design-system</code> showcase page.</p>
+
+  <h3>What changed</h3>
+  <table>
+    <tr><th>Area</th><th>Change</th></tr>
+    <tr><td><code>src/design-reference/</code></td><td>Deleted: 33 screen exports.</td></tr>
+    <tr><td><code>/design-system</code> route</td><td>Removed from <code>App.tsx</code>. The URL now shows the home page, like any unknown path.</td></tr>
+    <tr><td><code>ScreenViewer.tsx</code> + <code>.weft-*</code> CSS</td><td>Deleted: unused.</td></tr>
+    <tr><td><code>project-structure.md</code></td><td>Tree and mapping table updated.</td></tr>
+  </table>
+
+  <h3>Bundle size</h3>
+  <table>
+    <tr><th></th><th>Before</th><th>After</th></tr>
+    <tr><td>JavaScript</td><td>518 kB (129 kB gzipped)</td><td>447 kB (119 kB gzipped)</td></tr>
+    <tr><td>Vite size warning</td><td>Yes (over 500 kB)</td><td>No</td></tr>
+  </table>
+
+  <h3>Screenshots</h3>
+  <figure class="shot"><img src="screenshots/pr-9/before-design-system.png" alt="Design system showcase page before removal"><figcaption>Before: <code>/design-system</code> showed the design reference page.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-9/after-design-system.png" alt="Home page shown for /design-system after removal"><figcaption>After: the page is gone; the URL falls through to the home page.</figcaption></figure>
+
+  <h3>Checks</h3>
+  <table>
+    <tr><th>Check</th><th>Result</th></tr>
+    <tr><td>Frontend lint, <code>tsc</code>, build, Gitleaks, Trivy fs</td><td>Pass</td></tr>
+    <tr><td>Browser smoke test (<code>/</code>, <code>/store</code>, <code>/cart</code>, <code>/account</code>)</td><td>No console errors, no visual change</td></tr>
+    <tr><td>Built-in <code>/security-review</code>, Sentry review</td><td>No findings (code removal only)</td></tr>
+    <tr><td>Spec-compliance subagent</td><td>No spec needs these files; leftover CSS found and removed</td></tr>
+    <tr><td>Screenshots</td><td>Shown and approved before pushing</td></tr>
+  </table>
+</main>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true, theme: "neutral" });
+</script>
+</body>
+</html>
