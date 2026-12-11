@@ -232,6 +232,18 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 		}
 	}
 
+	// The temporary live-stack checks are mounted (roadmap PR 3).
+	for _, path := range []string{"/api/diag/cookie", "/api/diag/forwarded"} {
+		resp, err := http.Get(base + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Errorf("GET %s = %d, want 200", path, resp.StatusCode)
+		}
+	}
+
 	cancel() // what SIGTERM does
 	select {
 	case err := <-done:

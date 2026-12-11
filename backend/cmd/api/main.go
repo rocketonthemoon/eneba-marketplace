@@ -29,6 +29,7 @@ import (
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/config"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database/migrate"
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/diag"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/health"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/httpserver"
 )
@@ -129,6 +130,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	rt := httpserver.NewRouter()
 	rt.HandleFunc("GET /healthz", health.Live)
 	rt.Handle("GET /readyz", health.Ready(pool))
+	diag.Register(rt) // temporary: removed in roadmap PR 4
 
 	srv := httpserver.NewServer(net.JoinHostPort("", cfg.Port), httpserver.NewHandler(httpserver.Options{
 		FrontendOrigin:   cfg.FrontendOrigin,
