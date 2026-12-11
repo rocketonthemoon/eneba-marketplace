@@ -1,0 +1,99 @@
+# Sequence Diagrams — Infrastructure & Cross-Cutting
+
+**Why this matters:** Shows how platform-level concerns (health probes, rate limiting, cold starts, seeding) interact with the app.
+
+**Sources:** [07-infrastructure.md](../../specification/userstories/07-infrastructure.md) · [edge-cases.md §8](../../specification/edge-cases.md) · [specs.md §4](../../specification/specs.md)
+
+---
+
+## 1. Health probes (US-7.1)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Render
+    participant API as Go API
+    participant DB as PostgreSQL
+
+    Render->>API: GET /healthz
+    API-->>Render: 200 OK (process alive)
+    Render->>API: GET /readyz
+    API->>DB: Ping via pgxpool
+    alt DB reachable and pool has capacity
+        DB-->>API: OK
+        API-->>Render: 200 OK
+    else Unreachable or pool exhausted
+        API-->>Render: 503
+    end
+```
+
+---
+
+## 2. Rate limiting (US-7.5, edge case 8.5)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Client as Browser or bot
+    participant RL as Rate-limit middleware
+    participant H as Handler
+
+    loop Each request
+        Client->>RL: GET /api/products
+        alt Under per-IP limit
+            RL->>H: Forward
+            H-->>Client: 200
+        else Over limit
+            RL-->>Client: 429 + Retry-After
+        end
+    end
+```
+
+---
+
+## 3. Cold start (US-7.4, edge case 8.1)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Buyer
+    participant CDN as Render Static Site
+    participant SPA as React SPA
+    participant API as Go API (sleeping)
+
+    Buyer->>CDN: Open site
+    CDN-->>SPA: SPA shell (instant)
+    SPA-->>Buyer: Skeleton loaders
+    SPA->>API: GET /api/products
+    Note over API: Waking up, 10–50 s
+    SPA-->>Buyer: After 5 s: "Retrying…" banner
+    alt API answers within 20 s
+        API-->>SPA: 200 products
+        SPA-->>Buyer: UI hydrates, no reload
+    else Still no answer at 20 s
+        SPA-->>Buyer: "Retry Connection" button
+        Buyer->>SPA: Click retry
+        SPA->>API: GET /api/products
+        API-->>SPA: 200 products
+    end
+```
+
+---
+
+## 4. Seeding a dev database (US-7.3)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Dev as Developer
+    participant Seed as go run ./cmd/seed
+    participant R2 as Cloudflare R2
+    participant DB as PostgreSQL
+
+    Dev->>Seed: Run with secrets in env vars
+    Seed->>DB: Upsert sample products (games, DLCs, gift cards, e-gifts)
+    Seed->>R2: Upload cover images
+    Seed->>Seed: Encrypt test keys with AES-256-GCM
+    Seed->>DB: Insert keys in various statuses (skip existing — idempotent)
+    Seed-->>Dev: Done (safe to run twice)
+```

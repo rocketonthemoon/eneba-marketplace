@@ -4,6 +4,20 @@ For coding conventions, directory ownership, testing requirements, and project-w
 
 ---
 
+## Report First, Then Wait for Approval
+
+Before taking any action that changes something, give a **short report** and **wait for explicit approval** before going ahead. This covers creating, editing, or deleting files, running commands that change state, installing packages, committing, pushing, opening PRs, and spawning subagents.
+
+The report should cover:
+
+- **What** you plan to do (files, commands, or changes).
+- **Why**, in one line.
+- **Any choices** that need the user's decision.
+
+Reading files, searching, and answering questions need no approval. Approval covers only the plan that was shown. If the plan changes, report again and wait.
+
+---
+
 ## Specification Writing Style
 
 Specs in `specification/` must be **easy to read** for any team member, not just senior engineers.
@@ -38,6 +52,13 @@ Never commit directly to `main`. Every change follows this flow:
    - **Trivy:** `trivy fs .` — scan for known vulnerabilities in dependencies.
    - **Hadolint:** `hadolint Dockerfile` — lint any Dockerfiles (skip if none exist).
    - **CodeScene:** Run `code_health_review` and `pre_commit_code_health_safeguard` via the CodeScene MCP if available. Do not block the push if CodeScene is unavailable.
-   - **Code security check:** Invoke the `/code-security` skill to scan for OWASP Top 10 vulnerabilities in changed files.
+   - **Code security check:** Run both security reviews on the changed files. Report every finding to the user, and fix confirmed ones before pushing.
+     - **Claude Code's built-in `/security-review`**, which reviews the branch's pending changes.
+     - **Sentry's security-review skill**, invoked as `/sentry-security-review`. It comes from `getsentry/skills`, is installed in `.claude/skills/sentry-security-review/`, and is pinned in `skills-lock.json`. It was renamed from `security-review` to avoid clashing with the built-in skill. It is an OWASP-based review that reports only high-confidence findings.
    - **Spec compliance check:** Spawn a subagent (Sonnet or Haiku, high effort) to review every commit on the branch against the specs in `specification/`. The subagent must verify: no features were added beyond what the specs define, no architectural changes diverge from the specs, and no edge cases are handled differently than `edge-cases.md` describes. If the subagent finds a divergence, it messages the parent agent to fix it — do not push until the code matches the specification. The `specification/` folder is the single source of truth.
-7. **Generate a changelog page** after each push — a standalone HTML+CSS file (no JS frameworks) summarizing all changes in that push. Include what changed and why, with Mermaid diagrams where relevant (use the Mermaid CDN script to render them). Save it to `changelogs/<branch-name>.html`.
+7. **Screenshot UI and behavior changes before pushing.** If the push changes anything visible or any user-facing behavior, do the following:
+   - Take screenshots of each affected screen or state in a real browser (for example, before and after, or each new modal and page).
+   - Save them to `changelogs/screenshots/<branch-name>/` and embed them in the changelog page.
+   - **Show them to the user and wait for approval before pushing.**
+   - Skip this step only when nothing user-facing changed (docs, config, or backend-only work).
+8. **Generate a changelog page** after each push — a standalone HTML+CSS file (no JS frameworks) summarizing all changes in that push. Include what changed and why, with Mermaid diagrams where relevant (use the Mermaid CDN script to render them). Save it to `changelogs/<branch-name>.html`.

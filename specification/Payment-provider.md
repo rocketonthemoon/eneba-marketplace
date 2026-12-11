@@ -51,7 +51,7 @@ These providers either explicitly support digital goods or have terms compatible
 
 ### For development and staging
 
-Use a generic `PaymentProvider` Go interface (`backend/internal/integration/payment/`) with a `Mock` or `StripeTest` adapter. This lets you test the full checkout flow without a real provider.
+Use a generic `PaymentProvider` Go interface (`backend/internal/payment/`) with a `Mock` or `StripeTest` adapter. This lets you test the full checkout flow without a real provider.
 
 > **Note:** Rename `mor_*` columns in `001_init.sql` to `provider_*` — we may not use a Merchant-of-Record model.
 
