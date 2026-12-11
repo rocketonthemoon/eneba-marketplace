@@ -25,7 +25,7 @@ For this project the stakes are concrete:
 | Phase | What | Trigger to add it |
 |:--|:--|:--|
 | **Now** | Build, lint, type check, Go tests with race detector (integration tests via Testcontainers), migrations, secret scan, dependency vulnerability scans (incl. Trivy), container build + Trivy image scan, CodeQL, Dependabot, branch protection | Immediately — all of these work on the code that exists today |
-| **When code exists** | Vitest, `sqlc diff`, Playwright smoke test, Hadolint | The first test / `sqlc.yaml` / runnable checkout flow / Dockerfile |
+| **When code exists** | Vitest, `sqlc diff`, Playwright smoke test | The first test / `sqlc.yaml` / runnable checkout flow |
 | **Later (scale)** | Deploy and backup workflows, path filters, coverage, merge queue | Deploy secrets exist, CI gets slow, or team grows |
 
 ```mermaid
@@ -137,15 +137,19 @@ Both tools are downloaded from their GitHub releases and **checked against a pin
 
 ### 2.6 `container` job
 
-Builds every Dockerfile in the repo and scans the resulting image with **Trivy** (`trivy image`, `HIGH`/`CRITICAL`, fixable only).
+Lints every Dockerfile in the repo with **Hadolint**, builds it, and scans the resulting image with **Trivy** (`trivy image`, `HIGH`/`CRITICAL`, fixable only).
 
 | Situation | What happens |
 |:--|:--|
-| No Dockerfile yet (today) | The job finds none, says so, and passes |
-| `backend/Dockerfile` added | The image is built as `ci/backend:<sha>` and scanned; a vulnerable base image fails the PR |
+| No Dockerfile | The job finds none, says so, and passes |
+| `backend/Dockerfile` (since roadmap PR 3) | Hadolint lints it, then the image is built as `ci/backend:<sha>` and scanned. A lint error or a vulnerable base image fails the PR |
 | A build error | The PR fails — catches a broken Dockerfile before deploy |
 
-**Why now, with no Dockerfile?** The check name exists from day one, so branch protection can require it, and the first Dockerfile is scanned automatically.
+Details:
+
+- **Build context is the repo root.** The backend image needs `db/migrations` as well as `backend/`. The root `.dockerignore` is an allowlist, so only those two folders (minus tests) reach the build, and never `.env` files or `node_modules`.
+- **Hadolint and Trivy binaries are checksum-pinned** in the workflow, like every other downloaded tool.
+- **Base images are pinned by digest** in the Dockerfile; Dependabot's `docker` entry proposes updates (§2.9).
 
 ### 2.7 CodeQL — `codeql.yml`
 
@@ -181,6 +185,7 @@ Opens small PRs weekly to update dependencies. Each PR goes through the same CI.
 | GitHub Actions | `/` (keeps the pinned SHAs current) |
 | npm | `/frontend` |
 | Go modules | `/backend` |
+| Docker base images | `/backend` (the digests in `backend/Dockerfile`) |
 
 **Paused update: TypeScript 6.1 and newer.**
 
@@ -211,7 +216,7 @@ Each of these is wired in by the PR that creates its trigger.
 | **Vitest** (`npm test`) | First frontend unit test | Hooks and components (e.g. optimistic wishlist, cart merge) | `frontend` |
 | **`sqlc diff`** | First `backend/sqlc.yaml` | Generated Go code matches each feature's `queries.sql` — no hand edits, no stale code | `backend` |
 | **Playwright smoke test** | Backend has the mock payment adapter + seed data | Login → browse → checkout → key reveal end to end (specs.md §7, §8). Database via Testcontainers (§2.3) | new `e2e` job; upload traces only on failure |
-| **Hadolint** | First Dockerfile | Dockerfile best practices (the Trivy image scan already runs, §2.6) | `container` |
+| ~~**Hadolint**~~ | First Dockerfile | **Done in roadmap PR 3** — now part of the `container` job (§2.6) | `container` |
 
 ---
 
@@ -240,7 +245,7 @@ Some checks need Claude and can't run in GitHub Actions; some are too slow or ne
 | Gitleaks | ✅ | ✅ |
 | Dependency vulnerabilities | Trivy `fs` | Trivy `fs` + `govulncheck` + `npm audit` |
 | Container image scan | Trivy `image` (when a Dockerfile exists) | ✅ `container` job |
-| Dockerfile lint | Hadolint (when a Dockerfile exists) | Added with the first Dockerfile (§3) |
+| Dockerfile lint | Hadolint (when a Dockerfile exists) | ✅ `container` job |
 | CodeScene | ✅ if the MCP is available | — |
 | Local Postgres for running the app | `docker compose up -d` ([compose.yaml](../compose.yaml)) — not used by tests | — |
 | Spec-compliance subagent | ✅ | — needs Claude |

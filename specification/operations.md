@@ -2,7 +2,7 @@
 
 How the app is configured and how the database changes safely over time.
 
-**Related docs:** [ci.md](./ci.md) · [specs.md §3–4](./specs.md) · [project-structure.md](./project-structure.md)
+**Related docs:** [ci.md](./ci.md) · [specs.md §3–4](./specs.md) · [project-structure.md](./project-structure.md) · [deploy-runbook.md](./deploy-runbook.md)
 
 ---
 
@@ -72,7 +72,7 @@ A migration is a SQL file that changes the database schema.
 | Local | Run `api migrate` against the `compose.yaml` database after the first start and whenever a new migration arrives. It applies only new files, so local data is kept |
 | Render (free plan) | Free web services have no pre-deploy command, so the backend runs the migration step **at startup, before it serves traffic**, holding a Postgres advisory lock so two instances can't both migrate. If a migration fails the process exits, the health check fails, and Render keeps the old version running |
 
-The migration step is a small subcommand of the backend binary (`api migrate`) that applies unapplied files in order and records them in `schema_migrations`. It reads the database from `DATABASE_URL` and the files from `-dir` (default `db/migrations`, relative to the working directory). A version recorded in the database but missing from the folder is ignored, so an older release (a rollback) still starts.
+The migration step is a small subcommand of the backend binary (`api migrate`) that applies unapplied files in order and records them in `schema_migrations`. It reads the database from `DATABASE_URL` and the files from `-dir` (default `db/migrations`, relative to the working directory). Serving (`api` with no subcommand) runs the same step first and takes the same `-dir` flag; if it fails, `api` logs `"alert": true` and exits before it listens. The Docker image keeps the files at `/app/db/migrations`, its working directory, so the default works there. A version recorded in the database but missing from the folder is ignored, so an older release (a rollback) still starts.
 
 **Upgrade path:** on a paid Render plan, move the step to a **pre-deploy command** so a failed migration stops the deploy before any new instance starts. If migrations get complex (data backfills, zero-downtime column changes), adopt a dedicated tool such as `goose` with the same file layout.
 
@@ -82,11 +82,12 @@ The migration step is a small subcommand of the backend binary (`api migrate`) t
 
 - `main` is always deployable. Render deploys the frontend (static site) and backend (web service) from it.
 - **Render auto-deploy is off.** Otherwise Render would deploy every push to `main` before CI is green. Until `deploy.yml` exists, deploys are started by hand from the Render dashboard after CI passes; then `deploy.yml` calls the deploy hooks on green `main` and polls `/readyz`, failing loudly if it doesn't turn 200 ([ci.md §4](./ci.md)).
-- Order on each backend deploy (free plan): **build → start → `api migrate` runs at startup (section 2) → `/readyz` returns 200** → traffic switches.
+- Order on each backend deploy (free plan): **build → start → `api` runs the migrate step before it listens (section 2) → `/readyz` returns 200** → traffic switches.
 - **Render's health-check path is `/healthz`**, not `/readyz`. A brief database blip makes `/readyz` return 503, and Render would then restart a healthy instance.
 - **Rollback:** redeploy the previous commit from the dashboard. It works because every migration stays compatible with the previous release (section 2).
 - The static site has two rewrite rules: `/api/*` → backend URL (same-origin cookies, [api-conventions.md §3](./api-conventions.md)), and `/*` → `/index.html` (client-side routing). It also sets the security and cache headers in [api-conventions.md §9](./api-conventions.md).
 - **First deploy is early:** the walking-skeleton PR (roadmap PR 3, [implementation.md](./implementation.md)) deploys health checks, migrations, the SPA shell and the rewrite, and checks cookies, `TRUSTED_PROXY_HOPS` and the Postgres version Render offers. CI, `compose.yaml` and `dbtest` are then pinned to that same Postgres major ([ci.md, open decision 1](./ci.md)).
+- **Where it is written down:** [`render.yaml`](../render.yaml) (a Render Blueprint) holds the three services, the rewrites and the headers. [deploy-runbook.md](./deploy-runbook.md) lists the dashboard steps and the live checks.
 
 ---
 
@@ -106,7 +107,7 @@ The MVP holds only seed and test data, so nothing real is lost — but the date 
 |:--|:--|
 | 1. Calendar reminder | Set when the database is created, for day 25 |
 | 2. Create the new database | Render dashboard; copy its internal `DATABASE_URL` |
-| 3. Update the backend's `DATABASE_URL` and redeploy | Startup runs `api migrate` |
+| 3. Update the backend's `DATABASE_URL` and redeploy | Startup runs the migrate step (`api` applies pending files before serving) |
 | 4. Re-seed | `go run ./cmd/seed` with the **same** `KEY_ENCRYPTION_SECRET` from the password manager |
 | 5. Check | `/readyz` is 200, the catalog loads, a test checkout works |
 
@@ -145,7 +146,7 @@ The MVP holds only seed and test data, so nothing real is lost — but the date 
 | Valid webhook for an unknown order | Webhook ([orders.md §5](./orders.md)) |
 | Webhook handler returned `5xx` | Webhook |
 | Sweeper run failed, or the provider was unreachable for an order past `expires_at + 15 min` | Sweeper |
-| Migration failed at startup | `api migrate` |
+| Migration failed at startup | `api` (startup migrate step) |
 
 ### Uptime
 

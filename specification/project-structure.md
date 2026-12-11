@@ -49,6 +49,8 @@ eneba-marketplace/
 │   ├── workflows/        # ci.yml, codeql.yml now; deploy.yml, backup.yml later (see ci.md)
 │   └── dependabot.yml    # weekly dependency update PRs
 ├── compose.yaml          # local Postgres for running the app (not used by tests)
+├── render.yaml           # Render Blueprint: API, static site, Postgres (deploy-runbook.md)
+├── .dockerignore         # allowlist: only backend/ and db/migrations/ reach the image build
 ├── .env.example          # local defaults for Compose + backend (env var table: operations.md)
 ├── .gitleaks.toml        # Gitleaks: default rules + one allowlisted skill example (skills.md §5)
 ├── skills-lock.json      # exact commit of every installed skill
@@ -68,10 +70,11 @@ eneba-marketplace/
 backend/
 ├── go.mod                       # module github.com/rocketonthemoon/eneba-marketplace/backend
 ├── go.sum
+├── Dockerfile                   # multi-stage; distroless image with the api binary + db/migrations (built from the repo root)
 ├── sqlc.yaml                    # (to create) one entry per feature package (see 2.4)
 ├── cmd/
 │   ├── api/
-│   │   └── main.go              # thin: load config, open DB, apply pending migrations, wire features, start server + sweeper; `api migrate` subcommand (operations.md §2)
+│   │   └── main.go              # thin: load config, apply pending migrations, open DB, wire features, start server + sweeper; `api migrate` subcommand (operations.md §2)
 │   └── seed/
 │       └── main.go              # go run ./cmd/seed (US-7.3)
 └── internal/
@@ -88,6 +91,7 @@ backend/
         │   └── dbtest/          # test helper: Testcontainers Postgres, one migrated DB per test
         ├── httpserver/          # router, Origin (CSRF) check, rate limit, request ID, error-code responses
         ├── health/              # /healthz, /readyz
+        ├── diag/                # TEMPORARY (roadmap PR 3 → removed in PR 4): live-stack cookie and X-Forwarded-For checks
         └── storage/             # Cloudflare R2 client (covers for the seed CLI)
 ```
 

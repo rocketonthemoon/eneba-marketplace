@@ -1,0 +1,97 @@
+# Render Blueprint for the walking-skeleton deploy (roadmap PR 3).
+# How to apply it and what to check afterwards: specification/deploy-runbook.md.
+#
+# Rules from specification/operations.md §3:
+#   - auto-deploy is off: deploys are started by hand after CI is green on main
+#   - the health check is /healthz, never /readyz
+#   - the static site rewrites /api/* to the backend (same-origin cookies,
+#     api-conventions.md §3), then /* to /index.html (client-side routing)
+#   - the static site sets the headers in api-conventions.md §9
+# Secrets are never written here: every one is `sync: false` (set in the dashboard).
+
+services:
+  # Backend: the Go API in a Docker image. It applies pending migrations at
+  # startup, then serves on $PORT (Render sets it).
+  - type: web
+    name: eneba-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off"
+    envVars:
+      - key: APP_ENV
+        value: production
+      # Render's connection string plus "?sslmode=require": production config
+      # refuses a database URL that doesn't require TLS (operations.md §1).
+      - key: DATABASE_URL
+        sync: false
+      # The static site's URL, e.g. https://eneba-web.onrender.com (no trailing slash).
+      - key: FRONTEND_ORIGIN
+        sync: false
+      # Production refuses "mock". Stripe keys arrive with the payment PRs.
+      - key: PAYMENT_PROVIDER
+        value: stripe
+      # 0 until measured with GET /api/diag/forwarded (runbook, check 2).
+      - key: TRUSTED_PROXY_HOPS
+        value: "0"
+
+  # Frontend: the Vite SPA as a static site.
+  - type: web
+    name: eneba-web
+    runtime: static
+    branch: main
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_VERSION
+        value: "26" # the same major as CI
+    routes:
+      # Order matters: the API rewrite must come before the SPA fallback.
+      # If the backend's URL differs (name taken), change it here and in the runbook.
+      - type: rewrite
+        source: /api/*
+        destination: https://eneba-api.onrender.com/api/*
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: Content-Security-Policy
+        # img-src gains the R2 public URL when product images move to R2 (roadmap PR 5).
+        value: "default-src 'self'; script-src 'self'; img-src 'self' https://lh3.googleusercontent.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=31536000
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      # index.html (and every client-side route that serves it) is revalidated,
+      # so a deploy is picked up on the next load.
+      - path: /*
+        name: Cache-Control
+        value: no-cache
+      # Every file under these folders has a content hash in its name.
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /fonts/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+
+databases:
+  # Free plan: deleted after 30 days (specs.md §4.2, operations.md §4).
+  # The Postgres major is Render's default; note it in the runbook (check 3).
+  - name: eneba-db
+    plan: free
+    region: frankfurt
+    databaseName: eneba
+    user: eneba

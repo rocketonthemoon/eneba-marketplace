@@ -2,12 +2,13 @@
 //
 // Usage:
 //
-//	api                            serve the API (configuration from env, operations.md §1)
-//	api migrate [-dir db/migrations]
+//	api [-dir db/migrations]          apply pending migrations, then serve the API
+//	api migrate [-dir db/migrations]  only apply pending migrations
 //
-// migrate applies unapplied migration files in order and records them in
-// schema_migrations (specification/operations.md §2). It reads the database
-// from DATABASE_URL.
+// Both apply unapplied migration files in order and record them in
+// schema_migrations (specification/operations.md §2), reading the database
+// from DATABASE_URL. Serving runs them first because Render's free plan has
+// no pre-deploy command; if one fails, api exits before it serves.
 package main
 
 import (
@@ -21,17 +22,19 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/config"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database/migrate"
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/diag"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/health"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/httpserver"
 )
 
-const usage = "usage: api | api migrate [-dir db/migrations]"
+const usage = "usage: api [-dir db/migrations] | api migrate [-dir db/migrations]"
 
 // shutdownTimeout: Render sends SIGTERM on every deploy (api-conventions.md §8).
 const shutdownTimeout = 25 * time.Second
@@ -48,8 +51,8 @@ func main() {
 
 // run is main without the process globals, so tests can call it.
 func run(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
-	if len(args) == 0 {
-		return serve(ctx, getenv, stdout)
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return serve(ctx, args, getenv, stdout)
 	}
 	switch args[0] {
 	case "migrate":
@@ -59,42 +62,64 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 	}
 }
 
-func runMigrate(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
-	flags := flag.NewFlagSet("migrate", flag.ContinueOnError)
+// parseDir reads the only flag both commands take: -dir, the migrations
+// folder, which must exist.
+func parseDir(name string, args []string) (string, error) {
+	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	dir := flags.String("dir", "db/migrations", "folder with the NNN_name.sql files")
 	if err := flags.Parse(args); err != nil {
-		return fmt.Errorf("%w; %s", err, usage)
+		return "", fmt.Errorf("%w; %s", err, usage)
 	}
 	if flags.NArg() > 0 {
-		return fmt.Errorf("unexpected argument %q; %s", flags.Arg(0), usage)
+		return "", fmt.Errorf("unexpected argument %q; %s", flags.Arg(0), usage)
 	}
+	if info, err := os.Stat(*dir); err != nil || !info.IsDir() {
+		return "", fmt.Errorf("migrations folder %s not found", *dir)
+	}
+	return *dir, nil
+}
 
+func runMigrate(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
 	dsn := getenv("DATABASE_URL")
 	if dsn == "" {
 		return errors.New("DATABASE_URL is not set")
 	}
-	if info, err := os.Stat(*dir); err != nil || !info.IsDir() {
-		return fmt.Errorf("migrations folder %s not found", *dir)
+	dir, err := parseDir("migrate", args)
+	if err != nil {
+		return err
 	}
+	return applyMigrations(ctx, dsn, dir, slog.New(slog.NewJSONHandler(stdout, nil)))
+}
 
-	applied, err := migrate.Run(ctx, dsn, os.DirFS(*dir))
+func applyMigrations(ctx context.Context, dsn, dir string, logger *slog.Logger) error {
+	applied, err := migrate.Run(ctx, dsn, os.DirFS(dir))
 	if err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
-	logger := slog.New(slog.NewJSONHandler(stdout, nil))
-	logger.Info("migrations applied", "versions", migrate.Versions(applied), "dir", *dir)
+	logger.Info("migrations applied", "versions", migrate.Versions(applied), "dir", dir)
 	return nil
 }
 
-// serve runs the HTTP server until ctx is cancelled (SIGTERM), then stops
-// accepting, lets in-flight requests finish for up to 25 s and closes the pool.
-func serve(ctx context.Context, getenv func(string) string, stdout io.Writer) error {
+// serve applies pending migrations, then runs the HTTP server until ctx is
+// cancelled (SIGTERM), then stops accepting, lets in-flight requests finish
+// for up to 25 s and closes the pool.
+func serve(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
 	cfg, err := config.Load(getenv)
 	if err != nil {
 		return err
 	}
+	dir, err := parseDir("api", args)
+	if err != nil {
+		return err
+	}
 	logger := slog.New(slog.NewJSONHandler(stdout, nil))
+
+	// A failed migration needs a human: Render keeps the old release running.
+	if err := applyMigrations(ctx, cfg.DatabaseURL, dir, logger); err != nil {
+		logger.Error("migrations failed; not serving", "error", err, "alert", true)
+		return err
+	}
 
 	pool, err := database.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -105,6 +130,7 @@ func serve(ctx context.Context, getenv func(string) string, stdout io.Writer) er
 	rt := httpserver.NewRouter()
 	rt.HandleFunc("GET /healthz", health.Live)
 	rt.Handle("GET /readyz", health.Ready(pool))
+	diag.Register(rt) // temporary: removed in roadmap PR 4
 
 	srv := httpserver.NewServer(net.JoinHostPort("", cfg.Port), httpserver.NewHandler(httpserver.Options{
 		FrontendOrigin:   cfg.FrontendOrigin,

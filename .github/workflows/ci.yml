@@ -167,6 +167,9 @@ jobs:
     env:
       TRIVY_VERSION: 0.77.0
       TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+      HADOLINT_VERSION: 2.16.1
+      # hadolint publishes no checksum file; this is the SHA-256 of the release binary.
+      HADOLINT_SHA256: a61d39d96e6567f80066a978f37374116392ebae7024f1e09130eb1c96402244
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -184,6 +187,17 @@ jobs:
             "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
           echo "${TRIVY_SHA256}  trivy.tgz" | sha256sum --check
           tar -xzf trivy.tgz trivy
+      - name: Lint each Dockerfile with Hadolint (checksum-verified)
+        if: steps.find.outputs.files != ''
+        env:
+          FILES: ${{ steps.find.outputs.files }}
+        run: |
+          curl -fsSL -o hadolint \
+            "https://github.com/hadolint/hadolint/releases/download/v${HADOLINT_VERSION}/hadolint-Linux-x86_64"
+          echo "${HADOLINT_SHA256}  hadolint" | sha256sum --check
+          chmod +x hadolint
+          # shellcheck disable=SC2086 # FILES is a space-separated list
+          ./hadolint $FILES
       - name: Build each image and scan it with Trivy
         if: steps.find.outputs.files != ''
         env:
@@ -194,7 +208,9 @@ jobs:
             name="$(echo "$dir" | tr '[:upper:]/.' '[:lower:]--' | sed 's/^-*//')"
             tag="ci/${name:-root}:${GITHUB_SHA}"
             echo "::group::Build $f"
-            docker build -f "$f" -t "$tag" "$dir"
+            # Repo-root context: backend/Dockerfile copies db/migrations.
+            # .dockerignore keeps the context to what the images copy.
+            docker build -f "$f" -t "$tag" .
             echo "::endgroup::"
             ./trivy image "$tag" \
               --severity HIGH,CRITICAL \

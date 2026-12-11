@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #16 — Walking-skeleton deploy — Eneba Marketplace</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #16 — Walking-skeleton deploy to Render (repo parts)</h1>
+  <p class="meta">2026-12-11 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/16">GitHub PR #16</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-16.md"><code>pr-plans/pr-16.md</code></a> · Roadmap PR 3 · <span class="pill">deploy</span> <span class="pill">backend</span></p>
+
+  <h2>Why</h2>
+  <p>Three facts about hosting can only be learned on Render itself, and the auth design depends on them. Does a cookie survive the static site's <code>/api/*</code> rewrite? How many proxies add themselves to <code>X-Forwarded-For</code>? Which Postgres major does Render offer? This PR adds everything the repo needs to deploy and measure them. The Render setup itself follows the new <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/specification/deploy-runbook.md">deploy runbook</a>.</p>
+
+  <h2>What changed</h2>
+  <h3>What runs where</h3>
+  <div class="mermaid">
+flowchart LR
+  B[Browser] -->|"eneba-web.onrender.com"| W[eneba-web<br/>static site]
+  W -->|"/api/* rewrite"| A[eneba-api<br/>Docker, Go]
+  W -->|"/* → index.html"| B
+  A --> D[(eneba-db<br/>Postgres)]
+  </div>
+
+  <h3>What a backend deploy does</h3>
+  <div class="mermaid">
+flowchart LR
+  S[Container starts] --> C{Config valid?}
+  C -- no --> X[Exit: lists every bad variable]
+  C -- yes --> M{Apply pending migrations<br/>under the advisory lock}
+  M -- fails --> Y["Log alert:true, exit<br/>(Render keeps the old release)"]
+  M -- ok --> L[Listen on $PORT]
+  L --> H["/healthz 200 → traffic switches"]
+  </div>
+
+  <table>
+    <tr><th>Part</th><th>What it does</th></tr>
+    <tr><td><code>api</code> startup</td><td>Runs the migrate step before it listens (Render's free plan has no pre-deploy command). Same <code>-dir</code> flag as <code>api migrate</code>; the image keeps the files at <code>/app/db/migrations</code></td></tr>
+    <tr><td><code>GET /api/diag/cookie</code></td><td>Temporary. Sets <code>__Host-diag</code> (HttpOnly, Secure, SameSite=Lax) and reports whether the browser sent it back</td></tr>
+    <tr><td><code>GET /api/diag/forwarded</code></td><td>Temporary. Echoes the caller's <code>X-Forwarded-For</code> entries and peer address, to measure <code>TRUSTED_PROXY_HOPS</code>. Both are removed in roadmap PR 4</td></tr>
+    <tr><td><code>backend/Dockerfile</code></td><td>Multi-stage; distroless, non-root final image (≈22 MB) with only the binary and the migrations. Base images pinned by digest; Dependabot watches them</td></tr>
+    <tr><td><code>.dockerignore</code></td><td>Allowlist: only <code>backend/</code> and <code>db/migrations/</code> reach the build, never <code>.env</code> or <code>node_modules</code></td></tr>
+    <tr><td><code>render.yaml</code></td><td>API (health check <code>/healthz</code>, auto-deploy off, secrets set by hand), static site (rewrites in order, CSP, HSTS, <code>nosniff</code>, <code>Referrer-Policy</code>, immutable cache for hashed files, <code>no-cache</code> for the shell), free Postgres</td></tr>
+    <tr><td>CI <code>container</code> job</td><td>Hadolint (checksum-pinned) lints Dockerfiles; images build from the repo root, then Trivy scans them</td></tr>
+    <tr><td>Specs</td><td>New <code>deploy-runbook.md</code>; <code>operations.md</code>, <code>implementation.md</code>, <code>ci.md</code>, <code>project-structure.md</code> updated</td></tr>
+  </table>
+
+  <h3>Choices</h3>
+  <table>
+    <tr><th>Question</th><th>Decision</th></tr>
+    <tr><td><code>DATABASE_URL</code></td><td>Set by hand with <code>?sslmode=require</code>, because production refuses a non-TLS database URL</td></tr>
+    <tr><td>Postgres major</td><td>Not pinned yet; the runbook records Render's, then CI, compose and <code>dbtest</code> follow</td></tr>
+    <tr><td>CSP <code>img-src</code></td><td>The R2 URL is added in roadmap PR 5, which introduces R2</td></tr>
+    <tr><td><code>TRUSTED_PROXY_HOPS</code></td><td><code>0</code> until measured</td></tr>
+  </table>
+
+  <h2>Checks</h2>
+  <table>
+    <tr><th>Check</th><th>Result</th></tr>
+    <tr><td><code>go test -race ./...</code> (Testcontainers)</td><td>All 8 packages pass; tests were written first (startup migrations, failing migration exits, diag endpoints)</td></tr>
+    <tr><td>gofmt · go vet · golangci-lint v2.16.0 · go mod tidy</td><td>Clean · clean · 0 issues · tidy</td></tr>
+    <tr><td>Frontend lint · tsc</td><td>Clean</td></tr>
+    <tr><td>Gitleaks · Trivy fs · Trivy image · actionlint · Hadolint</td><td>No leaks · clean · 0 HIGH/CRITICAL · clean · clean</td></tr>
+    <tr><td>Image end to end</td><td>Against Postgres 19: migrated <code>001</code>, served <code>/readyz</code> and the diag endpoints, shut down on SIGTERM</td></tr>
+    <tr><td>SPA under the production CSP</td><td>Chromium: no console errors or CSP violations on <code>/</code>, <code>/search</code> and an unknown route</td></tr>
+    <tr><td><code>/security-review</code> · <code>/sentry-security-review</code></td><td>No findings</td></tr>
+    <tr><td>Spec-compliance subagent</td><td>No must-fix; its wording notes are applied</td></tr>
+    <tr><td>Screenshots</td><td>Not applicable (no UI change)</td></tr>
+  </table>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>
