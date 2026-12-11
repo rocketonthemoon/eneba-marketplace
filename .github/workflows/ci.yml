@@ -116,6 +116,8 @@ jobs:
     env:
       GITLEAKS_VERSION: 8.30.1
       GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      TRIVY_VERSION: 0.77.0
+      TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -129,3 +131,59 @@ jobs:
           tar -xzf gitleaks.tgz gitleaks
       - name: Secret scan (full history)
         run: ./gitleaks git . --redact --no-banner --exit-code 1
+      - name: Install Trivy (checksum-verified)
+        run: |
+          curl -fsSL -o trivy.tgz \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  trivy.tgz" | sha256sum --check
+          tar -xzf trivy.tgz trivy
+      - name: Trivy filesystem scan (dependencies, secrets, IaC misconfig)
+        run: >-
+          ./trivy fs .
+          --scanners vuln,secret,misconfig
+          --severity HIGH,CRITICAL
+          --ignore-unfixed
+          --exit-code 1
+          --no-progress
+
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TRIVY_VERSION: 0.77.0
+      TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Find Dockerfiles
+        id: find
+        run: |
+          files="$(git ls-files '*Dockerfile' '*Dockerfile.*' | tr '\n' ' ')"
+          echo "files=${files}" >> "$GITHUB_OUTPUT"
+          if [ -z "$files" ]; then echo "No Dockerfiles yet — container build and image scan skipped."; fi
+      - name: Install Trivy (checksum-verified)
+        if: steps.find.outputs.files != ''
+        run: |
+          curl -fsSL -o trivy.tgz \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  trivy.tgz" | sha256sum --check
+          tar -xzf trivy.tgz trivy
+      - name: Build each image and scan it with Trivy
+        if: steps.find.outputs.files != ''
+        env:
+          FILES: ${{ steps.find.outputs.files }}
+        run: |
+          for f in $FILES; do
+            dir="$(dirname "$f")"
+            name="$(echo "$dir" | tr '[:upper:]/.' '[:lower:]--' | sed 's/^-*//')"
+            tag="ci/${name:-root}:${GITHUB_SHA}"
+            echo "::group::Build $f"
+            docker build -f "$f" -t "$tag" "$dir"
+            echo "::endgroup::"
+            ./trivy image "$tag" \
+              --severity HIGH,CRITICAL \
+              --ignore-unfixed \
+              --exit-code 1 \
+              --no-progress
+          done
