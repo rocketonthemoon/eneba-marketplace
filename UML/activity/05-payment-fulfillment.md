@@ -70,15 +70,14 @@ flowchart TD
     idle([Nothing to do])
     release[Set keys → AVAILABLE<br/>clear reserved_order_id, reserved_until]
     count[Trigger refreshes products.available_count]
-    expire[Matching PENDING orders show as Expired<br/>on the buyer's orders page]
     done([Keys buyable again])
 
     tick --> find --> any
     any -- No --> idle
-    any -- Yes --> release --> count --> expire --> done
+    any -- Yes --> release --> count --> done
 
     classDef api fill:#dcfce7,stroke:#15803d,color:#0f172a
-    class tick,find,any,idle,release,count,expire,done api
+    class tick,find,any,idle,release,count,done api
 ```
 
 ---
@@ -89,13 +88,13 @@ flowchart TD
 stateDiagram-v2
     [*] --> PENDING : Checkout committed, keys RESERVED
     PENDING --> COMPLETED : Success webhook, keys SOLD
-    PENDING --> EXPIRED : Failure / cancel webhook, or reservation lapsed
+    PENDING --> EXPIRED : Failure / cancel webhook
     PENDING --> NEEDS_FULFILLMENT : Late success webhook, no replacement keys
-    EXPIRED --> COMPLETED : Late success webhook, replacement keys found
-    EXPIRED --> NEEDS_FULFILLMENT : Late success webhook, no replacement keys
     COMPLETED --> [*]
 ```
 
+> The specs don't say how an **abandoned** order (no webhook at all) moves to `EXPIRED` — the sweeper only releases keys. See [README gap 3](../README.md#spec-gaps--conflicts-found-while-drawing).
+>
 > `REFUNDED` exists in the schema but is only reached through admin/dispute flows, which are out of MVP scope.
 
 ---
@@ -111,15 +110,13 @@ flowchart TD
     pending[Show 'Processing your payment…']
     wait[Auto-refresh after a short wait]
     expired([Show 'Payment was not completed.<br/>Your keys have been released.'])
-    nf([Buyer follows the /orders link —<br/>order shows 'Needs Fulfillment' badge, US-5.1])
     link[Link to /orders always visible]
 
     start --> link --> check --> status
     status -- COMPLETED --> success
     status -- PENDING, webhook not yet arrived --> pending --> wait --> check
     status -- EXPIRED --> expired
-    status -- NEEDS_FULFILLMENT --> nf
 
     classDef buyer fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
-    class start,check,status,success,pending,wait,expired,nf,link buyer
+    class start,check,status,success,pending,wait,expired,link buyer
 ```

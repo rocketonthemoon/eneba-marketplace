@@ -44,11 +44,13 @@ sequenceDiagram
     else Not COMPLETED
         API-->>SPA: 400 ORDER_NOT_COMPLETED
     else Owner + COMPLETED
-        API->>DB: SELECT digital_key for the order item
+        API->>DB: SELECT digital_key for the order item (link not in schema, README gap 7)
         DB-->>API: encrypted_code, revealed_at
-        API->>API: AES-256-GCM decrypt with KEY_ENCRYPTION_SECRET
-        opt revealed_at is null
+        alt First reveal (revealed_at is null)
+            API->>API: AES-256-GCM decrypt with KEY_ENCRYPTION_SECRET
             API->>DB: UPDATE digital_keys SET revealed_at = NOW()
+        else Re-reveal
+            API->>API: Return the same value, no re-computation (edge 6.2)
         end
         API-->>SPA: 200 { code, activation_steps }
         SPA-->>Buyer: Key in monospace + activation steps

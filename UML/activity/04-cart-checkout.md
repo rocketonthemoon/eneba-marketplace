@@ -39,7 +39,7 @@ flowchart TD
 ```mermaid
 flowchart TD
     start([Buyer opens /cart])
-    fetch[Re-fetch current price and available_count<br/>for each cart line from the API]
+    fetch[Re-fetch current price and available_count<br/>for each cart line from the API — endpoint not specified]
     priceChg{Price changed<br/>since added?}
     newPrice[Show the current price — never the stale one]
     stockChk{Stock dropped<br/>below quantity?}
@@ -81,7 +81,7 @@ flowchart TD
     payClick[Buyer clicks 'Pay Now']
     disable[Disable Pay Now button<br/>prevents double submit]
     idem[Reuse or create Idempotency-Key UUID<br/>stored in sessionStorage]
-    post[POST /api/orders/checkout<br/>product_id + quantity pairs]
+    post[POST /api/orders/checkout<br/>product_id + quantity pairs — payload open, README gap 2]
     resp{Response}
     redirect([Redirect to provider's hosted checkout page])
     oos[409 OUT_OF_STOCK:<br/>highlight items that need updating]

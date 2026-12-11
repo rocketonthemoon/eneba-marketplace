@@ -13,7 +13,7 @@
 ```mermaid
 flowchart TD
     start([Buyer clicks 'Sign in with Google'])
-    redirect[Backend sets short-lived OAuth state cookie, 5 min TTL<br/>and redirects to Google consent screen]
+    redirect[Backend OAuth start route sets state cookie, 5 min TTL<br/>and redirects to Google consent screen]
     consent{Buyer grants consent?}
     oauthCb[Google redirects to<br/>/api/auth/google/callback]
     cbErr{Callback returned an error<br/>or network failed?}
@@ -131,6 +131,8 @@ flowchart TD
     start([Any API call])
     resp{Response is 401?}
     ok([Continue normally])
+    was{Was the tab signed in?}
+    quiet([Keep signed-out UI — no error flash])
     clear[Clear local auth state]
     toast[Show toast:<br/>'Session expired — please sign in again']
     bc[Broadcast logout to other tabs]
@@ -140,9 +142,11 @@ flowchart TD
 
     start --> resp
     resp -- No --> ok
-    resp -- Yes --> clear --> toast --> bc --> login
+    resp -- Yes --> was
+    was -- No --> quiet
+    was -- Yes --> clear --> toast --> bc --> login
     focus --> poll --> resp
 
     classDef buyer fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
-    class start,resp,ok,clear,toast,bc,login,focus,poll buyer
+    class start,resp,ok,was,quiet,clear,toast,bc,login,focus,poll buyer
 ```

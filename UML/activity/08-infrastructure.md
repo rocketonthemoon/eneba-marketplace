@@ -17,7 +17,10 @@ flowchart TD
     e429([429 Too Many Requests + Retry-After])
     cors{Origin in allowlist?}
     corsNo([Browser blocks the response<br/>no wildcard origin with credentials])
-    next[Request ID → session auth → handler]
+    next[Request ID, session auth]
+    pool{Free DB connection in pgxpool?}
+    e503([503 — pool exhausted, edge 8.2])
+    handler[Handler]
     done([Response])
 
     start --> health
@@ -27,13 +30,17 @@ flowchart TD
     rl -- No --> cors
     cors -- No --> corsNo
     cors -- Yes --> next
-    next --> done
+    next --> pool
+    pool -- No --> e503
+    pool -- Yes --> handler --> done
 
     classDef api fill:#dcfce7,stroke:#15803d,color:#0f172a
     classDef err fill:#fee2e2,stroke:#b91c1c,color:#0f172a
-    class start,health,skipRl,rl,cors,next,done api
-    class e429,corsNo err
+    class start,health,skipRl,rl,cors,next,pool,handler,done api
+    class e429,corsNo,e503 err
 ```
+
+> The order in which middleware runs is not specified ([specs.md §1](../../specification/specs.md) only lists them). The order above is illustrative.
 
 ---
 

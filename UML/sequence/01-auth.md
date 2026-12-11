@@ -18,7 +18,7 @@ sequenceDiagram
     participant DB as PostgreSQL
 
     Buyer->>SPA: Click "Sign in with Google"
-    SPA->>API: GET /api/auth/google
+    SPA->>API: OAuth start route (path not specified)
     API-->>SPA: 302 to Google + Set-Cookie oauth_state (5 min TTL)
     SPA->>Google: Consent screen
     Buyer->>Google: Grant consent

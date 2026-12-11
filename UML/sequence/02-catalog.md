@@ -22,7 +22,7 @@ sequenceDiagram
     opt No response after 5 s (cold start)
         SPA-->>Buyer: "Retrying…" banner
     end
-    API->>API: Truncate q to 200 chars, validate enums (drop unknown)
+    API->>API: Truncate q to 200 chars, validate filter enums (ignore unknown)
     API->>DB: Full-text query on search_vector + filters (parameterized)
     DB-->>API: Ranked rows
     opt Fewer than 3 full-text results

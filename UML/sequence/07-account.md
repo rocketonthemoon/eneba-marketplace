@@ -19,13 +19,13 @@ sequenceDiagram
     Buyer->>SPA: Change username to "nightowl", click Save
     SPA->>API: PATCH /api/account { full_name, username }
     API->>API: Sanitize (strip HTML / script)
-    API->>DB: UPDATE users SET full_name, username WHERE id = $auth_user_id
-    alt Username taken (unique violation)
-        DB-->>API: Unique constraint error
+    API->>DB: Server-side uniqueness check on username
+    alt Username taken
+        DB-->>API: Another user has it
         API-->>SPA: Error response with an error code (not a message)
         SPA-->>Buyer: Inline "Username already taken"
-    else Saved
-        DB-->>API: OK
+    else Available
+        API->>DB: UPDATE users SET full_name, username WHERE id = $auth_user_id
         API-->>SPA: 200 updated profile
         SPA-->>Buyer: Success toast
     end

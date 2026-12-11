@@ -94,6 +94,6 @@ sequenceDiagram
     Seed->>DB: Upsert sample products (games, DLCs, gift cards, e-gifts)
     Seed->>R2: Upload cover images
     Seed->>Seed: Encrypt test keys with AES-256-GCM
-    Seed->>DB: Insert keys (skip existing — idempotent)
+    Seed->>DB: Insert keys in various statuses (skip existing — idempotent)
     Seed-->>Dev: Done (safe to run twice)
 ```

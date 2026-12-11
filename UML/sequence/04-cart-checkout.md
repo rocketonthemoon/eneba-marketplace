@@ -24,10 +24,10 @@ sequenceDiagram
     SPA-->>Buyer: Header cart counter updated
 
     Buyer->>SPA: Open /cart
-    SPA->>API: Fetch current product data (price, available_count)
-    API->>DB: SELECT products WHERE id = ANY($1) AND is_active = true
+    SPA->>API: Fetch current price + available_count per line (endpoint not specified)
+    API->>DB: Read active products
     DB-->>API: Rows
-    API-->>SPA: 200 products
+    API-->>SPA: Current prices + stock
     SPA-->>Buyer: Lines with current prices + stock warnings
 ```
 

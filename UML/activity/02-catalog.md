@@ -18,7 +18,7 @@ flowchart TD
     slow{No response after 5 s?<br/>cold start}
     banner[Show 'Retrying…' banner]
     trunc[Backend truncates q to 200 chars]
-    enums[Validate type / platform / sort<br/>against allowed enums — drop unknown values]
+    enums[Validate filter values type / platform<br/>against allowed enums — ignore unknown values]
     hasQ{q present?}
     fts[Full-text search on search_vector<br/>title A, publisher+developer B, description C]
     few{Fewer than 3<br/>full-text hits?}
@@ -64,22 +64,18 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    start([Buyer clicks 'Load more'])
-    has{has_more = true?}
-    hide([Hide the button])
+    start([Buyer clicks 'Load more'<br/>previous response had has_more = true])
     apiCall[GET /api/products with same params<br/>+ cursor=next_cursor]
     decode[Backend decodes cursor<br/>last row's sort value + id]
     where[WHERE sort_value, id is past the cursor<br/>ORDER BY sort_value, id LIMIT 25]
     append[Append results below current grid]
     done([Updated grid + new next_cursor])
 
-    start --> has
-    has -- No --> hide
-    has -- Yes --> apiCall --> decode --> where --> append --> done
+    start --> apiCall --> decode --> where --> append --> done
 
     classDef buyer fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
     classDef api fill:#dcfce7,stroke:#15803d,color:#0f172a
-    class start,has,hide,apiCall,append,done buyer
+    class start,apiCall,append,done buyer
     class decode,where api
 ```
 

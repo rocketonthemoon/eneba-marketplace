@@ -55,9 +55,9 @@ flowchart TD
     owner -- No --> e404
     owner -- Yes --> status
     status -- No: PENDING / EXPIRED / other --> e400
-    status -- Yes --> decrypt --> first
-    first -- Yes, first reveal --> stamp --> ret
-    first -- No, re-reveal: same value --> ret
+    status -- Yes --> first
+    first -- Yes, first reveal --> decrypt --> stamp --> ret
+    first -- No, re-reveal --> same[Return the same value<br/>no re-computation, US-5.2 / edge 6.2] --> show
     ret --> show --> copy
     copy -- Yes --> clip --> done
     copy -- No --> done
@@ -66,7 +66,7 @@ flowchart TD
     classDef api fill:#dcfce7,stroke:#15803d,color:#0f172a
     classDef err fill:#fee2e2,stroke:#b91c1c,color:#0f172a
     class start,apiCall,show,copy,clip,done buyer
-    class load,owner,status,decrypt,first,stamp,ret api
+    class load,owner,status,decrypt,first,stamp,ret,same api
     class e404,e400 err
 ```
 

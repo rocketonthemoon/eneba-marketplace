@@ -64,7 +64,7 @@ sequenceDiagram
         Sweeper->>DB: UPDATE digital_keys SET status = AVAILABLE WHERE status = RESERVED AND reserved_until < NOW()
         DB->>DB: Trigger refreshes products.available_count
     end
-    Note over DB: Keys are buyable again — order shows as Expired
+    Note over DB: Keys are buyable again. How the order itself becomes EXPIRED is not specified (README gap 3)
 ```
 
 ---

@@ -20,9 +20,9 @@ Diagrams cover **only the MVP buying flow** defined in [scope.md](../specificati
 | Google sign-in, sessions, guarded routes | MFA, multi-provider linking, login history |
 | Catalog browse / search / filter / sort / paginate | Merchant offers, multi-seller pricing |
 | Wishlist | Price-drop alerts |
-| Cart, checkout, payment webhook, sweeper | Wallet, cashback, gift cards, velocity limits, self-dealing check |
+| Cart, checkout, payment webhook, sweeper | Wallet, cashback, gift-card redemption, velocity limits, self-dealing check |
 | Key reveal | Disputes, support tickets, chargebacks |
-| Profile & language | Avatar upload, security settings |
+| Profile & language | Avatar upload and R2 presigned uploads (edge cases 8.3, 8.4), security settings |
 | Health checks, rate limit, cold start, seed, CI | Merchant portal, admin console, payouts, nightly backup |
 
 ---
@@ -73,9 +73,12 @@ Drawing every branch surfaced a few places where the specs are silent or disagre
 
 | # | Where | Issue | What the diagrams do |
 |:--|:--|:--|:--|
-| 1 | Checkout: provider call vs `COMMIT` | `event-sourcing.md §3` draws `COMMIT` **before** creating the payment session. `edge-cases.md 5.12` and US-4.3 say a provider timeout rolls back and the keys are never reserved, which only works if the call happens **inside** the transaction. | Follow `edge-cases.md`: provider call inside the transaction. |
+| 1 | Checkout: provider call vs `COMMIT` | `event-sourcing.md §3` draws `COMMIT` **before** creating the payment session. `edge-cases.md 5.12` and US-4.3 say a provider timeout rolls back and the keys are never reserved, which only works if the call happens **inside** the transaction. | Follow `edge-cases.md`: provider call inside the transaction. **Open risks:** a webhook that arrives before `COMMIT` can't find the order yet, and a failed `COMMIT` after the provider session exists leaves an orphan session. |
 | 2 | Checkout: price check | US-4.3 says the backend *ignores* client-sent prices. `edge-cases.md 4.5` says return `409 PRICE_CHANGED` if the DB price differs from *what the frontend sent* — so the client must send something to compare. | Show the `409 PRICE_CHANGED` branch. `total_cents` is always computed from DB prices. The request payload format is left open. |
-| 3 | Sweeper and order status | The sweeper releases keys, but no spec says it moves the **order** to `EXPIRED`. US-4.5 and US-4.6 still expect abandoned orders to show as "Expired". | Draw the abandoned order as ending in `EXPIRED`, and flag that the mechanism isn't specified. |
+| 3 | Sweeper and order status | The sweeper releases keys, but no spec says it moves the **order** to `EXPIRED`. US-4.5 and US-4.6 still expect abandoned orders to show as "Expired". | Only the failure webhook is drawn moving an order to `EXPIRED`. How an abandoned order gets there is left open. Orders never leave `EXPIRED`. |
 | 4 | Confirmation page endpoint | US-4.6 says the frontend "checks the order status", but no single-order endpoint is listed (only `GET /api/orders`). | Shown as a generic "check order status" call. |
 | 5 | Status codes | No status code is given for: idempotent checkout replay, a taken username, sign-out, or wishlist delete. | No code drawn. Only the behavior is shown. |
 | 6 | Late webhook, partial replacement | `edge-cases.md 5.5` covers "replacements available" and "none available", but not "some available". | Treated as all-or-nothing: if not enough keys, the order becomes `NEEDS_FULFILLMENT`. |
+| 7 | Key ↔ order item link | Reveal is per order item (US-5.2), but `digital_keys` has only `reserved_order_id`, with no `order_item_id`. An item with quantity above 1 maps to several keys. | Drawn as "the key for the order item". Decide on the link column. |
+| 8 | Username uniqueness | US-6.2 and edge 7.1 require unique usernames, but the schema marks only `email` as unique. | Drawn as a server-side uniqueness check. Add `UNIQUE (username)` to the schema? |
+| 9 | Unnamed endpoints | No route is named for starting Google OAuth, or for refreshing cart prices by product ID. | Labeled "path / endpoint not specified". |
