@@ -46,7 +46,6 @@ function lineFor(product: ProductSummary, quantity: number): CartLine {
   };
 }
 
-/** The cart with one line's quantity set; below 1 is 1 (remove is its own button). */
 /**
  * The most of one line the buyer may ask for: 10, or the stock when fewer
  * keys are left (US-4.1, edge case 4.1). `available` is unknown while the
@@ -56,7 +55,7 @@ export function maxQuantity(available?: number): number {
   return available === undefined ? MAX_QUANTITY : Math.max(1, Math.min(MAX_QUANTITY, available));
 }
 
-/** Sets a line's quantity, kept between 1 and maxQuantity(available). */
+/** Sets a line's quantity, kept between 1 and maxQuantity(available); remove is its own button. */
 export function setQuantity(lines: readonly CartLine[], productId: string, quantity: number, available?: number): CartLine[] {
   const q = Math.max(1, Math.min(maxQuantity(available), Math.trunc(quantity)));
   return lines.map((l) => (l.productId === productId && l.quantity !== q ? { ...l, quantity: q } : l));

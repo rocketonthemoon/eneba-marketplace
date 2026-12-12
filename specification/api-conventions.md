@@ -215,7 +215,7 @@ Each single request times out after **20 seconds**.
 | Request | Retried? |
 |:--|:--|
 | `GET` | Yes: exponential backoff with jitter (1 s, 2 s, 4 s … ±25%), honouring `Retry-After` |
-| `POST /api/orders/checkout` | Yes, **with the same `Idempotency-Key`** — safe by design ([orders.md §3](./orders.md)) — on a network error, a timeout, `408`, `429`, `502` or `504`. A `503 SERVICE_UNAVAILABLE` is the final answer: the order is already expired, so the buyer sees the message and the next click uses a new key |
+| `POST /api/orders/checkout` | Yes, **with the same `Idempotency-Key`** — safe by design ([orders.md §3](./orders.md)) — on a network error, a timeout, `408`, `429` or any `5xx` except `503`. A `503 SERVICE_UNAVAILABLE` is the final answer: the order is already expired (or none was created), so the buyer sees the message and the next click uses a new key |
 | `PATCH`, `DELETE`, reveal, logout | **Never** automatically; the buyer clicks again |
 | Any `4xx` except `408`/`429` | Never — retrying can't change the answer |
 

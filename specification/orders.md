@@ -251,14 +251,13 @@ flowchart TD
 
 The provider redirects the buyer to `/orders/:id/confirmation` for **both** success and cancel (`?cancelled=1` on cancel). The page polls `GET /api/orders/:id` every 2 seconds for up to 60 seconds.
 
-| Order status | Page shows |
+| Order status or condition | Page shows |
 |:--|:--|
 | `COMPLETED` | "Payment successful" + "View your keys" |
 | `PENDING`, not cancelled | "Processing your payment…" (keeps polling) |
 | `PENDING`, `?cancelled=1` | "Payment cancelled. Your items are back in your cart." + "Back to cart" |
 | `EXPIRED` | "Payment was not completed. Your keys have been released." |
 | `NEEDS_FULFILLMENT` | "Payment received — we're preparing your keys by hand. They will appear in your orders; your order number is EM-…" (the MVP sends no emails) |
-
 | Still `PENDING` after 60 s | "Still processing your payment" — the order will appear in your orders once the payment is confirmed |
 | `404` | "Order not found" (someone else's order looks the same as a missing one) |
 | No answer for 60 s | "We couldn't load your order" |
