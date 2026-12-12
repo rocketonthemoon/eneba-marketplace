@@ -86,33 +86,16 @@ func parseList(v url.Values) (listParams, error) {
 		platforms: allowed(v["platform"], Platforms),
 		regions:   allowed(v["region"], Regions),
 		genres:    allowed(v["genre"], Genres),
-		perPage:   defaultPerPage,
 	}
 	var err error
-	if p.minPrice, err = cents(v.Get("min_price")); err != nil {
+	if p.minPrice, p.maxPrice, err = parsePriceBounds(v); err != nil {
 		return listParams{}, err
 	}
-	if p.maxPrice, err = cents(v.Get("max_price")); err != nil {
+	p.inStock = parseInStock(v)
+	if p.perPage, err = parsePerPage(v); err != nil {
 		return listParams{}, err
 	}
-	if b, err := strconv.ParseBool(v.Get("in_stock")); err == nil {
-		p.inStock = b
-	}
-	if s := v.Get("per_page"); s != "" {
-		n, err := strconv.Atoi(s)
-		if err != nil || n < 1 {
-			return listParams{}, errInvalid
-		}
-		p.perPage = min(n, maxPerPage)
-	}
-
-	p.sort = sortNewest
-	if p.q != "" {
-		p.sort = sortRelevance
-	}
-	if s := v.Get("sort"); s != "" && validSort(s, p.q != "") {
-		p.sort = s
-	}
+	p.sort = resolveSort(v, p.q != "")
 
 	if p.ids, err = parseIDs(v["ids"]); err != nil {
 		return listParams{}, err
@@ -120,14 +103,50 @@ func parseList(v url.Values) (listParams, error) {
 	if p.ids != nil {
 		return p, nil // every match in one response; cursor is ignored
 	}
-	if s := v.Get("cursor"); s != "" {
-		c, err := decodeCursor(s, p.sort, p.filterHash())
-		if err != nil {
-			return listParams{}, err
-		}
-		p.after = &c
+	if p.after, err = p.parseAfterCursor(v); err != nil {
+		return listParams{}, err
 	}
 	return p, nil
+}
+
+func parsePriceBounds(v url.Values) (*int64, *int64, error) {
+	minPrice, err := cents(v.Get("min_price"))
+	if err != nil {
+		return nil, nil, err
+	}
+	maxPrice, err := cents(v.Get("max_price"))
+	if err != nil {
+		return nil, nil, err
+	}
+	return minPrice, maxPrice, nil
+}
+
+func parseInStock(v url.Values) bool {
+	b, err := strconv.ParseBool(v.Get("in_stock"))
+	return err == nil && b
+}
+
+func parsePerPage(v url.Values) (int, error) {
+	s := v.Get("per_page")
+	if s == "" {
+		return defaultPerPage, nil
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 1 {
+		return 0, errInvalid
+	}
+	return min(n, maxPerPage), nil
+}
+
+func resolveSort(v url.Values, hasQuery bool) string {
+	defaultSort := sortNewest
+	if hasQuery {
+		defaultSort = sortRelevance
+	}
+	if s := v.Get("sort"); s != "" && validSort(s, hasQuery) {
+		return s
+	}
+	return defaultSort
 }
 
 // cleanQuery trims q and cuts it to 200 characters (edge case 2.4).
@@ -144,13 +163,19 @@ func cleanQuery(q string) string {
 func allowed(raw []string, known []string) []string {
 	var out []string
 	for _, r := range raw {
-		for v := range strings.SplitSeq(r, ",") {
-			if v = strings.TrimSpace(v); slices.Contains(known, v) && !slices.Contains(out, v) {
-				out = append(out, v)
-			}
-		}
+		out = appendKnownValues(out, r, known)
 	}
 	slices.Sort(out)
+	return out
+}
+
+func appendKnownValues(out []string, rawItem string, known []string) []string {
+	for v := range strings.SplitSeq(rawItem, ",") {
+		v = strings.TrimSpace(v)
+		if slices.Contains(known, v) && !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
 	return out
 }
 
@@ -181,22 +206,30 @@ func parseIDs(raw []string) ([]uuid.UUID, error) {
 	}
 	var out []uuid.UUID
 	for _, r := range raw {
-		for s := range strings.SplitSeq(r, ",") {
-			if s = strings.TrimSpace(s); s == "" {
-				continue
-			}
-			if len(out) == maxIDs {
-				return nil, errInvalid
-			}
-			id, err := uuid.Parse(s)
-			if err != nil {
-				return nil, errInvalid
-			}
-			out = append(out, id)
+		var err error
+		if out, err = appendParsedIDs(out, r); err != nil {
+			return nil, err
 		}
 	}
 	if out == nil {
 		return nil, errInvalid // ?ids= with nothing in it
+	}
+	return out, nil
+}
+
+func appendParsedIDs(out []uuid.UUID, rawItem string) ([]uuid.UUID, error) {
+	for s := range strings.SplitSeq(rawItem, ",") {
+		if s = strings.TrimSpace(s); s == "" {
+			continue
+		}
+		if len(out) == maxIDs {
+			return nil, errInvalid
+		}
+		id, err := uuid.Parse(s)
+		if err != nil {
+			return nil, errInvalid
+		}
+		out = append(out, id)
 	}
 	return out, nil
 }
@@ -209,46 +242,72 @@ func (p listParams) filterHash() string {
 	return hex.EncodeToString(sum[:8])
 }
 
-func encodeCursor(sort, filter string, value any, id uuid.UUID) (string, error) {
-	v, err := json.Marshal(value)
+func (p listParams) encodeCursor(last row) (string, error) {
+	v, err := json.Marshal(last.sortValue)
 	if err != nil {
 		return "", err
 	}
-	b, err := json.Marshal(cursor{Sort: sort, Filter: filter, Value: v, ID: id})
+	b, err := json.Marshal(cursor{Sort: p.sort, Filter: p.filterHash(), Value: v, ID: last.id})
 	if err != nil {
 		return "", err
 	}
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-func decodeCursor(s, sort, filter string) (cursor, error) {
+func (p listParams) parseAfterCursor(v url.Values) (*cursor, error) {
+	s := v.Get("cursor")
+	if s == "" {
+		return nil, nil
+	}
 	if len(s) > maxCursorBytes {
-		return cursor{}, errInvalid
+		return nil, errInvalid
 	}
 	b, err := base64.RawURLEncoding.DecodeString(s)
 	if err != nil {
-		return cursor{}, errInvalid
+		return nil, errInvalid
 	}
+	return p.unmarshalCursor(b)
+}
+
+func (p listParams) unmarshalCursor(raw []byte) (*cursor, error) {
 	var c cursor
-	if err := json.Unmarshal(b, &c); err != nil || c.Sort != sort || c.Filter != filter || c.ID == uuid.Nil {
-		return cursor{}, errInvalid
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return nil, errInvalid
 	}
-	switch sort {
+	if !c.matches(p) {
+		return nil, errInvalid
+	}
+	if err := c.decodeSortValue(); err != nil {
+		return nil, errInvalid
+	}
+	return &c, nil
+}
+
+func (c cursor) matches(p listParams) bool {
+	if c.ID == uuid.Nil {
+		return false
+	}
+	return c.Sort == p.sort && c.Filter == p.filterHash()
+}
+
+func (c *cursor) decodeSortValue() error {
+	switch c.Sort {
 	case sortRelevance, sortPriceAsc, sortPriceDesc, sortPopular:
 		var n int64
-		err = json.Unmarshal(c.Value, &n)
+		err := json.Unmarshal(c.Value, &n)
 		c.value = n
+		return err
 	case sortNewest, sortOldest:
 		var t time.Time
-		err = json.Unmarshal(c.Value, &t)
+		err := json.Unmarshal(c.Value, &t)
 		c.value = t
+		return err
 	case sortAlphaAsc, sortAlphaDesc:
 		var t string
-		err = json.Unmarshal(c.Value, &t)
+		err := json.Unmarshal(c.Value, &t)
 		c.value = t
+		return err
+	default:
+		return errInvalid
 	}
-	if err != nil {
-		return cursor{}, errInvalid
-	}
-	return c, nil
 }

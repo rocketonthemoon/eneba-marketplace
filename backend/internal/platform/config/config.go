@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -57,89 +58,18 @@ const keySecretSize = 32
 // Load reads and validates the configuration. The error lists every problem
 // at once, and never includes a secret value.
 func Load(getenv func(string) string) (Config, error) {
-	cfg := Config{
-		FrontendOrigin:  getenv("FRONTEND_ORIGIN"),
-		PaymentProvider: getenv("PAYMENT_PROVIDER"),
-		Port:            getenv("PORT"),
-	}
-	if cfg.Port == "" {
-		cfg.Port = "8080"
-	}
+	c := checker{getenv: getenv}
+	var cfg Config
 
-	var c checker
-	cfg.AppEnv = c.appEnv(getenv)
-	cfg.DatabaseURL = c.databaseURL(getenv)
-	if c.required("FRONTEND_ORIGIN", cfg.FrontendOrigin) && !isOrigin(cfg.FrontendOrigin) {
-		c.problem("FRONTEND_ORIGIN", "must be an origin like https://example.com, with no path")
-	}
-	if c.required("PAYMENT_PROVIDER", cfg.PaymentProvider) && !oneOf(cfg.PaymentProvider, "stripe", "mock") {
-		c.problem("PAYMENT_PROVIDER", "must be stripe or mock")
-	}
-	cfg.PaymentWebhookSecret = getenv("PAYMENT_WEBHOOK_SECRET")
-	c.required("PAYMENT_WEBHOOK_SECRET", cfg.PaymentWebhookSecret)
-	if cfg.PaymentProvider == "stripe" {
-		cfg.StripeSecretKey = getenv("STRIPE_SECRET_KEY")
-		if c.required("STRIPE_SECRET_KEY", cfg.StripeSecretKey) && !isStripeTestKey(cfg.StripeSecretKey) {
-			c.problem("STRIPE_SECRET_KEY", "must be a test-mode key (sk_test_ or rk_test_) in the MVP")
-		}
-	}
-	if hops := getenv("TRUSTED_PROXY_HOPS"); c.required("TRUSTED_PROXY_HOPS", hops) {
-		n, err := strconv.Atoi(hops)
-		if err != nil || n < 0 {
-			c.problem("TRUSTED_PROXY_HOPS", "must be a whole number, 0 or more")
-		}
-		cfg.TrustedProxyHops = n
-	}
-	if p, err := strconv.Atoi(cfg.Port); err != nil || p < 1 || p > 65535 {
-		c.problem("PORT", "must be a port number")
-	}
-	cfg.RateLimitPerMinute = 60
-	if v := getenv("RATE_LIMIT_PER_MINUTE"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 {
-			c.problem("RATE_LIMIT_PER_MINUTE", "must be a whole number, 1 or more")
-		}
-		cfg.RateLimitPerMinute = n
-	}
-
-	keys := c.keySecrets(getenv)
-	cfg.KeyEncryptionSecret = keys.encryption
-	cfg.KeyEncryptionVersion = keys.version
-	cfg.KeyEncryptionSecretPrevious = keys.previous
-	cfg.KeyHashSecret = keys.hash
-
-	cfg.GoogleClientID = getenv("GOOGLE_CLIENT_ID")
-	c.required("GOOGLE_CLIENT_ID", cfg.GoogleClientID)
-	cfg.GoogleClientSecret = getenv("GOOGLE_CLIENT_SECRET")
-	c.required("GOOGLE_CLIENT_SECRET", cfg.GoogleClientSecret)
-	if c.required("OAUTH_STATE_SECRET", getenv("OAUTH_STATE_SECRET")) {
-		cfg.OAuthStateSecret = c.secret32(getenv, "OAUTH_STATE_SECRET")
-	}
-	cfg.OAuthCallbackURL = getenv("OAUTH_CALLBACK_URL")
-	if c.required("OAUTH_CALLBACK_URL", cfg.OAuthCallbackURL) && !isAbsoluteURL(cfg.OAuthCallbackURL) {
-		c.problem("OAUTH_CALLBACK_URL", "must be an absolute http(s) URL")
-	}
-
-	cfg.R2PublicBaseURL = getenv("R2_PUBLIC_BASE_URL")
-	if c.required("R2_PUBLIC_BASE_URL", cfg.R2PublicBaseURL) && !isBaseURL(cfg.R2PublicBaseURL) {
-		c.problem("R2_PUBLIC_BASE_URL", "must be an absolute http(s) URL with no query or fragment")
-	}
-
+	c.loadCore(&cfg)
+	c.loadPayments(&cfg)
+	c.loadNetwork(&cfg)
+	keys := c.keySecrets()
+	keys.applyTo(&cfg)
+	c.loadOAuth(&cfg)
+	c.loadStorage(&cfg)
 	if cfg.AppEnv == EnvProduction {
-		// A mock provider would hand out keys for free.
-		if cfg.PaymentProvider == "mock" {
-			c.problem("PAYMENT_PROVIDER", "mock is not allowed in production")
-		}
-		c.productionBasics(cfg.DatabaseURL, keys)
-		if isRepeatedByte(cfg.OAuthStateSecret) {
-			c.problem("OAUTH_STATE_SECRET", "looks like the example value; generate a real one in production")
-		}
-		if isAbsoluteURL(cfg.OAuthCallbackURL) && !strings.HasPrefix(cfg.OAuthCallbackURL, "https://") {
-			c.problem("OAUTH_CALLBACK_URL", "must use https in production")
-		}
-		if isBaseURL(cfg.R2PublicBaseURL) && !strings.HasPrefix(cfg.R2PublicBaseURL, "https://") {
-			c.problem("R2_PUBLIC_BASE_URL", "must use https in production")
-		}
+		c.checkProduction(&cfg, keys)
 	}
 
 	if err := c.err(); err != nil {
@@ -149,7 +79,10 @@ func Load(getenv func(string) string) (Config, error) {
 }
 
 // checker collects every problem, so one error can list them all.
-type checker struct{ errs []error }
+type checker struct {
+	getenv func(string) string
+	errs   []error
+}
 
 func (c *checker) problem(name, format string, args ...any) {
 	c.errs = append(c.errs, fmt.Errorf("%s: %s", name, fmt.Sprintf(format, args...)))
@@ -170,20 +103,144 @@ func (c *checker) err() error {
 	return fmt.Errorf("invalid configuration: %w", errors.Join(c.errs...))
 }
 
-func (c *checker) appEnv(getenv func(string) string) string {
-	v := getenv("APP_ENV")
-	if c.required("APP_ENV", v) && !oneOf(v, EnvDev, EnvTest, EnvProduction) {
+func (c *checker) loadCore(cfg *Config) {
+	cfg.AppEnv = c.appEnv()
+	cfg.DatabaseURL = c.databaseURL()
+	cfg.FrontendOrigin = c.getenv("FRONTEND_ORIGIN")
+	if !c.required("FRONTEND_ORIGIN", cfg.FrontendOrigin) {
+		return
+	}
+	u, ok := parseHTTPURL(cfg.FrontendOrigin)
+	if !ok || !isOriginURL(u) {
+		c.problem("FRONTEND_ORIGIN", "must be an origin like https://example.com, with no path")
+	}
+}
+
+func (c *checker) loadPayments(cfg *Config) {
+	cfg.PaymentProvider = c.getenv("PAYMENT_PROVIDER")
+	if c.required("PAYMENT_PROVIDER", cfg.PaymentProvider) && !slices.Contains([]string{"stripe", "mock"}, cfg.PaymentProvider) {
+		c.problem("PAYMENT_PROVIDER", "must be stripe or mock")
+	}
+	cfg.PaymentWebhookSecret = c.getenv("PAYMENT_WEBHOOK_SECRET")
+	c.required("PAYMENT_WEBHOOK_SECRET", cfg.PaymentWebhookSecret)
+	if cfg.PaymentProvider != "stripe" {
+		return
+	}
+	cfg.StripeSecretKey = c.getenv("STRIPE_SECRET_KEY")
+	if c.required("STRIPE_SECRET_KEY", cfg.StripeSecretKey) && !isStripeTestKey(cfg.StripeSecretKey) {
+		c.problem("STRIPE_SECRET_KEY", "must be a test-mode key (sk_test_ or rk_test_) in the MVP")
+	}
+}
+
+func (c *checker) loadNetwork(cfg *Config) {
+	cfg.TrustedProxyHops = c.trustedProxyHops()
+	cfg.Port = c.port()
+	cfg.RateLimitPerMinute = c.rateLimitPerMinute()
+}
+
+func (c *checker) trustedProxyHops() int {
+	hops := c.getenv("TRUSTED_PROXY_HOPS")
+	if !c.required("TRUSTED_PROXY_HOPS", hops) {
+		return 0
+	}
+	n, err := strconv.Atoi(hops)
+	if err != nil || n < 0 {
+		c.problem("TRUSTED_PROXY_HOPS", "must be a whole number, 0 or more")
+	}
+	return n
+}
+
+func (c *checker) port() string {
+	p := c.getenv("PORT")
+	if p == "" {
+		p = "8080"
+	}
+	if n, err := strconv.Atoi(p); !isValidPort(n, err) {
+		c.problem("PORT", "must be a port number")
+	}
+	return p
+}
+
+func (c *checker) rateLimitPerMinute() int {
+	v := c.getenv("RATE_LIMIT_PER_MINUTE")
+	if v == "" {
+		return 60
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 {
+		c.problem("RATE_LIMIT_PER_MINUTE", "must be a whole number, 1 or more")
+	}
+	return n
+}
+
+func (c *checker) loadOAuth(cfg *Config) {
+	cfg.GoogleClientID = c.getenv("GOOGLE_CLIENT_ID")
+	c.required("GOOGLE_CLIENT_ID", cfg.GoogleClientID)
+	cfg.GoogleClientSecret = c.getenv("GOOGLE_CLIENT_SECRET")
+	c.required("GOOGLE_CLIENT_SECRET", cfg.GoogleClientSecret)
+	if c.required("OAUTH_STATE_SECRET", c.getenv("OAUTH_STATE_SECRET")) {
+		cfg.OAuthStateSecret = c.secret32("OAUTH_STATE_SECRET")
+	}
+	cfg.OAuthCallbackURL = c.getenv("OAUTH_CALLBACK_URL")
+	if !c.required("OAUTH_CALLBACK_URL", cfg.OAuthCallbackURL) {
+		return
+	}
+	if _, ok := parseHTTPURL(cfg.OAuthCallbackURL); !ok {
+		c.problem("OAUTH_CALLBACK_URL", "must be an absolute http(s) URL")
+	}
+}
+
+func (c *checker) loadStorage(cfg *Config) {
+	cfg.R2PublicBaseURL = c.getenv("R2_PUBLIC_BASE_URL")
+	if !c.required("R2_PUBLIC_BASE_URL", cfg.R2PublicBaseURL) {
+		return
+	}
+	u, ok := parseHTTPURL(cfg.R2PublicBaseURL)
+	if !ok || !isBaseHTTPURL(u) {
+		c.problem("R2_PUBLIC_BASE_URL", "must be an absolute http(s) URL with no query or fragment")
+	}
+}
+
+func (c *checker) checkProduction(cfg *Config, keys keySecrets) {
+	// A mock provider would hand out keys for free.
+	if cfg.PaymentProvider == "mock" {
+		c.problem("PAYMENT_PROVIDER", "mock is not allowed in production")
+	}
+	c.productionBasics(cfg.DatabaseURL, keys)
+	if isRepeatedByte(cfg.OAuthStateSecret) {
+		c.problem("OAUTH_STATE_SECRET", "looks like the example value; generate a real one in production")
+	}
+	if u, ok := parseHTTPURL(cfg.OAuthCallbackURL); ok && u.Scheme != "https" {
+		c.problem("OAUTH_CALLBACK_URL", "must use https in production")
+	}
+	if isValidNonHTTPSBaseURL(cfg.R2PublicBaseURL) {
+		c.problem("R2_PUBLIC_BASE_URL", "must use https in production")
+	}
+}
+
+func isValidNonHTTPSBaseURL(raw string) bool {
+	u, ok := parseHTTPURL(raw)
+	if !ok || !isBaseHTTPURL(u) {
+		return false
+	}
+	return u.Scheme != "https"
+}
+
+func (c *checker) appEnv() string {
+	v := c.getenv("APP_ENV")
+	if c.required("APP_ENV", v) && !slices.Contains([]string{EnvDev, EnvTest, EnvProduction}, v) {
 		c.problem("APP_ENV", "must be dev, test or production")
 	}
 	return v
 }
 
-func (c *checker) databaseURL(getenv func(string) string) string {
-	v := getenv("DATABASE_URL")
-	if c.required("DATABASE_URL", v) {
-		if _, err := pgconn.ParseConfig(v); err != nil {
-			c.problem("DATABASE_URL", "is not a valid connection string") // the parse error may echo it
-		}
+func (c *checker) databaseURL() string {
+	v := c.getenv("DATABASE_URL")
+	if !c.required("DATABASE_URL", v) {
+		return v
+	}
+	if _, err := pgconn.ParseConfig(v); err != nil {
+		c.problem("DATABASE_URL", "is not a valid connection string") // the parse error may echo it
 	}
 	return v
 }
@@ -208,33 +265,47 @@ func isStripeTestKey(key string) bool {
 	return strings.HasPrefix(key, "sk_test_") || strings.HasPrefix(key, "rk_test_")
 }
 
-func oneOf(v string, allowed ...string) bool {
-	for _, a := range allowed {
-		if v == a {
-			return true
-		}
-	}
-	return false
-}
-
-func isAbsoluteURL(s string) bool {
-	u, err := url.Parse(s)
-	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.User == nil
-}
-
-// isBaseURL is an absolute URL that a path can be appended to.
-func isBaseURL(s string) bool {
-	u, err := url.Parse(s)
-	return isAbsoluteURL(s) && err == nil && u.RawQuery == "" && !u.ForceQuery && u.Fragment == ""
-}
-
-func isOrigin(s string) bool {
-	u, err := url.Parse(s)
+func isValidPort(p int, err error) bool {
 	if err != nil {
 		return false
 	}
-	return (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" &&
-		u.Path == "" && u.RawQuery == "" && u.Fragment == "" && u.User == nil
+	return p >= 1 && p <= 65535
+}
+
+func isValidKeyVersion(n int, err error) bool {
+	if err != nil {
+		return false
+	}
+	return n >= 1 && n <= 255
+}
+
+func parseHTTPURL(s string) (*url.URL, bool) {
+	u, err := url.Parse(s)
+	if err != nil {
+		return nil, false
+	}
+	if u.Host == "" || u.User != nil {
+		return nil, false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return nil, false
+	}
+	return u, true
+}
+
+// isBaseHTTPURL reports whether u is an absolute http(s) URL that a path can be appended to.
+func isBaseHTTPURL(u *url.URL) bool {
+	if u.RawQuery != "" || u.ForceQuery {
+		return false
+	}
+	return u.Fragment == ""
+}
+
+func isOriginURL(u *url.URL) bool {
+	if u.Path != "" || u.RawQuery != "" {
+		return false
+	}
+	return u.Fragment == ""
 }
 
 // requiresTLS reports whether every connection attempt the DSN allows uses
@@ -255,8 +326,8 @@ func requiresTLS(dsn string) bool {
 // secret32 reads a base64 secret of exactly 32 bytes. An empty variable
 // gives nil; the caller decides whether it is required. Problems name the
 // variable, never its value.
-func (c *checker) secret32(getenv func(string) string, name string) []byte {
-	v := getenv(name)
+func (c *checker) secret32(name string) []byte {
+	v := c.getenv(name)
 	if v == "" {
 		return nil
 	}
@@ -277,36 +348,53 @@ type keySecrets struct {
 	version                    byte
 }
 
+func (k keySecrets) applyTo(cfg *Config) {
+	cfg.KeyEncryptionSecret = k.encryption
+	cfg.KeyEncryptionVersion = k.version
+	cfg.KeyEncryptionSecretPrevious = k.previous
+	cfg.KeyHashSecret = k.hash
+}
+
 // keySecrets reads the key secrets (edge case 6.3: fail fast). Problems name
 // the variable, never its value.
-func (c *checker) keySecrets(getenv func(string) string) keySecrets {
-	secret := func(name string) []byte { return c.secret32(getenv, name) }
-
+func (c *checker) keySecrets() keySecrets {
 	var k keySecrets
-	if c.required("KEY_ENCRYPTION_SECRET", getenv("KEY_ENCRYPTION_SECRET")) {
-		k.encryption = secret("KEY_ENCRYPTION_SECRET")
+	if c.required("KEY_ENCRYPTION_SECRET", c.getenv("KEY_ENCRYPTION_SECRET")) {
+		k.encryption = c.secret32("KEY_ENCRYPTION_SECRET")
 	}
-	if c.required("KEY_HASH_SECRET", getenv("KEY_HASH_SECRET")) {
-		k.hash = secret("KEY_HASH_SECRET")
+	if c.required("KEY_HASH_SECRET", c.getenv("KEY_HASH_SECRET")) {
+		k.hash = c.secret32("KEY_HASH_SECRET")
 	}
 	if k.encryption != nil && bytes.Equal(k.encryption, k.hash) {
 		c.problem("KEY_HASH_SECRET", "must differ from KEY_ENCRYPTION_SECRET")
 	}
-	if v := getenv("KEY_ENCRYPTION_VERSION"); c.required("KEY_ENCRYPTION_VERSION", v) {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 || n > 255 {
-			c.problem("KEY_ENCRYPTION_VERSION", "must be a whole number from 1 to 255")
-		} else {
-			k.version = byte(n)
-		}
-	}
-	if getenv("KEY_ENCRYPTION_SECRET_PREVIOUS") != "" {
-		k.previous = secret("KEY_ENCRYPTION_SECRET_PREVIOUS")
-		if k.version == 1 {
-			c.problem("KEY_ENCRYPTION_SECRET_PREVIOUS", "needs KEY_ENCRYPTION_VERSION 2 or more (it decrypts the version before)")
-		}
-	}
+	k.version = c.keyVersion()
+	k.previous = c.previousKeySecret(k.version)
 	return k
+}
+
+func (c *checker) keyVersion() byte {
+	v := c.getenv("KEY_ENCRYPTION_VERSION")
+	if !c.required("KEY_ENCRYPTION_VERSION", v) {
+		return 0
+	}
+	n, err := strconv.Atoi(v)
+	if !isValidKeyVersion(n, err) {
+		c.problem("KEY_ENCRYPTION_VERSION", "must be a whole number from 1 to 255")
+		return 0
+	}
+	return byte(n)
+}
+
+func (c *checker) previousKeySecret(version byte) []byte {
+	if c.getenv("KEY_ENCRYPTION_SECRET_PREVIOUS") == "" {
+		return nil
+	}
+	prev := c.secret32("KEY_ENCRYPTION_SECRET_PREVIOUS")
+	if version == 1 {
+		c.problem("KEY_ENCRYPTION_SECRET_PREVIOUS", "needs KEY_ENCRYPTION_VERSION 2 or more (it decrypts the version before)")
+	}
+	return prev
 }
 
 // isRepeatedByte reports whether b is one byte repeated, like the fake dev

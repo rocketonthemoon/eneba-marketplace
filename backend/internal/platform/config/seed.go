@@ -35,10 +35,10 @@ var (
 // are set together or not at all; production requires them, because
 // operations.md §4 re-seeds production. The error never includes a secret.
 func LoadSeed(getenv func(string) string) (Seed, error) {
-	var c checker
+	c := checker{getenv: getenv}
 	cfg := Seed{
-		AppEnv:      c.appEnv(getenv),
-		DatabaseURL: c.databaseURL(getenv),
+		AppEnv:      c.appEnv(),
+		DatabaseURL: c.databaseURL(),
 		R2: R2{
 			AccountID:       getenv("R2_ACCOUNT_ID"),
 			AccessKeyID:     getenv("R2_ACCESS_KEY_ID"),
@@ -46,7 +46,7 @@ func LoadSeed(getenv func(string) string) (Seed, error) {
 			Bucket:          getenv("R2_BUCKET"),
 		},
 	}
-	keys := c.keySecrets(getenv)
+	keys := c.keySecrets()
 	cfg.KeyEncryptionSecret = keys.encryption
 	cfg.KeyEncryptionVersion = keys.version
 	cfg.KeyEncryptionSecretPrevious = keys.previous

@@ -19,6 +19,14 @@ type bucket interface {
 	Put(ctx context.Context, key, contentType string, body []byte) error
 }
 
+// seedDeps groups the collaborators needed for a seed run.
+type seedDeps struct {
+	conn   *pgx.Conn
+	vault  *keyvault.Vault
+	covers bucket
+	logger *slog.Logger
+}
+
 // result counts what one run added. A second run adds nothing.
 type result struct {
 	Products int `json:"products"`
@@ -36,19 +44,30 @@ WHERE p.available_count IS DISTINCT FROM
 // seed uploads missing covers (when covers is not nil), then inserts every
 // row that isn't there yet in one transaction. Rows are matched by their
 // fixed ids, so running it again changes nothing.
-func seed(ctx context.Context, conn *pgx.Conn, vault *keyvault.Vault, covers bucket, logger *slog.Logger) (result, error) {
-	var res result
-	if covers != nil {
-		n, err := uploadCovers(ctx, covers)
-		if err != nil {
-			return result{}, err
-		}
-		res.Covers = n
-	} else {
-		logger.Info("R2 is not configured; cover images are not uploaded (cover_key is still set)")
+func seed(ctx context.Context, d seedDeps) (result, error) {
+	coversCount, err := d.ensureCovers(ctx)
+	if err != nil {
+		return result{}, err
 	}
+	res, err := d.insertDatabaseRows(ctx)
+	if err != nil {
+		return result{}, err
+	}
+	res.Covers = coversCount
+	return res, nil
+}
 
-	err := pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+func (d seedDeps) ensureCovers(ctx context.Context) (int, error) {
+	if d.covers == nil {
+		d.logger.Info("R2 is not configured; cover images are not uploaded (cover_key is still set)")
+		return 0, nil
+	}
+	return uploadCovers(ctx, d.covers)
+}
+
+func (d seedDeps) insertDatabaseRows(ctx context.Context) (result, error) {
+	var res result
+	err := pgx.BeginFunc(ctx, d.conn, func(tx pgx.Tx) error {
 		var err error
 		if res.Products, err = insertProducts(ctx, tx); err != nil {
 			return err
@@ -56,7 +75,7 @@ func seed(ctx context.Context, conn *pgx.Conn, vault *keyvault.Vault, covers buc
 		if err := insertOrder(ctx, tx); err != nil {
 			return err
 		}
-		if res.Keys, err = insertKeys(ctx, tx, vault); err != nil {
+		if res.Keys, err = insertKeys(ctx, tx, d.vault); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, availableCountRepair); err != nil {
@@ -64,60 +83,83 @@ func seed(ctx context.Context, conn *pgx.Conn, vault *keyvault.Vault, covers buc
 		}
 		return nil
 	})
-	if err != nil {
-		return result{}, err
+	return res, err
+}
+
+func sumCatalog(fn func(product) (int, error)) (int, error) {
+	total := 0
+	for _, p := range catalog {
+		n, err := fn(p)
+		if err != nil {
+			return total, err
+		}
+		total += n
 	}
-	return res, nil
+	return total, nil
 }
 
 func uploadCovers(ctx context.Context, covers bucket) (int, error) {
-	uploaded := 0
-	for _, p := range catalog {
-		key := coverKey(p.slug)
-		exists, err := covers.Exists(ctx, key)
-		if err != nil {
-			return uploaded, fmt.Errorf("check cover %s: %w", key, err)
-		}
-		if exists {
-			continue
-		}
-		if err := covers.Put(ctx, key, "image/png", coverPNG(p.slug)); err != nil {
-			return uploaded, fmt.Errorf("upload cover %s: %w", key, err)
-		}
-		uploaded++
+	return sumCatalog(func(p product) (int, error) {
+		return uploadProductCover(ctx, covers, p.slug)
+	})
+}
+
+func uploadProductCover(ctx context.Context, covers bucket, slug string) (int, error) {
+	key := coverKey(slug)
+	exists, err := covers.Exists(ctx, key)
+	if err != nil {
+		return 0, fmt.Errorf("check cover %s: %w", key, err)
 	}
-	return uploaded, nil
+	if exists {
+		return 0, nil
+	}
+	if err := covers.Put(ctx, key, "image/png", coverPNG(slug)); err != nil {
+		return 0, fmt.Errorf("upload cover %s: %w", key, err)
+	}
+	return 1, nil
 }
 
 func insertProducts(ctx context.Context, tx pgx.Tx) (int, error) {
-	inserted := 0
-	for _, p := range catalog {
-		steps, err := json.Marshal(activationSteps[p.platform])
-		if err != nil {
-			return 0, fmt.Errorf("activation steps for %s: %w", p.slug, err)
-		}
-		var original *int64
-		if p.originalPriceCents != 0 {
-			original = &p.originalPriceCents
-		}
-		var publisher, developer *string
-		if p.publisher != "" {
-			publisher, developer = &p.publisher, &p.developer
-		}
-		tag, err := tx.Exec(ctx, `
-			INSERT INTO products (id, slug, title, product_type, platform, region, publisher, developer,
-			                      release_date, description, cover_key, price_cents, original_price_cents,
-			                      activation_steps, sold_count, genres)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-			ON CONFLICT DO NOTHING`,
-			productID(p.slug), p.slug, p.title, p.productType, p.platform, p.region, publisher, developer,
-			dateOrNil(p), p.description, coverKey(p.slug), p.priceCents, original, steps, p.sold, genresOf(p))
-		if err != nil {
-			return 0, fmt.Errorf("insert product %s: %w", p.slug, err)
-		}
-		inserted += int(tag.RowsAffected())
+	return sumCatalog(func(p product) (int, error) {
+		return insertSingleProduct(ctx, tx, p)
+	})
+}
+
+func insertSingleProduct(ctx context.Context, tx pgx.Tx, p product) (int, error) {
+	steps, err := json.Marshal(activationSteps[p.platform])
+	if err != nil {
+		return 0, fmt.Errorf("activation steps for %s: %w", p.slug, err)
 	}
-	return inserted, nil
+	original := optionalPositiveInt64(p.originalPriceCents)
+	publisher, developer := optionalCredits(p)
+
+	tag, err := tx.Exec(ctx, `
+		INSERT INTO products (id, slug, title, product_type, platform, region, publisher, developer,
+		                      release_date, description, cover_key, price_cents, original_price_cents,
+		                      activation_steps, sold_count, genres)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+		ON CONFLICT DO NOTHING`,
+		productID(p.slug), p.slug, p.title, p.productType, p.platform, p.region, publisher, developer,
+		dateOrNil(p), p.description, coverKey(p.slug), p.priceCents, original, steps, p.sold, genresOf(p))
+	if err != nil {
+		return 0, fmt.Errorf("insert product %s: %w", p.slug, err)
+	}
+	return int(tag.RowsAffected()), nil
+}
+
+func optionalPositiveInt64(v int64) *int64 {
+	if v == 0 {
+		return nil
+	}
+	return &v
+}
+
+func optionalCredits(p product) (*string, *string) {
+	if p.publisher == "" {
+		return nil, nil
+	}
+	pub, dev := p.publisher, p.developer
+	return &pub, &dev
 }
 
 func dateOrNil(p product) any {
@@ -131,10 +173,7 @@ func dateOrNil(p product) any {
 // line for every product with sold keys. The schema needs this order: a
 // SOLD key must point at an order line for its own product.
 func insertOrder(ctx context.Context, tx pgx.Tx) error {
-	var total int64
-	for _, p := range catalog {
-		total += p.priceCents * int64(p.sold)
-	}
+	total := soldCatalogTotalCents()
 	requestHash := sha256.Sum256([]byte("seed-order-1"))
 
 	if _, err := tx.Exec(ctx, `
@@ -154,6 +193,18 @@ func insertOrder(ctx context.Context, tx pgx.Tx) error {
 		orderID, orderNumber, buyerID, hex.EncodeToString(requestHash[:]), total, orderTime); err != nil {
 		return fmt.Errorf("insert seed order: %w", err)
 	}
+	return insertSoldOrderItems(ctx, tx)
+}
+
+func soldCatalogTotalCents() int64 {
+	var total int64
+	for _, p := range catalog {
+		total += p.priceCents * int64(p.sold)
+	}
+	return total
+}
+
+func insertSoldOrderItems(ctx context.Context, tx pgx.Tx) error {
 	for _, p := range catalog {
 		if p.sold == 0 {
 			continue
@@ -170,36 +221,44 @@ func insertOrder(ctx context.Context, tx pgx.Tx) error {
 }
 
 func insertKeys(ctx context.Context, tx pgx.Tx, vault *keyvault.Vault) (int, error) {
-	inserted := 0
-	for _, p := range catalog {
-		pid := productID(p.slug)
-		for n := range keysPerProduct {
-			id := keyID(p.slug, n)
-			code := keyCode(p.slug, n)
-			ciphertext, err := vault.Encrypt(code, id, pid)
-			if err != nil {
-				return 0, fmt.Errorf("encrypt key %d of %s: %w", n, p.slug, err)
-			}
+	return sumCatalog(func(p product) (int, error) {
+		return insertProductKeys(ctx, tx, vault, p)
+	})
+}
 
-			status := keyStatusFor(p, n)
-			var orderItem, soldAt any
-			if status == statusSold {
-				orderItem, soldAt = orderItemID(p.slug), orderTime
-			}
-			// ON CONFLICT covers both the fixed id and key_hash, so a re-run
-			// skips keys that are already there.
-			tag, err := tx.Exec(ctx, `
-				INSERT INTO digital_keys (id, product_id, encrypted_code, key_hash, status, order_item_id, sold_at)
-				VALUES ($1, $2, $3, $4, $5, $6, $7)
-				ON CONFLICT DO NOTHING`,
-				id, pid, ciphertext, vault.Hash(code), string(status), orderItem, soldAt)
-			if err != nil {
-				return 0, fmt.Errorf("insert key %d of %s: %w", n, p.slug, err)
-			}
-			inserted += int(tag.RowsAffected())
+func insertProductKeys(ctx context.Context, tx pgx.Tx, vault *keyvault.Vault, p product) (int, error) {
+	inserted := 0
+	pid := productID(p.slug)
+	for n := range keysPerProduct {
+		id := keyID(p.slug, n)
+		code := keyCode(p.slug, n)
+		ciphertext, err := vault.Encrypt(code, id, pid)
+		if err != nil {
+			return 0, fmt.Errorf("encrypt key %d of %s: %w", n, p.slug, err)
 		}
+
+		status := keyStatusFor(p, n)
+		orderItem, soldAt := soldKeyLinks(p.slug, status)
+		// ON CONFLICT covers both the fixed id and key_hash, so a re-run
+		// skips keys that are already there.
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO digital_keys (id, product_id, encrypted_code, key_hash, status, order_item_id, sold_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)
+			ON CONFLICT DO NOTHING`,
+			id, pid, ciphertext, vault.Hash(code), string(status), orderItem, soldAt)
+		if err != nil {
+			return 0, fmt.Errorf("insert key %d of %s: %w", n, p.slug, err)
+		}
+		inserted += int(tag.RowsAffected())
 	}
 	return inserted, nil
+}
+
+func soldKeyLinks(slug string, status keyStatus) (any, any) {
+	if status != statusSold {
+		return nil, nil
+	}
+	return orderItemID(slug), orderTime
 }
 
 // genresOf never returns nil: a nil slice would be sent as NULL, and the
