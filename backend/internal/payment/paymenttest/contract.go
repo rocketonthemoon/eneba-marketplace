@@ -27,10 +27,15 @@ type Harness struct {
 	Down func(t *testing.T)
 }
 
+// SampleExpiry is the session end SampleRequest uses: fixed for the whole
+// run, as orders fixes it per order, so a repeated request is identical.
+var SampleExpiry = time.Now().Add(46 * time.Minute).Truncate(time.Second)
+
 // SampleRequest is a two-line cart for orderID with the US-4.3 return URLs.
 func SampleRequest(orderID string) payment.CheckoutRequest {
 	return payment.CheckoutRequest{
-		OrderID: orderID,
+		OrderID:   orderID,
+		ExpiresAt: SampleExpiry,
 		Lines: []payment.Line{
 			{Name: "The Witcher 3", UnitPriceCents: 1999, Quantity: 2},
 			{Name: "Steam Gift Card 20 EUR", UnitPriceCents: 2000, Quantity: 1},
@@ -84,6 +89,23 @@ func RunContract(t *testing.T, newHarness func(t *testing.T) Harness) {
 		}
 	})
 
+	t.Run("the same order id with a changed request is refused, not retried", func(t *testing.T) {
+		h := newHarness(t)
+		first := SampleRequest("order-2b")
+		if _, err := h.Provider.CreateCheckoutSession(ctx, first); err != nil {
+			t.Fatal(err)
+		}
+		later := first
+		later.ExpiresAt = first.ExpiresAt.Add(time.Minute)
+		fewer := first
+		fewer.Lines = first.Lines[:1]
+		for name, in := range map[string]payment.CheckoutRequest{"later expiry": later, "fewer lines": fewer} {
+			if _, err := h.Provider.CreateCheckoutSession(ctx, in); err == nil || errors.Is(err, payment.ErrUnavailable) {
+				t.Errorf("%s: err = %v, want a non-retryable error", name, err)
+			}
+		}
+	})
+
 	t.Run("create rejects an empty or non-positive cart before calling the provider", func(t *testing.T) {
 		h := newHarness(t)
 		for name, in := range map[string]payment.CheckoutRequest{
@@ -91,7 +113,8 @@ func RunContract(t *testing.T, newHarness func(t *testing.T) Harness) {
 			"no lines":    {OrderID: "o", SuccessURL: "https://a/s", CancelURL: "https://a/c"},
 			"zero price":  {OrderID: "o", Lines: []payment.Line{{Name: "x", UnitPriceCents: 0, Quantity: 1}}, SuccessURL: "https://a/s", CancelURL: "https://a/c"},
 			"zero qty":    {OrderID: "o", Lines: []payment.Line{{Name: "x", UnitPriceCents: 100, Quantity: 0}}, SuccessURL: "https://a/s", CancelURL: "https://a/c"},
-			"no urls":     {OrderID: "o", Lines: []payment.Line{{Name: "x", UnitPriceCents: 100, Quantity: 1}}},
+			"no urls":     {OrderID: "o", Lines: []payment.Line{{Name: "x", UnitPriceCents: 100, Quantity: 1}}, ExpiresAt: SampleExpiry},
+			"no expiry":   {OrderID: "o", Lines: []payment.Line{{Name: "x", UnitPriceCents: 100, Quantity: 1}}, SuccessURL: "https://a/s", CancelURL: "https://a/c"},
 		} {
 			if _, err := h.Provider.CreateCheckoutSession(ctx, in); err == nil || errors.Is(err, payment.ErrUnavailable) {
 				t.Errorf("%s: err = %v, want a validation error", name, err)

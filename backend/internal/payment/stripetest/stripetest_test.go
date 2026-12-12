@@ -46,7 +46,6 @@ func TestStripeContract(t *testing.T) {
 // The create call carries everything orders.md §1–2 asks for.
 func TestStripeCreateRequest(t *testing.T) {
 	p, fake := newTestStripe(t, payment.CallTimeout)
-	before := time.Now()
 	if _, err := p.CreateCheckoutSession(context.Background(), paymenttest.SampleRequest("order-42")); err != nil {
 		t.Fatal(err)
 	}
@@ -83,8 +82,8 @@ func TestStripeCreateRequest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expires_at = %q", r.Form.Get("expires_at"))
 	}
-	if got := time.Unix(exp, 0).Sub(before); got < payment.SessionLifetime || got > payment.SessionLifetime+2*time.Minute {
-		t.Errorf("session lifetime = %v, want just over %v (the provider minimum)", got, payment.SessionLifetime)
+	if exp != paymenttest.SampleExpiry.Unix() {
+		t.Errorf("expires_at = %d, want the request's ExpiresAt %d", exp, paymenttest.SampleExpiry.Unix())
 	}
 }
 

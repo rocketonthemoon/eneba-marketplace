@@ -41,6 +41,7 @@ type Server struct {
 	mu       sync.Mutex
 	sessions map[string]*Session
 	byKey    map[string]string
+	params   map[string]string // form sent with each idempotency key
 	next     int
 	creates  []Request
 	failWith int           // answer every request with this status, if set
@@ -49,7 +50,7 @@ type Server struct {
 
 // New starts a fake Stripe API; it stops when the test ends via Close.
 func New() *Server {
-	s := &Server{sessions: map[string]*Session{}, byKey: map[string]string{}}
+	s := &Server{sessions: map[string]*Session{}, byKey: map[string]string{}, params: map[string]string{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/checkout/sessions", s.create)
 	mux.HandleFunc("GET /v1/checkout/sessions/{id}", s.get)
@@ -122,6 +123,12 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	key := r.Header.Get("Idempotency-Key")
 	s.creates = append(s.creates, Request{Form: r.PostForm, IdempotencyKey: key, Authorization: r.Header.Get("Authorization")})
 	if id, ok := s.byKey[key]; ok && key != "" {
+		// Stripe refuses a key reused with different parameters.
+		if s.params[key] != r.PostForm.Encode() {
+			writeError(w, http.StatusBadRequest, "idempotency_error", "",
+				"Keys for idempotent requests can only be used with the same parameters they were first used with.")
+			return
+		}
 		writeJSON(w, http.StatusOK, s.sessions[id])
 		return
 	}
@@ -150,6 +157,7 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	s.sessions[cs.ID] = cs
 	if key != "" {
 		s.byKey[key] = cs.ID
+		s.params[key] = r.PostForm.Encode()
 	}
 	writeJSON(w, http.StatusOK, cs)
 }

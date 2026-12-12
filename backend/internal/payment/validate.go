@@ -17,6 +17,9 @@ func Validate(in CheckoutRequest) (int64, error) {
 	if in.SuccessURL == "" || in.CancelURL == "" {
 		return 0, fmt.Errorf("%w: missing success or cancel url", ErrInvalidRequest)
 	}
+	if in.ExpiresAt.IsZero() {
+		return 0, fmt.Errorf("%w: missing session expiry", ErrInvalidRequest)
+	}
 	if len(in.Lines) == 0 {
 		return 0, fmt.Errorf("%w: no lines", ErrInvalidRequest)
 	}
