@@ -205,7 +205,7 @@ function SlideCard({ slide, size }: { slide: HeroSlide; size: 'large' | 'small' 
         />
         <div style={{ display: 'flex', flexDirection: 'column', gap: large ? 12 : 6, minWidth: 0 }}>
           <span style={{ alignSelf: 'flex-start', backgroundColor: 'var(--color-yellow)', color: '#000', fontSize: large ? 11 : 10, fontWeight: 800, letterSpacing: '0.6px', padding: '4px 8px' }}>
-            BEST SELLER
+            {t('hero.bestSeller')}
           </span>
           <span style={{ fontSize: large ? 30 : 18, lineHeight: large ? '36px' : '22px', fontWeight: 800, color: '#fff', overflowWrap: 'anywhere' }}>{slide.title}</span>
           <span style={{ fontSize: large ? 22 : 16, fontWeight: 800, color: '#fff' }}>{formatCents(slide.priceCents)}</span>

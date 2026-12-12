@@ -8,7 +8,7 @@ export const en = {
   'common.seeAll': 'See all',
   'language.saveFailed': 'Your language changed, but we couldn\'t save it to your account.',
   'language.en': 'English',
-  'language.lt': 'Lithuanian',
+  'language.lt': 'Lietuvių',
   // 01header
   'header.home': 'Eneba home',
   'header.loadingAccount': 'Loading account menu',
@@ -166,6 +166,8 @@ export const en = {
   'coldStart.retrying': 'Retrying…',
   'coldStart.stopped': 'We couldn\'t reach the server.',
   'coldStart.retry': 'Retry Connection',
+  'portal.backToMarketplace': '← Back to Marketplace',
+  'hero.bestSeller': 'BEST SELLER',
   // 06catalog
   'type.game': 'Games',
   'type.dlc': 'DLC',

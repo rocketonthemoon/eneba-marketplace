@@ -7,7 +7,7 @@ export const lt: Dictionary = {
   'common.close': 'Uždaryti',
   'common.loading': 'Įkeliama…',
   'common.seeAll': 'Žiūrėti visus',
-  'language.saveFailed': 'Kalba pakeista, bet nepavyko jos išsaugoti jūsų paskyroje.',
+  'language.saveFailed': 'Kalba pakeista, bet nepavyko jos išsaugoti tavo paskyroje.',
   'language.en': 'English',
   'language.lt': 'Lietuvių',
   // 01header
@@ -18,7 +18,7 @@ export const lt: Dictionary = {
   'header.wishlist': 'Norų sąrašas',
   'header.cart': 'Krepšelis',
   'header.cartTitle': 'Mano pirkinių krepšelis ({count})',
-  'header.cartEmpty': 'Jūsų pirkinių krepšelis tuščias',
+  'header.cartEmpty': 'Tavo pirkinių krepšelis tuščias',
   'header.qty': '{region} · Kiekis {quantity}',
   'header.subtotal': 'Tarpinė suma',
   'header.viewCart': 'Peržiūrėti krepšelį',
@@ -167,6 +167,8 @@ export const lt: Dictionary = {
   'coldStart.retrying': 'Bandoma iš naujo…',
   'coldStart.stopped': 'Nepavyko susisiekti su serveriu.',
   'coldStart.retry': 'Jungtis iš naujo',
+  'portal.backToMarketplace': '← Grįžti į prekyvietę',
+  'hero.bestSeller': 'PERKAMIAUSIA',
   // 06catalog
   'type.game': 'Žaidimai',
   'type.dlc': 'DLC',

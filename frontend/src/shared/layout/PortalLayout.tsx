@@ -286,7 +286,7 @@ export function PortalLayout({ breadcrumb, children }: { breadcrumb: string; chi
 
           <div style={{ marginTop: 'auto', padding: '16px 20px' }}>
             <Link to="/" style={{ fontSize: 12, fontWeight: 800, color: 'var(--color-cashback)', textDecoration: 'none' }}>
-              &larr; Back to Marketplace
+              {t('portal.backToMarketplace')}
             </Link>
           </div>
         </aside>
@@ -299,7 +299,7 @@ export function PortalLayout({ breadcrumb, children }: { breadcrumb: string; chi
 
           <footer className="eneba-portal-footer">
             <span style={{ fontSize: 11, color: 'var(--color-portal-muted)' }}>
-              &copy; {new Date().getFullYear()} Eneba Marketplace. All rights reserved.
+              {t('footer.copyright', { year: new Date().getFullYear() })}
             </span>
           </footer>
         </div>
