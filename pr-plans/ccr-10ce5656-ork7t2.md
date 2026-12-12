@@ -23,13 +23,15 @@ PR 12 (checkout), PR 13 (webhook) and the sweeper need one way to talk to the pa
 | SDK retries | Turned off (`MaxNetworkRetries = 0`). The 10 s budget covers one attempt; checkout answers 503 and the buyer retries, and the sweeper retries on its next run. Keeps the timeout exact |
 | Stripe API version mismatch on webhooks | Ignored (`IgnoreAPIVersionMismatch`). The signature is still checked; we read only stable fields. Otherwise every webhook would fail with 403 the day the account's API version changes, and paid orders would wait for the sweeper |
 | Config (`PAYMENT_WEBHOOK_SECRET`, `STRIPE_SECRET_KEY`) | Not loaded yet. The adapters take them as constructor arguments; PR 12/13 wire them in `cmd/api` with the checkout and webhook routes |
+| Card only | stripe-go v87 has no `payment_method_types`; `allowed_payment_method_types = [card]` limits the page to cards |
+| Session lifetime | `expires_at` = now + 30 min + 1 min, so latency or clock skew can't fall under Stripe's 30-minute minimum |
 | Mock checkout URL | The success URL: there is no fake payment page in the spec. Paying in mock mode is a signed webhook (test helper) |
 
 ## Steps
-- [ ] Save this plan
-- [ ] Contract test suite (red), then the mock adapter (green)
-- [ ] Fake Stripe server and the Stripe adapter (green on the same suite)
-- [ ] Signature (bad, stale, unsigned) and timeout tests on both adapters
+- [x] Save this plan
+- [x] Contract test suite (red), then the mock adapter (green)
+- [x] Fake Stripe server and the Stripe adapter (green on the same suite)
+- [x] Signature (bad, stale, unsigned) and timeout tests on both adapters
 - [ ] Checks: gofmt, vet, golangci-lint, `go test -race`; Gitleaks, Trivy, actionlint, Hadolint; frontend lint/tsc/build
 - [ ] Security reviews (built-in and Sentry) and the spec-compliance review
 - [ ] Push, open the PR, changelog, watch CI, merge
