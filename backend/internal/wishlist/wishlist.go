@@ -115,8 +115,7 @@ func (s *Service) add(w http.ResponseWriter, r *http.Request) {
 	}
 	productID, err := uuid.Parse(req.ProductID)
 	if err != nil {
-		httpserver.WriteError(w, r, http.StatusBadRequest, httpserver.CodeValidationFailed,
-			map[string]any{"fields": []string{"productId"}})
+		httpserver.WriteError(w, r, http.StatusBadRequest, httpserver.CodeValidationFailed, badField("productId"))
 		return
 	}
 	active, err := s.products.IsActive(r.Context(), productID)
@@ -185,8 +184,7 @@ func (s *Service) remove(w http.ResponseWriter, r *http.Request) {
 	user, _ := auth.UserFrom(r.Context())
 	productID, err := uuid.Parse(r.PathValue("product_id"))
 	if err != nil {
-		httpserver.WriteError(w, r, http.StatusBadRequest, httpserver.CodeValidationFailed,
-			map[string]any{"fields": []string{"product_id"}})
+		httpserver.WriteError(w, r, http.StatusBadRequest, httpserver.CodeValidationFailed, badField("product_id"))
 		return
 	}
 	s.withConn(w, r, func(conn *pgxpool.Conn) error {
@@ -197,6 +195,12 @@ func (s *Service) remove(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	})
+}
+
+// badField is the VALIDATION_FAILED details for one malformed field
+// (api-conventions.md §2).
+func badField(name string) map[string]any {
+	return map[string]any{"fields": []map[string]string{{"field": name, "reason": "format"}}}
 }
 
 // withConn takes a pooled connection (503 when none frees up in time, edge

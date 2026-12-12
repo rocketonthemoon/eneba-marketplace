@@ -306,10 +306,14 @@ func TestAddRejectsUnknownInactiveAndMalformed(t *testing.T) {
 		want(t, e.do(http.MethodPost, "/api/wishlist", body, c), http.StatusBadRequest, httpserver.CodeValidationFailed)
 	}
 	d := want(t, e.add(c, "nope"), http.StatusBadRequest, httpserver.CodeValidationFailed)
-	if fmt.Sprint(d["fields"]) != "[productId]" {
-		t.Errorf("details = %v, want fields [productId]", d)
+	// api-conventions.md §2: { "fields": [{ "field": ..., "reason": "format" }] }
+	if fmt.Sprint(d["fields"]) != "[map[field:productId reason:format]]" {
+		t.Errorf("details = %v, want fields [{productId format}]", d)
 	}
-	want(t, e.remove(c, "nope"), http.StatusBadRequest, httpserver.CodeValidationFailed)
+	d = want(t, e.remove(c, "nope"), http.StatusBadRequest, httpserver.CodeValidationFailed)
+	if fmt.Sprint(d["fields"]) != "[map[field:product_id reason:format]]" {
+		t.Errorf("DELETE details = %v, want fields [{product_id format}]", d)
+	}
 	if got := e.list(c); len(got) != 0 {
 		t.Errorf("wishlist = %v, want empty", got)
 	}
