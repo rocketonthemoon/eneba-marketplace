@@ -124,6 +124,9 @@ func (s *Stripe) ExpireSession(ctx context.Context, id string) (Session, error) 
 // check is skipped: the signature still proves the sender, we read only
 // stable fields, and an account upgrade must not turn every webhook into 403.
 func (s *Stripe) VerifyWebhook(payload []byte, header string) (Event, error) {
+	if s.webhookSecret == "" {
+		return Event{}, ErrInvalidSignature // anyone can sign with an empty key
+	}
 	ev, err := webhook.ConstructEventWithOptions(payload, header, s.webhookSecret, webhook.ConstructEventOptions{
 		Tolerance:                SignatureTolerance,
 		IgnoreAPIVersionMismatch: true,

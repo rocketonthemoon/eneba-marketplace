@@ -108,8 +108,12 @@ func SignatureHeader(secret string, at time.Time, payload []byte) string {
 
 // verifySignature checks a Stripe-Signature header on the raw body, the way
 // Stripe's own webhook.ConstructEvent does: any v1 entry may match, in
-// constant time, and the timestamp may be at most `tolerance` old.
+// constant time, and the timestamp may be at most `tolerance` old. With no
+// secret configured nothing verifies.
 func verifySignature(secret string, payload []byte, header string, tolerance time.Duration, now time.Time) error {
+	if secret == "" {
+		return ErrInvalidSignature // anyone can sign with an empty key
+	}
 	var ts int64
 	var sigs [][]byte
 	haveTS := false

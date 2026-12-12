@@ -2,7 +2,9 @@ package payment
 
 import (
 	"context"
+	"errors"
 	"testing"
+	"time"
 )
 
 func TestMockContract(t *testing.T) {
@@ -46,5 +48,19 @@ func TestMockEventsPassStripeVerification(t *testing.T) {
 	mine, err := m.VerifyWebhook(body, header)
 	if err != nil || *mine.Session != *ev.Session {
 		t.Fatalf("mock and Stripe decode differently: %+v vs %+v (%v)", mine.Session, ev.Session, err)
+	}
+}
+
+// An empty secret would make signatures forgeable, so it verifies nothing.
+func TestEmptyWebhookSecretRejectsEverything(t *testing.T) {
+	s := Session{ID: "cs_1", OrderID: "o", Status: SessionComplete, Paid: true, AmountTotalCents: 1, Currency: "eur"}
+	body, header := signed(t, "", "evt_empty", EventSessionCompleted, s, time.Now())
+	for name, p := range map[string]Provider{
+		"mock":   NewMock(""),
+		"stripe": NewStripe(StripeConfig{SecretKey: "sk_test_unused"}),
+	} {
+		if _, err := p.VerifyWebhook(body, header); !errors.Is(err, ErrInvalidSignature) {
+			t.Errorf("%s: err = %v, want ErrInvalidSignature", name, err)
+		}
 	}
 }
