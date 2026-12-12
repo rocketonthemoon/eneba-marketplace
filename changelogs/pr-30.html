@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #30 — Cart, checkout and return page</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #30 — Cart, checkout and return page</h1>
+  <p class="meta">2026-12-12 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/30">GitHub PR #30</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-30.md"><code>pr-plans/pr-30.md</code></a> · Roadmap PR 15 · <span class="pill">frontend</span> <span class="pill">backend (dev)</span></p>
+
+  <h2>Why</h2>
+  <p>Until now the browser could browse but not buy. This PR lets a buyer go from cart to payment and back. With the mock provider, the whole purchase also works on a laptop, without Stripe.</p>
+
+  <h2>What changed</h2>
+  <table>
+    <tr><th>Area</th><th>Change</th></tr>
+    <tr><td>Cart (<code>features/cart</code>)</td><td>Kept in the browser per signed-in user and merged by product. A line holds up to 10, or the stock left (“Only X left”), and the cart holds up to 50 products. Prices and stock are re-checked with <code>GET /api/products?ids=</code>, and “Proceed to checkout” waits until every line can be bought.</td></tr>
+    <tr><td><code>shared/cart</code></td><td>A small interface the header badge and the “Add to cart” buttons use. <code>features/cart</code> provides it, the same way <code>features/auth</code> provides <code>shared/session</code>.</td></tr>
+    <tr><td>Checkout page</td><td>The order summary, the mandatory EU withdrawal waiver, and one click on “Pay now”. Each error code gets its own message: price changed, out of stock, product gone, too many pending orders, already finalized, and payment service down.</td></tr>
+    <tr><td>Idempotency-Key</td><td>Kept in session storage. A network retry reuses it. A 4xx, a 503, a cart change or the redirect makes a new one (orders.md §3).</td></tr>
+    <tr><td>Return page</td><td><code>/orders/:id/confirmation</code> polls the order every 2 s for 60 s. It shows success, processing, cancelled, expired, “preparing by hand”, and the timeout and not-found views, always with a link to the orders page. It empties the cart only for the order this tab just paid for.</td></tr>
+    <tr><td>Dev mock payment page</td><td><code>/api/dev/mock-checkout/{session}</code>, with Pay and Cancel, for the buyer's own order only. Pay sends the signed <code>checkout.session.completed</code> event through our own webhook handler. It exists only with <code>PAYMENT_PROVIDER=mock</code>, which production refuses.</td></tr>
+    <tr><td>Cleanup</td><td>The prototype cart, promo code and fake Stripe order leave <code>AppContext</code>. <code>CartCheckoutPages.tsx</code> is split into the cart, checkout and confirmation pages. The prototype reveal page moves to <code>features/orders</code> until roadmap PR 18.</td></tr>
+    <tr><td>Specs</td><td>orders.md §6 (cart rule and timeout views), US-4.1, US-4.2 and US-4.6, edge cases, api-conventions (checkout retry rule, mock routes), Payment-provider.md §4, operations, project-structure.</td></tr>
+  </table>
+
+  <h2>One purchase with the mock provider</h2>
+  <pre class="mermaid">
+sequenceDiagram
+  participant B as Browser
+  participant A as API
+  participant M as Mock payment page
+  B->>A: POST /api/orders/checkout (Idempotency-Key)
+  A-->>B: 201 orderId + checkoutUrl
+  B->>M: open the checkout URL
+  M->>A: Pay: signed checkout.session.completed (in-process webhook)
+  A-->>M: 200, order COMPLETED
+  M-->>B: 303 to /orders/:id/confirmation
+  loop every 2 s, up to 60 s
+    B->>A: GET /api/orders/:id
+  end
+  B->>B: COMPLETED for this tab's order, so empty the cart
+  </pre>
+
+  <h2>Screenshots</h2>
+  <figure class="shot"><img src="screenshots/pr-30/01-cart.png" alt="1. The cart: two products, the latest prices, the total."><figcaption>1. The cart: two products, the latest prices, the total.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-30/02-cart-stock-cap.png" alt="2. Stock cap: only 4 keys left, so “+” stops at 4 and says “Only 4 left” (US-4.1)."><figcaption>2. Stock cap: only 4 keys left, so “+” stops at 4 and says “Only 4 left” (US-4.1).</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-30/03-cart-stock-dropped.png" alt="3. Stock dropped after adding: “Only 2 available”, and Proceed waits until the line is fixed (US-4.2)."><figcaption>3. Stock dropped after adding: “Only 2 available”, and Proceed waits until the line is fixed (US-4.2).</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-30/04-checkout-waiver.png" alt="4. Checkout: “Pay now” stays disabled until the withdrawal waiver is ticked."><figcaption>4. Checkout: “Pay now” stays disabled until the withdrawal waiver is ticked.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-30/05-checkout-price-changed.png" alt="5. A price changed on the server: 409 PRICE_CHANGED, the cart takes the new price, and the next click uses a new Idempotency-Key."><figcaption>5. A price changed on the server: 409 PRICE_CHANGED, the cart takes the new price, and the next click uses a new Idempotency-Key.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-30/06-mock-payment-page.png" alt="6. The dev mock payment page (only with PAYMENT_PROVIDER=mock)."><figcaption>6. The dev mock payment page (only with PAYMENT_PROVIDER=mock).</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-30/07-confirmation-success.png" alt="7. After Pay: the signed webhook completes the order, and the cart is emptied."><figcaption>7. After Pay: the signed webhook completes the order, and the cart is emptied.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-30/08-confirmation-cancelled.png" alt="8. After Cancel: the cart is kept."><figcaption>8. After Cancel: the cart is kept.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-30/09-confirmation-processing.png" alt="9. Still PENDING: the page keeps polling every 2 s."><figcaption>9. Still PENDING: the page keeps polling every 2 s.</figcaption></figure>
+
+  <h2>Checks</h2>
+  <ul>
+    <li>Backend tests written first, on real Postgres: the page shows the order and both buttons; Pay completes the order once (a second Pay gives the same redirect); Cancel keeps it pending; another buyer, a signed-out visitor and an unknown session are all refused.</li>
+    <li>A real browser run with the mock provider: 14 of 14 checks passed with no page errors. The run covered the stock cap, the stock drop, the waiver, the price change with a new key, Pay, Cancel, processing, and an old order's page leaving a newer cart alone.</li>
+    <li><code>gofmt</code>, golangci-lint and <code>go test -race ./...</code> pass. Frontend lint, <code>tsc</code> and the build pass. Gitleaks, Trivy and Hadolint are clean.</li>
+    <li>Security reviews (built-in and Sentry): no high-confidence findings.</li>
+    <li>Spec-compliance review: the first pass found three behaviour gaps and found specs that did not yet record what the code does. The gaps: a 503 was retried with the same key, the cart did not cap a line at stock, and an old order's page emptied the cart. All were fixed, and the re-check passed.</li>
+    <li>The user approved the screenshots before the push.</li>
+  </ul>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>
