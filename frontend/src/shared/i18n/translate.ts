@@ -40,3 +40,17 @@ export function formatDate(iso: string, lang: Lang): string | null {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? null : DATE_FORMATS[lang].format(date);
 }
+
+/** The plural forms the dictionaries hold: English uses one and other; Lithuanian also few. */
+export type PluralForm = 'one' | 'few' | 'other';
+
+const PLURAL_RULES: Record<Lang, Intl.PluralRules> = {
+  en: new Intl.PluralRules('en'),
+  lt: new Intl.PluralRules('lt'),
+};
+
+/** Which plural form a whole count takes: 1 prekė, 2 prekės, 10 prekių. */
+export function pluralForm(lang: Lang, count: number): PluralForm {
+  const form = PLURAL_RULES[lang].select(count);
+  return form === 'one' || form === 'few' ? form : 'other';
+}

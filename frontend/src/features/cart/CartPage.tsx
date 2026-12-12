@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from '@/shared/i18n/router';
 import type { CartLine } from '@/shared/cart/cart';
+import { useI18n } from '@/shared/i18n/i18n';
 import { CheckoutLayout } from '@/shared/layout/CheckoutLayout';
 import { formatCents } from '@/shared/money/money';
 import { useCartEditor } from './CartProvider';
@@ -18,13 +19,12 @@ const qtyButton = {
 
 /** The warning under a line that can't be bought as it is (US-4.2). */
 export function StatusBadge({ status }: { status: LineStatus }) {
+  const { t } = useI18n();
   if (status.kind === 'ok') return null;
   const text =
     status.kind === 'short'
-      ? `Only ${status.available} available`
-      : status.kind === 'outOfStock'
-        ? 'Out of stock — remove to proceed'
-        : 'No longer available — remove to proceed';
+      ? t('cart.onlyAvailable', { count: status.available })
+      : t(status.kind === 'outOfStock' ? 'cart.outOfStockLine' : 'cart.goneLine');
   return (
     <span role="status" style={{ fontSize: 12, fontWeight: 800, color: 'var(--color-danger-bright)' }}>
       {text}
@@ -44,28 +44,29 @@ export function CartPage() {
   const { lines, count, setQuantity, remove } = useCartEditor();
   const [reload, setReload] = useState(0);
   const latest = useLatest(reload);
+  const { t } = useI18n();
   const statuses = statusesOf(lines, latest);
   const blocked = !statuses || [...statuses.values()].some((s) => s.kind !== 'ok');
 
   return (
     <CheckoutLayout step={1}>
       <div className="eneba-container" style={{ paddingTop: 28, paddingBottom: 48, gap: 20 }}>
-        <h1 style={{ fontSize: 26, fontWeight: 800, margin: 0 }}>Your shopping cart ({count})</h1>
+        <h1 style={{ fontSize: 26, fontWeight: 800, margin: 0 }}>{t('cart.title', { count })}</h1>
 
         {lines.length === 0 ? (
           <div className="eneba-panel" style={{ alignItems: 'center', textAlign: 'center', padding: 40 }}>
-            <span style={{ fontSize: 18, fontWeight: 800 }}>Your cart is empty</span>
-            <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Browse deals and add digital keys to continue.</span>
-            <Link to="/store" className="eneba-btn-primary" style={{ width: 200, height: 44 }}>Browse Store</Link>
+            <span style={{ fontSize: 18, fontWeight: 800 }}>{t('cart.empty')}</span>
+            <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{t('cart.emptyHint')}</span>
+            <Link to="/store" className="eneba-btn-primary" style={{ width: 200, height: 44 }}>{t('cart.browseStore')}</Link>
           </div>
         ) : (
           <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
             <div style={{ flex: 1, minWidth: 300, display: 'flex', flexDirection: 'column', gap: 12 }}>
               {latest.status === 'error' && (
                 <div className="eneba-panel" role="alert" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                  <span style={{ fontSize: 13 }}>We couldn't check the latest prices and stock.</span>
+                  <span style={{ fontSize: 13 }}>{t('cart.checkFailed')}</span>
                   <button type="button" className="eneba-btn-outline" style={{ width: 110, height: 36 }} onClick={() => setReload((n) => n + 1)}>
-                    Try again
+                    {t('common.tryAgain')}
                   </button>
                 </div>
               )}
@@ -94,13 +95,13 @@ export function CartPage() {
                       )}
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <button type="button" aria-label={`One fewer ${line.title}`} disabled={line.quantity <= 1} onClick={() => setQuantity(line.productId, line.quantity - 1, available)} style={qtyButton}>-</button>
-                      <span style={{ minWidth: 20, textAlign: 'center', fontWeight: 800 }} aria-label="Quantity">{line.quantity}</span>
-                      <button type="button" aria-label={`One more ${line.title}`} disabled={line.quantity >= max} onClick={() => setQuantity(line.productId, line.quantity + 1, available)} style={qtyButton}>+</button>
+                      <button type="button" aria-label={t('cart.oneFewer', { title: line.title })} disabled={line.quantity <= 1} onClick={() => setQuantity(line.productId, line.quantity - 1, available)} style={qtyButton}>-</button>
+                      <span style={{ minWidth: 20, textAlign: 'center', fontWeight: 800 }} aria-label={t('cart.quantity')}>{line.quantity}</span>
+                      <button type="button" aria-label={t('cart.oneMore', { title: line.title })} disabled={line.quantity >= max} onClick={() => setQuantity(line.productId, line.quantity + 1, available)} style={qtyButton}>+</button>
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                       <span style={{ fontSize: 18, fontWeight: 800 }}>{formatCents(line.unitPriceCents * line.quantity)}</span>
-                      <button type="button" onClick={() => remove(line.productId)} style={{ background: 'transparent', border: 'none', color: 'var(--color-danger-bright)', fontSize: 12, fontWeight: 800 }}>Remove</button>
+                      <button type="button" onClick={() => remove(line.productId)} style={{ background: 'transparent', border: 'none', color: 'var(--color-danger-bright)', fontSize: 12, fontWeight: 800 }}>{t('cart.remove')}</button>
                     </div>
                   </div>
                 );
@@ -108,19 +109,19 @@ export function CartPage() {
             </div>
 
             <aside className="eneba-sidebar-col" style={{ width: 350, flexShrink: 0, backgroundColor: 'var(--color-bg-tile)', padding: 22, boxShadow: 'var(--shadow-tile)', display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>Order summary</h2>
+              <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>{t('cart.summary')}</h2>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
                 <span>{count} {count === 1 ? 'key' : 'keys'}</span><span>{formatCents(totalCents(lines))}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: '1px solid var(--color-border-subtle)', paddingTop: 12 }}>
-                <span style={{ fontSize: 15, fontWeight: 800 }}>Total</span>
+                <span style={{ fontSize: 15, fontWeight: 800 }}>{t('cart.total')}</span>
                 <span style={{ fontSize: 24, fontWeight: 800 }}>{formatCents(totalCents(lines))}</span>
               </div>
               <button type="button" className="eneba-btn-primary" style={{ height: 44 }} disabled={blocked} onClick={() => navigate('/checkout')}>
-                Proceed to checkout
+                {t('cart.proceed')}
               </button>
               {statuses && blocked && (
-                <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Fix the marked lines to continue.</span>
+                <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{t('cart.fixLines')}</span>
               )}
             </aside>
           </div>

@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from '@/shared/i18n/router';
 import { ApiError } from '@/shared/api/client';
+import type { MessageKey } from '@/shared/i18n/en';
+import { useI18n } from '@/shared/i18n/i18n';
+import { pluralForm } from '@/shared/i18n/translate';
 import { StoreFooterFull } from '@/shared/layout/Footer';
 import { StoreHeader } from '@/shared/layout/Header';
 import { discountPercent } from '@/shared/money/money';
@@ -12,11 +15,11 @@ import { useWishlist } from './WishlistProvider';
 
 type WishlistSort = 'recent' | 'price-asc' | 'price-desc' | 'discount';
 
-const SORTS: { id: WishlistSort; label: string }[] = [
-  { id: 'recent', label: 'Recently added' },
-  { id: 'price-asc', label: 'Price: Low → High' },
-  { id: 'price-desc', label: 'Price: High → Low' },
-  { id: 'discount', label: 'Biggest discount' },
+const SORTS: { id: WishlistSort; label: MessageKey }[] = [
+  { id: 'recent', label: 'wishlist.sort.recent' },
+  { id: 'price-asc', label: 'wishlist.sort.priceAsc' },
+  { id: 'price-desc', label: 'wishlist.sort.priceDesc' },
+  { id: 'discount', label: 'wishlist.sort.discount' },
 ];
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; items: WishlistItem[] };
@@ -34,6 +37,7 @@ function sortItems(items: WishlistItem[], sort: WishlistSort): WishlistItem[] {
 
 /** /wishlist (US-3.3): saved products, deactivated ones already left out by the API. */
 export function WishlistPage() {
+  const { lang, t } = useI18n();
   const { removed } = useWishlist();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [sort, setSort] = useState<WishlistSort>('recent');
@@ -64,20 +68,20 @@ export function WishlistPage() {
       <section className="eneba-section" style={{ paddingTop: 32, paddingBottom: 40, backgroundColor: 'var(--color-bg-primary)' }}>
         <div className="eneba-container" style={{ gap: 20 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-            <h1 style={{ fontSize: 'var(--fs-26)', fontWeight: 800, margin: 0, color: 'var(--color-text)' }}>Wishlist</h1>
+            <h1 style={{ fontSize: 'var(--fs-26)', fontWeight: 800, margin: 0, color: 'var(--color-text)' }}>{t('wishlist.title')}</h1>
             {load.status === 'ready' && items.length > 0 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-                  {items.length} {items.length === 1 ? 'product' : 'products'}
+                  {t(`wishlist.count.${pluralForm(lang, items.length)}` as const, { count: items.length })}
                 </span>
                 <select
-                  aria-label="Sort wishlist"
+                  aria-label={t('wishlist.sortLabel')}
                   value={sort}
                   onChange={(e) => setSort(e.target.value as WishlistSort)}
                   style={{ height: 40, padding: '0 10px', backgroundColor: 'var(--color-bg-card)', border: '1px solid var(--color-border-subtle)', color: '#fff', fontSize: 13, fontWeight: 800 }}
                 >
                   {SORTS.map((s) => (
-                    <option key={s.id} value={s.id}>{s.label}</option>
+                    <option key={s.id} value={s.id}>{t(s.label)}</option>
                   ))}
                 </select>
               </div>
@@ -92,18 +96,18 @@ export function WishlistPage() {
             </div>
           ) : load.status === 'error' ? (
             <div className="eneba-panel" style={{ alignItems: 'center', textAlign: 'center', padding: 36, gap: 12 }}>
-              <span style={{ fontSize: 18, fontWeight: 800 }}>We couldn't load your wishlist</span>
+              <span style={{ fontSize: 18, fontWeight: 800 }}>{t('wishlist.loadFailed')}</span>
               <button type="button" className="eneba-btn-primary" style={{ width: 160, height: 40 }} onClick={() => { setLoad({ status: 'loading' }); setAttempt((n) => n + 1); }}>
-                Try again
+                {t('common.tryAgain')}
               </button>
             </div>
           ) : items.length === 0 ? (
             <div className="eneba-panel" style={{ alignItems: 'center', textAlign: 'center', padding: 48, gap: 12 }}>
               <HeartIcon size={34} />
-              <span style={{ fontSize: 20, fontWeight: 800 }}>Your wishlist is empty</span>
-              <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Tap the heart on any product to save it here.</span>
+              <span style={{ fontSize: 20, fontWeight: 800 }}>{t('wishlist.empty')}</span>
+              <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{t('wishlist.emptyHint')}</span>
               <Link to="/store" className="eneba-btn-primary" style={{ width: 180, height: 40 }}>
-                Browse the store
+                {t('wishlist.browse')}
               </Link>
             </div>
           ) : (
