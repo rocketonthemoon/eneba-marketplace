@@ -148,6 +148,7 @@ CSRF means another website tricking a signed-in buyer's browser into sending a r
 |:--|:--|:--|
 | Authorization code flow with **PKCE** (`S256`) and an OIDC **`nonce`** | Both generated per sign-in | A stolen authorization code or a replayed ID token is useless |
 | `state` cookie | Random, signed with `OAUTH_STATE_SECRET`, `HttpOnly`, `Secure`, `SameSite=Lax`, 5-minute life, **single use** — cleared in the callback | Stops login CSRF ([edge-cases.md 1.2](./edge-cases.md)) |
+| ID token checks | Issuer is Google, audience is our client id (and `azp` when present), not expired, `nonce` matches, `sub` and `email` present. The signature is not checked against Google's keys: the token comes straight from Google's token endpoint over TLS in our own code exchange, which OpenID Connect Core §3.1.3.7 accepts instead. Any failure → `/login?error=oauth_failed` | A token for another app, a replayed one or a stale one is useless |
 | `email_verified` must be `true` | Otherwise `/login?error=oauth_failed` | An unverified email could belong to someone else |
 | Accounts are linked by **Google `sub`**, never by email | `oauth_accounts (provider, provider_user_id)` | Emails change and can be reassigned |
 | New `sub` whose email already belongs to another user | Refuse: `/login?error=oauth_failed`, log it. **Never merge accounts by email** | Merging by email is a classic account-takeover path |

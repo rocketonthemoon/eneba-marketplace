@@ -16,7 +16,7 @@ We're building a digital goods marketplace on **free-tier infrastructure** for a
 | :--- | :--- | :--- |
 | **Frontend** | React + TypeScript (Vite SPA) | Fast dev cycle, type safety, deployed as a static site on Render Free |
 | **Backend** | Go | Low memory footprint fits Render's 512 MB free tier; compiles to a single binary |
-| **Auth** | `markbates/goth` (Google OAuth) | Simple OAuth library — no custom password storage needed |
+| **Auth** | `golang.org/x/oauth2` (Google sign-in) | Small official library with built-in PKCE; no custom password storage. Chosen over `goth`, which has no PKCE, nonce or `email_verified` check for Google ([api-conventions.md §4](./api-conventions.md)) |
 | **Database** | PostgreSQL (Render Free) | Reliable, supports row-level locking for atomic key reservation |
 | **Caching** | Deferred (`go-redis` later) | Not needed at MVP traffic levels — query Postgres directly |
 | **Storage** | Cloudflare R2 (Free Tier) | 10 GB free, zero egress fees — ideal for product images and backups |

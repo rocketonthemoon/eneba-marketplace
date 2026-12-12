@@ -26,6 +26,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/auth"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/config"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database/migrate"
@@ -127,7 +128,19 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	}
 	defer pool.Close()
 
+	authService, err := auth.New(pool, auth.Config{
+		ClientID:     cfg.GoogleClientID,
+		ClientSecret: cfg.GoogleClientSecret,
+		CallbackURL:  cfg.OAuthCallbackURL,
+		StateSecret:  cfg.OAuthStateSecret,
+		Logger:       logger,
+	})
+	if err != nil {
+		return err
+	}
+
 	rt := httpserver.NewRouter()
+	authService.Register(rt)
 	rt.HandleFunc("GET /healthz", health.Live)
 	rt.Handle("GET /readyz", health.Ready(pool))
 	diag.Register(rt) // temporary: removed after the live Render checks (with PR 19)

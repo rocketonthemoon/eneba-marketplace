@@ -11,7 +11,7 @@ This is an internship project with a fixed timeline. Building the full marketpla
 | Layer | Choice | Notes |
 |:------|:-------|:------|
 | Frontend | React + TypeScript SPA | Render Free Static Site |
-| Backend | Go (`net/http` / `chi`, `pgx/v5`, `goth`) | Render Free Web Service |
+| Backend | Go (`net/http` / `chi`, `pgx/v5`, `golang.org/x/oauth2`) | Render Free Web Service |
 | Database | PostgreSQL | Render Free Tier (nightly backups are a stretch goal) |
 | Storage | Cloudflare R2 Free | Product cover images (seeded). Avatars come from Google; no uploads in the MVP |
 | Cache | None | Direct indexed Postgres queries are enough for MVP traffic |
@@ -24,7 +24,7 @@ This is an internship project with a fixed timeline. Building the full marketpla
 
 | Area | In scope (build completely) | Out of scope (deferred) |
 |:-----|:---------------------------|:-----------------------|
-| **Auth** | Google OAuth via `goth`, Postgres sessions, guarded routes | MFA/TOTP, multi-provider linking, login history |
+| **Auth** | Google OAuth via `golang.org/x/oauth2`, Postgres sessions, guarded routes | MFA/TOTP, multi-provider linking, login history |
 | **Catalog** | Browse/search/filter games, DLCs, gift cards, e-gifts; live stock count; R2 cover images | Merchant-submitted offers, competing multi-seller pricing |
 | **Wishlist** | Persistent wishlist synced to Postgres | Price-drop alerts, notification emails |
 | **Cart & Checkout** | Cart → atomic checkout with idempotency key, EU withdrawal waiver, key reservation (15 min TTL) | Store credit / wallet top-ups, cashback, Enebium points |
@@ -116,7 +116,7 @@ Each milestone is split into small PRs in [implementation.md](./implementation.m
 ### 2. Auth + Catalog + Wishlist
 > Users can sign in and browse
 
-- `goth` Google OAuth → Postgres sessions → auth middleware
+- Google OAuth (`golang.org/x/oauth2`) → Postgres sessions → auth middleware
 - `GET /api/products`, `GET /api/products/:slug` with search/filter/sort
 - `GET/POST/DELETE /api/wishlist`
 - Wire React pages: Home, Store, Product Detail, Wishlist (with skeleton loaders)

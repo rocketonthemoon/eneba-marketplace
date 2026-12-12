@@ -46,6 +46,15 @@ services:
         value: "1"
       - key: KEY_HASH_SECRET
         sync: false
+      # Google sign-in (api-conventions.md §4); the OAuth app is made with roadmap PR 19.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: OAUTH_STATE_SECRET # openssl rand -base64 32
+        sync: false
+      - key: OAUTH_CALLBACK_URL # https://<frontend>/api/auth/google/callback
+        sync: false
 
   # Frontend: the Vite SPA as a static site.
   - type: web
