@@ -245,7 +245,7 @@ Database schema (9 MVP tables), migration runner, seed CLI, health check endpoin
 
 ### Phase 2 — Auth, catalog & wishlist
 
-Google OAuth via `goth`, cookie sessions in Postgres, auth middleware, product listing/detail/search endpoints, wishlist sync. Connect the React frontend to real API data.
+Google OAuth via `golang.org/x/oauth2`, cookie sessions in Postgres, auth middleware, product listing/detail/search endpoints, wishlist sync. Connect the React frontend to real API data.
 
 ### Phase 3 — Checkout & payments
 

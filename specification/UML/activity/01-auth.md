@@ -18,7 +18,8 @@ flowchart TD
     oauthCb[Google redirects to<br/>/api/auth/google/callback]
     cbErr{Callback returned an error<br/>or network failed?}
     failed[Redirect to /login?error=oauth_failed<br/>show friendly message]
-    state{state matches cookie,<br/>PKCE and nonce check out,<br/>email_verified = true?}
+    state{State cookie present, signed,<br/>unexpired and matching?<br/>It is cleared either way}
+    token{Code exchange with the PKCE verifier works,<br/>ID token: issuer, audience, expiry,<br/>nonce match, email_verified = true?}
     retry[Redirect to /login?error=try_again]
     lookup[Look up oauth_accounts by<br/>provider + provider_user_id]
     exists{Account exists?}
@@ -37,11 +38,13 @@ flowchart TD
 
     start --> redirect --> consent
     consent -- No --> failed
-    consent -- Yes --> oauthCb --> cbErr
-    cbErr -- Yes --> failed --> stop1
-    cbErr -- No --> state
+    consent -- Yes --> oauthCb --> state
     state -- No --> retry --> stop1
-    state -- Yes --> lookup --> exists
+    state -- Yes --> cbErr
+    cbErr -- Yes --> failed --> stop1
+    cbErr -- No --> token
+    token -- No --> failed
+    token -- Yes --> lookup --> exists
     exists -- No, first sign-in --> emailTaken
     emailTaken -- Yes, never merge by email --> failed
     emailTaken -- No --> create --> link --> session
@@ -57,7 +60,7 @@ flowchart TD
     classDef ext fill:#fef3c7,stroke:#b45309,color:#0f172a
     classDef err fill:#fee2e2,stroke:#b91c1c,color:#0f172a
     class start,consent buyer
-    class redirect,cbErr,state,lookup,exists,emailTaken,create,link,emailChanged,updEmail,banned,session,cookie,back api
+    class redirect,cbErr,state,token,lookup,exists,emailTaken,create,link,emailChanged,updEmail,banned,session,cookie,back api
     class oauthCb ext
     class failed,retry,suspended err
 ```

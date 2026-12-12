@@ -19,38 +19,37 @@ sequenceDiagram
 
     Buyer->>SPA: Click "Sign in with Google"
     SPA->>API: GET /api/auth/google
-    API-->>SPA: 302 to Google + Set-Cookie oauth_state (5 min TTL)
+    API-->>SPA: 302 to Google + Set-Cookie __Host-oauth (signed: state, PKCE verifier, nonce, return path · 5 min)
     SPA->>Google: Consent screen
     Buyer->>Google: Grant or deny consent
 
-    alt Consent denied or Google error
-        Google->>API: GET /api/auth/google/callback?error=...
+    Google->>API: GET /api/auth/google/callback?code&state (or ?error=...)
+    Note over API: Clear the state cookie (single use)
+    alt state missing, expired, badly signed or not matching the cookie
+        API-->>SPA: 302 /login?error=try_again
+    else Consent denied or Google error
         API-->>SPA: 302 /login?error=oauth_failed
     else Consent granted
-        Google->>API: GET /api/auth/google/callback?code&state
-        alt state does not match cookie
-            API-->>SPA: 302 /login?error=try_again
-        else state OK
-            API->>Google: Exchange code for profile (goth)
-            Google-->>API: sub, email, name, avatar
-            API->>DB: SELECT oauth_accounts WHERE provider=google AND provider_user_id=sub
-            alt First sign-in
-                API->>DB: INSERT users (role=USER, language=en, full_name, email, avatar_url)
-                API->>DB: INSERT oauth_accounts
-            else Returning user
-                opt Email changed at Google
-                    API->>DB: UPDATE users SET email
-                end
+        API->>Google: Exchange code + PKCE verifier (golang.org/x/oauth2)
+        Google-->>API: ID token: sub, email, email_verified, name, picture, nonce
+        Note over API: Check issuer, audience, expiry, nonce, email_verified<br/>(any failure → 302 /login?error=oauth_failed)
+        API->>DB: SELECT oauth_accounts WHERE provider=google AND provider_user_id=sub
+        alt First sign-in
+            API->>DB: INSERT users (role=USER, language=en, full_name, email, avatar_url)
+            API->>DB: INSERT oauth_accounts
+        else Returning user
+            opt Email changed at Google
+                API->>DB: UPDATE users SET email
             end
-            alt users.banned_at is set
-                API-->>SPA: 302 /login?error=account_suspended (no session)
-            else Not banned
-                API->>DB: INSERT sessions (SHA-256 of session id, session_version, expires_at = now + 30 days)
-                API-->>SPA: 302 to original page + Set-Cookie (HttpOnly, Secure, SameSite=Lax)
-                SPA->>API: GET /api/auth/me
-                API-->>SPA: 200 user profile
-                SPA-->>Buyer: Signed-in UI
-            end
+        end
+        alt users.banned_at is set
+            API-->>SPA: 302 /login?error=account_suspended (no session)
+        else Not banned
+            API->>DB: DELETE the browser's previous session (if any), then INSERT sessions (SHA-256 of session id, session_version, expires_at = now + 30 days)
+            API-->>SPA: 302 to original page + Set-Cookie (HttpOnly, Secure, SameSite=Lax)
+            SPA->>API: GET /api/auth/me
+            API-->>SPA: 200 user profile
+            SPA-->>Buyer: Signed-in UI
         end
     end
 ```

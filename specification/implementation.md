@@ -183,7 +183,7 @@ PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result
 | **Covers** | US-1.1–1.3; edge cases 1.1, 1.2, 1.5, 1.6; [api-conventions.md §3–4](./api-conventions.md) (PKCE, nonce, `email_verified`, no merging by email, `__Host-session`, 90-day cap, fresh session per sign-in, safe return path) |
 | **Tests first** | Callback creates the user and session; state mismatch is rejected; unverified email is rejected; a new Google id with an existing email is refused; expired, over-90-day, version-bumped or banned sessions → 401; logout deletes the session; `return_to=//evil.example` falls back to `/` |
 | **Depends on** | 3 (merge order; built against a fake Google, and the real callback URL and cookie check come with PR 19) |
-| **New dependencies** | `goth` (already in the locked stack, [scope.md](./scope.md)) |
+| **New dependencies** | `golang.org/x/oauth2` (replaces `goth`, decision of 2026-12-12: `goth` can't do PKCE, the nonce or the `email_verified` check that §4 requires) |
 | **Done when** | `/api/auth/google`, the callback, `/api/auth/me` and logout work locally and on Render |
 
 ### PR 7 — Catalog backend
