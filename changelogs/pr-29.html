@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #29 — Orders and key reveal backend</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #29 — Orders and key reveal backend</h1>
+  <p class="meta">2026-12-12 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/29">GitHub PR #29</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-29.md"><code>pr-plans/pr-29.md</code></a> · Roadmap PR 16 · <span class="pill">backend</span></p>
+
+  <h2>Why</h2>
+  <p>A buyer who paid needs to see their orders and get their keys. The checkout return page (roadmap PR 15, built next) also needs <code>GET /api/orders/:id</code> to poll. That is why this PR comes first, as the user chose.</p>
+
+  <h2>What changed</h2>
+  <table>
+    <tr><th>Area</th><th>Change</th></tr>
+    <tr><td><code>GET /api/orders</code></td><td>The buyer's orders, newest first. Pages use a keyset cursor on <code>created_at, id</code>, so two orders created at the same moment are never skipped or repeated. <code>per_page</code> defaults to 20 and is capped at 50. <code>itemCount</code> is the number of keys bought.</td></tr>
+    <tr><td><code>GET /api/orders/:id</code></td><td>One order with its lines (product, quantity, price, <code>revealed</code>). It never includes codes. The limit is 120 a minute per user, so the return page can poll every 2 s.</td></tr>
+    <tr><td><code>POST /api/orders/:id/keys/reveal</code></td><td>Decrypts every key of one line, every time. <code>revealed_at</code> is stamped only the first time. Each reveal writes one audit log line without the codes. The limit is 10 a minute per user.</td></tr>
+    <tr><td>Someone else's order</td><td><code>404 ORDER_NOT_FOUND</code>, exactly like an unknown order, so nobody learns that the order exists</td></tr>
+    <tr><td>A key that won't decrypt</td><td>The whole line fails with <code>500</code> and an alert that names the key id, never a code. Nothing is stamped.</td></tr>
+    <tr><td><code>cmd/api</code></td><td>Builds the key vault from the key secrets. <code>orders.New</code> refuses to start without the vault or the cover URL function.</td></tr>
+    <tr><td>Specs</td><td>The roadmap now builds PR 16 before PR 15. Also written into the specs: <code>itemCount</code>, reveal's <code>400 VALIDATION_FAILED</code>, <code>completedAt</code> being null until the order completes, the <code>per_page</code> cap, the decrypt alert, and the wiring snippet.</td></tr>
+  </table>
+
+  <h2>Checks before any key is decrypted</h2>
+  <pre class="mermaid">
+flowchart TD
+  R[POST /api/orders/:id/keys/reveal] --> A{Signed in?}
+  A -- no --> U[401]
+  A -- yes --> L{Under 10 a minute?}
+  L -- no --> T[429 RATE_LIMITED]
+  L -- yes --> O{Order is the caller's and the line is in it?}
+  O -- no --> N[404 ORDER_NOT_FOUND]
+  O -- yes --> S{Order COMPLETED?}
+  S -- no --> C[400 ORDER_NOT_COMPLETED]
+  S -- yes --> D[Decrypt every key of the line]
+  D -- a key fails --> E[500 + alert, nothing stamped]
+  D -- ok --> W[Stamp revealed_at where empty, audit line, 200 codes]
+  </pre>
+
+  <h2>Checks</h2>
+  <ul>
+    <li>Tests written first, on real Postgres:
+      <ul>
+        <li>another buyer's order → 404, from both the order endpoint and reveal</li>
+        <li>a line from another order → 404</li>
+        <li>PENDING, EXPIRED and NEEDS_FULFILLMENT orders → 400</li>
+        <li>the right codes and activation steps</li>
+        <li><code>revealed_at</code> is stamped once</li>
+        <li>a swapped ciphertext shows up on the next reveal, which proves nothing is cached</li>
+        <li>the 11th reveal → 429, and the 121st order read → 429</li>
+        <li><code>no-store</code> on every response</li>
+        <li>one audit line per reveal, with no codes in any log</li>
+        <li>paging with tied timestamps; a bad cursor or <code>per_page</code> → 400</li>
+        <li>a serve test: the new routes are behind sign-in</li>
+      </ul>
+    </li>
+    <li><code>gofmt</code>, vet, golangci-lint and <code>go test -race</code> pass. Frontend lint and <code>tsc</code> pass. Gitleaks, Trivy and Hadolint are clean.</li>
+    <li>Security reviews (built-in and Sentry): no high-confidence findings. On one hardening note, a bad <code>per_page</code> or cursor no longer touches the query before the 400 is sent.</li>
+    <li>Spec-compliance review: the first pass found three spec documents out of step (the roadmap graph, an undefined mock page mention, and the wiring snippet). All three were fixed, and the re-check passed.</li>
+    <li>No screenshots: backend only.</li>
+  </ul>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>

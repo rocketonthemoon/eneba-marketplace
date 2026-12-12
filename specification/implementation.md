@@ -71,6 +71,7 @@ flowchart LR
     P13 --> P14[14 Sweeper]
     P10 --> P15[15 FE cart/checkout]
     P14 --> P15
+    P16 --> P15
     P13 --> P16[16 Orders + reveal]
     P6 --> P17[17 Account]
     P15 --> P18[18 FE orders/account]
@@ -289,7 +290,7 @@ PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result
 | **Main files** | `frontend/src/features/{cart,checkout}` |
 | **Covers** | US-4.1, 4.2, 4.6, [orders.md §6](./orders.md); edge cases 4.3, 4.4, 5.2, 5.7e, 5.8 |
 | **Review fixes** | Validate cart data loaded from `localStorage`; clear timers; no side effects inside `setState` updaters |
-| **Depends on** | 10, 14 |
+| **Depends on** | 10, 14, 16 (the return page polls `GET /api/orders/:id`, so PR 16 is built first even though it sits in Milestone 4) |
 | **Done when** | A full mock purchase works in the browser; screenshots taken |
 
 ---

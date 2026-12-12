@@ -182,7 +182,10 @@ type Fulfiller interface {
 }
 
 // cmd/api/main.go — the only place both are known
-ordersSvc := orders.New(pool, orders.Config{Provider: provider, FrontendOrigin: cfg.FrontendOrigin, Logger: logger})
+ordersSvc, err := orders.New(pool, orders.Config{
+    Provider: provider, Vault: vault, CoverURL: catalogSvc.CoverURL, // orders never imports catalog
+    FrontendOrigin: cfg.FrontendOrigin, TrustedProxyHops: cfg.TrustedProxyHops, Logger: logger,
+})
 payment.RegisterWebhook(rt, payment.WebhookDeps{Pool: pool, Provider: provider, Fulfiller: ordersSvc, Logger: logger})
 ```
 
@@ -194,6 +197,8 @@ payment.RegisterWebhook(rt, payment.WebhookDeps{Pool: pool, Provider: provider, 
 |:--|:--|
 | The checkout transaction (`FOR UPDATE SKIP LOCKED`) | `internal/orders/checkout.go` (SQL inline, as in the other features) |
 | The 60 s order expiry sweeper | `internal/orders/sweeper.go` (started from `cmd/api`) |
+| Order history and one order | `internal/orders/history.go` |
+| Key reveal (decrypt, `revealed_at`, audit line) | `internal/orders/reveal.go` |
 | HMAC webhook verification + `webhook_events` dedup | `internal/payment/webhook.go` |
 | Stripe Test / Mock adapters | `internal/payment/stripetest/`, `internal/payment/mock/` |
 | Full-text + trigram search SQL | `internal/catalog/queries.sql` |

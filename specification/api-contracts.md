@@ -102,9 +102,9 @@ The user stories and UML diagrams used to name fields in different ways (`produc
 | `POST /api/orders/checkout` | Header `Idempotency-Key: <uuid>`; body in [orders.md §1](./orders.md) | `201 { "orderId", "checkoutUrl" }`, or `200` on replay | `400 VALIDATION_FAILED` / `WAIVER_REQUIRED`, `404 PRODUCT_NOT_FOUND`, `409 OUT_OF_STOCK` / `PRICE_CHANGED` / `PENDING_ORDER_LIMIT` / `ORDER_ALREADY_FINALIZED`, `422 IDEMPOTENCY_KEY_REUSED`, `503` |
 | `GET /api/orders` | `?cursor=…&per_page=20` | `200 { "orders": [OrderSummary], "nextCursor", "hasMore" }`, newest first | `401` |
 | `GET /api/orders/:id` | — | `200 { "order": Order }` | `404 ORDER_NOT_FOUND` |
-| `POST /api/orders/:id/keys/reveal` | `{ "orderItemId": "…" }` | `200` — see [orders.md §7](./orders.md) | `400 ORDER_NOT_COMPLETED`, `404 ORDER_NOT_FOUND`, `429` |
+| `POST /api/orders/:id/keys/reveal` | `{ "orderItemId": "…" }` | `200` — see [orders.md §7](./orders.md) | `400 VALIDATION_FAILED` (missing or malformed `orderItemId`) / `ORDER_NOT_COMPLETED`, `404 ORDER_NOT_FOUND`, `429` |
 
-**`OrderSummary`:** `{ "id", "orderNumber", "status", "totalCents", "itemCount", "createdAt" }`.
+**`OrderSummary`:** `{ "id", "orderNumber", "status", "totalCents", "itemCount", "createdAt" }`. `itemCount` is the number of keys bought: the sum of the lines' quantities.
 
 **`Order`** (one order, also used by the confirmation page):
 
@@ -131,7 +131,7 @@ The user stories and UML diagrams used to name fields in different ways (`produc
 }
 ```
 
-`status` is one of `PENDING`, `COMPLETED`, `EXPIRED`, `NEEDS_FULFILLMENT`. Codes are **never** in this response — only the reveal endpoint returns them.
+`status` is one of `PENDING`, `COMPLETED`, `EXPIRED`, `NEEDS_FULFILLMENT`. `completedAt` is `null` until the order is `COMPLETED`. Codes are **never** in this response — only the reveal endpoint returns them.
 
 ---
 
