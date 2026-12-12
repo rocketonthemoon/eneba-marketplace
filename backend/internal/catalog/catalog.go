@@ -114,6 +114,7 @@ func (s *Service) runList(ctx context.Context, conn querier, p listParams) (list
 		return listResponse{}, fmt.Errorf("list products: %w", err)
 	}
 	resp := listResponse{Products: []Summary{}}
+	hits := len(rows) // before the extra row is cut off
 	if p.ids == nil && len(rows) > p.perPage {
 		rows = rows[:p.perPage]
 		last := rows[len(rows)-1]
@@ -127,7 +128,7 @@ func (s *Service) runList(ctx context.Context, conn querier, p listParams) (list
 	// Typo fallback: a first page of a search with fewer than 3 full-text
 	// hits tries word similarity. Its page is used only when it finds more,
 	// and it is never mixed with the full-text rows.
-	if p.q != "" && p.after == nil && len(rows) < minFallbackHit {
+	if p.q != "" && p.after == nil && hits < minFallbackHit {
 		sql, args := fallbackQuery(p)
 		fallback, err := queryRows(ctx, conn, sql, args)
 		if err != nil {

@@ -22,8 +22,8 @@ const (
 	defaultPerPage = 24
 	maxPerPage     = 100
 	maxIDs         = 50
-	maxCursorBytes = 512
-	minFallbackHit = 3 // full-text pages with fewer rows try the typo fallback
+	maxCursorBytes = 4096 // fits a cursor holding a very long title
+	minFallbackHit = 3    // full-text pages with fewer rows try the typo fallback
 )
 
 // Allowed filter values. Anything else is ignored (US-2.3).

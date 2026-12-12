@@ -19,7 +19,7 @@ var namespace = uuid.MustParse("6f1c0c62-5d0e-4f5b-9a77-3a0d3c8e2b14")
 func seedID(name string) uuid.UUID { return uuid.NewSHA1(namespace, []byte(name)) }
 
 // platforms is the one fixed list products.platform is seeded from
-// (specification/ER/database-schema.md), shared with the catalog filter.
+// (specification/search.md, the platform parameter), shared with the catalog filter.
 // Gift cards for shops that aren't a gaming platform use "Other".
 var platforms = catalogapi.Platforms
 
