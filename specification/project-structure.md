@@ -176,13 +176,14 @@ type PaymentProvider interface {
 
 // internal/payment/webhook.go — payment calls this, but does NOT import orders
 type Fulfiller interface {
-    MarkPaid(ctx context.Context, tx pgx.Tx, orderID uuid.UUID) error
+    // s carries the paid amount, currency and payment id to check and store
+    MarkPaid(ctx context.Context, tx pgx.Tx, orderID uuid.UUID, s CheckoutSession) error
     MarkFailed(ctx context.Context, tx pgx.Tx, orderID uuid.UUID) error
 }
 
 // cmd/api/main.go — the only place both are known
-ordersSvc := orders.NewService(db, stripeTestProvider, vault)
-payment.Routes(r, payment.WebhookDeps{Fulfiller: ordersSvc, Secret: cfg.PaymentWebhookSecret})
+ordersSvc := orders.New(pool, orders.Config{Provider: provider, FrontendOrigin: cfg.FrontendOrigin, Logger: logger})
+payment.RegisterWebhook(rt, payment.WebhookDeps{Pool: pool, Provider: provider, Fulfiller: ordersSvc, Logger: logger})
 ```
 
 `orders` → `payment` is the only direction. `payment` never knows `orders` exists.

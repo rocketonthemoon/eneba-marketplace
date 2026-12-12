@@ -164,7 +164,7 @@ stateDiagram-v2
 
 | Event | Order is… | Result |
 |:--|:--|:--|
-| Success webhook | `PENDING` | Reserved keys → `SOLD`, order → `COMPLETED`. The number of keys moved must equal the ordered quantity; if not, roll back to `NEEDS_FULFILLMENT` (`KEY_COUNT_MISMATCH`) and alert |
+| Success webhook | `PENDING` | Reserved keys → `SOLD`, order → `COMPLETED`. The number of keys moved must equal the ordered quantity; if not, roll back to `NEEDS_FULFILLMENT` (`KEY_COUNT_MISMATCH`), release the order's `RESERVED` keys so they never stay stuck, and alert |
 | Success webhook | `EXPIRED` | **Late payment:** allocate fresh `AVAILABLE` keys for **every** line → `COMPLETED`. If a line comes up short, retry the allocation up to 3 times (keys can be briefly locked by a checkout that then fails). Still short → allocate nothing → `NEEDS_FULFILLMENT` (`NO_KEYS`). All-or-nothing keeps the manual fix simple |
 | Success webhook | `COMPLETED` or `NEEDS_FULFILLMENT` | Ignore, return 200 |
 | Session-expired webhook | `PENDING` | Order → `EXPIRED`, keys → `AVAILABLE` |

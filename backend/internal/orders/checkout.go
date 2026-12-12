@@ -432,56 +432,73 @@ func (s *Service) orderLines(ctx context.Context, orderID uuid.UUID) ([]payment.
 	return lines, nil
 }
 
-// release is the compensating step: a PENDING order becomes EXPIRED and its
-// keys AVAILABLE again. Like every transition it is guarded by the current
-// status, so it does nothing to an order that finished meanwhile. Keys are
-// locked in product_id, id order, the same order checkout uses.
+// release is the compensating step: the order becomes EXPIRED and its keys
+// AVAILABLE again, in its own transaction. It reports whether this call moved
+// the order (another path may have got there first).
 func (s *Service) release(ctx context.Context, orderID uuid.UUID) (bool, error) {
 	released := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `
-			UPDATE orders SET status = 'EXPIRED', updated_at = now()
-			WHERE id = $1 AND status = 'PENDING'`, orderID)
-		if err != nil {
-			return fmt.Errorf("expire order: %w", err)
-		}
-		if tag.RowsAffected() == 0 {
-			return nil
-		}
-		released = true
-		rows, err := tx.Query(ctx, `
-			SELECT DISTINCT i.product_id FROM order_items i
-			WHERE i.order_id = $1
-			ORDER BY i.product_id`, orderID)
-		if err != nil {
-			return fmt.Errorf("read order products: %w", err)
-		}
-		productIDs, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-		if err != nil {
-			return fmt.Errorf("read order products: %w", err)
-		}
-		// One product at a time, in product_id order: the stock trigger then
-		// touches product rows in the same order checkout does.
-		for _, productID := range productIDs {
-			if _, err := tx.Exec(ctx, `
-				WITH held AS (
-					SELECT k.id FROM digital_keys k
-					JOIN order_items i ON i.id = k.order_item_id
-					WHERE i.order_id = $1 AND k.product_id = $2 AND k.status = 'RESERVED'
-					ORDER BY k.id
-					FOR UPDATE OF k
-				)
-				UPDATE digital_keys SET status = 'AVAILABLE', order_item_id = NULL, reserved_until = NULL
-				WHERE id IN (SELECT id FROM held)`, orderID, productID); err != nil {
-				return fmt.Errorf("release keys: %w", err)
-			}
-		}
-		return nil
+		var err error
+		released, err = expireOrder(ctx, tx, orderID)
+		return err
 	})
 	if err != nil {
 		return false, err
 	}
 	return released, nil
+}
+
+// expireOrder moves a PENDING order to EXPIRED and releases its keys, inside
+// tx. It reports false, changing nothing, when the order is not PENDING.
+func expireOrder(ctx context.Context, tx pgx.Tx, orderID uuid.UUID) (bool, error) {
+	tag, err := tx.Exec(ctx, `
+		UPDATE orders SET status = 'EXPIRED', updated_at = now()
+		WHERE id = $1 AND status = 'PENDING'`, orderID)
+	if err != nil {
+		return false, fmt.Errorf("expire order: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return false, nil
+	}
+	return true, releaseKeys(ctx, tx, orderID)
+}
+
+// releaseKeys puts the order's RESERVED keys back to AVAILABLE, one product at
+// a time in product_id order: the stock trigger then touches product rows in
+// the same order checkout does, so the two can't deadlock (orders.md §4).
+func releaseKeys(ctx context.Context, tx pgx.Tx, orderID uuid.UUID) error {
+	productIDs, err := orderProducts(ctx, tx, orderID)
+	if err != nil {
+		return err
+	}
+	for _, productID := range productIDs {
+		if _, err := tx.Exec(ctx, `
+			WITH held AS (
+				SELECT k.id FROM digital_keys k
+				JOIN order_items i ON i.id = k.order_item_id
+				WHERE i.order_id = $1 AND k.product_id = $2 AND k.status = 'RESERVED'
+				ORDER BY k.id
+				FOR UPDATE OF k
+			)
+			UPDATE digital_keys SET status = 'AVAILABLE', order_item_id = NULL, reserved_until = NULL
+			WHERE id IN (SELECT id FROM held)`, orderID, productID); err != nil {
+			return fmt.Errorf("release keys: %w", err)
+		}
+	}
+	return nil
+}
+
+func orderProducts(ctx context.Context, tx pgx.Tx, orderID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT DISTINCT product_id FROM order_items WHERE order_id = $1 ORDER BY product_id`, orderID)
+	if err != nil {
+		return nil, fmt.Errorf("read order products: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, fmt.Errorf("read order products: %w", err)
+	}
+	return ids, nil
 }
 
 func finalized(orderID uuid.UUID, status string) *refusal {

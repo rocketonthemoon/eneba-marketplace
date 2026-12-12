@@ -504,8 +504,16 @@ func TestStateProblemsAskToTryAgain(t *testing.T) {
 	})
 	t.Run("tampered cookie", func(t *testing.T) {
 		loc, c := e.start("")
+		// Change the MAC's first character: all its 6 bits count, so the
+		// decoded MAC always differs. (Replacing the last characters did not
+		// always: the last one carries 2 ignored bits, a ~1-in-1000 flake.)
 		forged := *c
-		forged.Value = c.Value[:len(c.Value)-2] + "AA"
+		i := strings.LastIndex(c.Value, ".") + 1
+		swap := byte('A')
+		if c.Value[i] == 'A' {
+			swap = 'B'
+		}
+		forged.Value = c.Value[:i] + string(swap) + c.Value[i+1:]
 		wantRedirect(t, callback(loc.Query().Get("state"), &forged), "/login?error=try_again")
 	})
 	t.Run("expired after 5 minutes", func(t *testing.T) {

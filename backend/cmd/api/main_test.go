@@ -280,6 +280,16 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 		t.Errorf("POST /api/orders/checkout = %d, want 401", co.StatusCode)
 	}
 
+	// The payment webhook is mounted without auth or Origin; an unsigned call is 403 (roadmap PR 13).
+	wh, err := http.Post(base+"/api/webhooks/payment", "application/json", strings.NewReader(`{"id":"evt_1"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = wh.Body.Close()
+	if wh.StatusCode != http.StatusForbidden {
+		t.Errorf("POST /api/webhooks/payment = %d, want 403", wh.StatusCode)
+	}
+
 	// The catalog routes are mounted (roadmap PR 7).
 	for path, want := range map[string]int{
 		"/api/products":                   http.StatusOK,

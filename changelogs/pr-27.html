@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #27 — Payment webhook and fulfilment</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #27 — Payment webhook and fulfilment</h1>
+  <p class="meta">2026-12-12 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/27">GitHub PR #27</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-27.md"><code>pr-plans/pr-27.md</code></a> · Roadmap PR 13 · <span class="pill">backend</span></p>
+
+  <h2>Why</h2>
+  <p>A payment now turns into sold keys, exactly once. A forged, replayed, underpaid or late webhook never gives keys away and never loses the buyer's money. Roadmap PR 14 adds the sweeper that catches a webhook that never arrives.</p>
+
+  <h2>What changed</h2>
+  <table>
+    <tr><th>Area</th><th>Change</th></tr>
+    <tr><td><code>POST /api/webhooks/payment</code></td><td>No session, no <code>Origin</code> check, no per-IP limit, 64 KB cap. The signature is checked on the raw bytes first: a bad or stale one gets <code>403 INVALID_SIGNATURE</code> and nothing is written</td></tr>
+    <tr><td>Dedup</td><td>The event (raw payload) is stored in <code>webhook_events</code> in the same transaction as the fulfilment. A duplicate gets <code>200</code>; a failure rolls everything back with <code>500</code> and an alert, so the provider's retry is processed</td></tr>
+    <tr><td>Which events count</td><td>A paid <code>checkout.session.completed</code> is a success and <code>checkout.session.expired</code> is a failure. A declined card or any other event is stored and ignored. An unknown order gets <code>200</code> and an alert</td></tr>
+    <tr><td><code>orders/fulfil.go</code></td><td>The transition table of orders.md §4, with the order row locked and every status change guarded. Every payment stores the amount, currency, payment id and <code>completed_at</code></td></tr>
+    <tr><td><code>cmd/api</code></td><td>Mounts the webhook with the orders service as its <code>Fulfiller</code> (payment never imports orders)</td></tr>
+    <tr><td>Spec</td><td><code>project-structure.md</code> shows the real <code>Fulfiller</code> signature. <code>edge-cases.md</code> 5.7b alerts on any unknown order, as orders.md §5 says. orders.md §4 says a key-count mismatch also releases the keys</td></tr>
+  </table>
+
+  <h2>One webhook, one transaction</h2>
+  <pre class="mermaid">
+sequenceDiagram
+  participant P as Payment provider
+  participant W as payment/webhook.go
+  participant O as orders (Fulfiller)
+  participant DB as Postgres
+  P->>W: POST /api/webhooks/payment (signed)
+  W->>W: verify signature on raw bytes
+  alt bad, missing or stale signature
+    W-->>P: 403 INVALID_SIGNATURE (nothing written)
+  else valid
+    W->>DB: BEGIN; INSERT webhook_events ON CONFLICT DO NOTHING
+    alt duplicate
+      W-->>P: 200
+    else new success or expiry
+      W->>O: MarkPaid / MarkFailed (same transaction)
+      O->>DB: lock order, guarded transition, keys
+      W->>DB: COMMIT
+      W-->>P: 200
+    end
+  end
+  </pre>
+
+  <h2>What a success does to an order</h2>
+  <pre class="mermaid">
+flowchart TD
+  S[Paid session] --> L[Lock order, store payment evidence]
+  L --> ST{Order status}
+  ST -- COMPLETED / NEEDS_FULFILLMENT --> I[Ignore]
+  ST -- PENDING or EXPIRED --> A{Amount = total and EUR?}
+  A -- no --> AM[NEEDS_FULFILLMENT: AMOUNT_MISMATCH, keys released, alert]
+  A -- yes, PENDING --> R{Reserved keys = ordered?}
+  R -- yes --> C[Keys SOLD, sold_count up, COMPLETED]
+  R -- no --> KC[Undo sale: NEEDS_FULFILLMENT: KEY_COUNT_MISMATCH, alert]
+  A -- yes, EXPIRED --> F{Fresh keys for every line within 3 tries?}
+  F -- yes --> C
+  F -- no --> NK[Nothing allocated: NEEDS_FULFILLMENT: NO_KEYS, alert]
+  </pre>
+
+  <h2>Small decisions</h2>
+  <table>
+    <tr><th>Case</th><th>Answer</th></tr>
+    <tr><td>Correctly signed body that isn't a valid event</td><td><code>400 VALIDATION_FAILED</code>, logged, not stored (a retry sends the same bytes)</td></tr>
+    <tr><td>No database connection free</td><td><code>503</code>, like every other endpoint; the provider retries</td></tr>
+    <tr><td>Response to the provider</td><td><code>200 { "received": true }</code></td></tr>
+  </table>
+
+  <h2>Checks</h2>
+  <ul>
+    <li>Tests written first, on real Postgres:
+      <ul>
+        <li>invalid HMAC → nothing written; a replay is fulfilled once</li>
+        <li>a declined-card event changes nothing</li>
+        <li>wrong amount or currency</li>
+        <li>unknown order</li>
+        <li>late payment with keys, without keys, and after a lock clears</li>
+        <li>key-count mismatch</li>
+        <li>a success and an expiry arriving at the same time</li>
+        <li>after every path, the stock counters still match the keys</li>
+        <li>a full mock purchase, from checkout to <code>COMPLETED</code></li>
+      </ul>
+    </li>
+    <li><code>gofmt</code>, <code>vet</code>, golangci-lint and <code>go test -race</code> pass (the webhook tests also with <code>-count=5</code>). Frontend lint and <code>tsc</code> pass. Gitleaks, Trivy and Hadolint are clean.</li>
+    <li>Security reviews (built-in and Sentry): no high-confidence findings.</li>
+    <li>Spec-compliance review: PASS once its one finding was fixed (an alert for every unknown order).</li>
+    <li>No screenshots: backend only.</li>
+  </ul>
+  <h2>Push 2 — CodeQL log alerts</h2>
+  <p>CodeQL flagged the webhook's two log lines because they contain values from the request body: the event id, event type and order reference. Those values are read only after the signature has been verified, and the JSON logger already escapes them, so this was not exploitable. On the owner's choice, the webhook now removes <code>\r</code> and <code>\n</code> from them before logging (<code>oneLine</code> in <code>payment/webhook.go</code>), with a test that sends a signed event containing line breaks.</p>
+  <h2>Push 3 — a flaky auth test</h2>
+  <p>The <code>backend</code> CI job failed once in <code>TestStateProblemsAskToTryAgain/tampered_cookie</code>, an auth test this PR doesn't touch. Root cause: the test "forged" the OAuth state cookie by replacing the last two base64 characters of its 32-byte MAC with <code>AA</code>. The last character carries 2 bits the decoder ignores, so about 1 run in 1000 the decoded MAC did not change and the forged cookie verified. The test now changes the MAC's first character, whose 6 bits all count. The production code was already correct.</p>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>

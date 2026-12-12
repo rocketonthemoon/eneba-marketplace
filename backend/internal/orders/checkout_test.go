@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -22,6 +21,7 @@ import (
 
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/auth"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/orders"
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/payment"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/payment/mock"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database/dbtest"
@@ -30,7 +30,10 @@ import (
 
 func TestMain(m *testing.M) { dbtest.Main(m) }
 
-const origin = "http://localhost:5173"
+const (
+	origin        = "http://localhost:5173"
+	webhookSecret = "test-webhook-secret"
+)
 
 func productID(n int) string { return fmt.Sprintf("00000000-0000-0000-0000-%012d", n) }
 
@@ -43,6 +46,25 @@ type env struct {
 	pool     *pgxpool.Pool
 	provider *mock.Provider
 	handler  http.Handler
+	logs     *syncBuffer
+}
+
+// syncBuffer collects JSON log lines from concurrent requests.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
 }
 
 func newEnv(t *testing.T) *env {
@@ -53,7 +75,8 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	logs := &syncBuffer{}
+	logger := slog.New(slog.NewJSONHandler(logs, nil))
 
 	authSvc, err := auth.New(pool, auth.Config{
 		ClientID: "id", ClientSecret: "secret", CallbackURL: origin + "/api/auth/google/callback",
@@ -62,12 +85,13 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	provider := mock.New("test-webhook-secret")
+	provider := mock.New(webhookSecret)
 	svc := orders.New(pool, orders.Config{Provider: provider, FrontendOrigin: origin, Logger: logger})
 
 	rt := httpserver.NewRouter()
 	svc.Register(rt, func(h http.Handler) http.Handler { return authSvc.Authenticate(auth.RequireUser(h)) })
-	return &env{t: t, pool: pool, provider: provider, handler: httpserver.NewHandler(httpserver.Options{
+	payment.RegisterWebhook(rt, payment.WebhookDeps{Pool: pool, Provider: provider, Fulfiller: svc, Logger: logger})
+	return &env{t: t, pool: pool, provider: provider, logs: logs, handler: httpserver.NewHandler(httpserver.Options{
 		FrontendOrigin: origin, RateLimitPerMinute: 100000, Logger: logger,
 	}, rt)}
 }
