@@ -45,8 +45,6 @@ const keySecretSize = 32
 // at once, and never includes a secret value.
 func Load(getenv func(string) string) (Config, error) {
 	cfg := Config{
-		AppEnv:          getenv("APP_ENV"),
-		DatabaseURL:     getenv("DATABASE_URL"),
 		FrontendOrigin:  getenv("FRONTEND_ORIGIN"),
 		PaymentProvider: getenv("PAYMENT_PROVIDER"),
 		Port:            getenv("PORT"),
@@ -55,74 +53,106 @@ func Load(getenv func(string) string) (Config, error) {
 		cfg.Port = "8080"
 	}
 
-	var errs []error
-	problem := func(name, format string, args ...any) {
-		errs = append(errs, fmt.Errorf("%s: %s", name, fmt.Sprintf(format, args...)))
+	var c checker
+	cfg.AppEnv = c.appEnv(getenv)
+	cfg.DatabaseURL = c.databaseURL(getenv)
+	if c.required("FRONTEND_ORIGIN", cfg.FrontendOrigin) && !isOrigin(cfg.FrontendOrigin) {
+		c.problem("FRONTEND_ORIGIN", "must be an origin like https://example.com, with no path")
 	}
-	required := func(name, value string) bool {
-		if value == "" {
-			problem(name, "is required")
-			return false
-		}
-		return true
+	if c.required("PAYMENT_PROVIDER", cfg.PaymentProvider) && !oneOf(cfg.PaymentProvider, "stripe", "mock") {
+		c.problem("PAYMENT_PROVIDER", "must be stripe or mock")
 	}
-
-	if required("APP_ENV", cfg.AppEnv) && !oneOf(cfg.AppEnv, EnvDev, EnvTest, EnvProduction) {
-		problem("APP_ENV", "must be dev, test or production")
-	}
-	if required("DATABASE_URL", cfg.DatabaseURL) {
-		if _, err := pgconn.ParseConfig(cfg.DatabaseURL); err != nil {
-			problem("DATABASE_URL", "is not a valid connection string") // the parse error may echo it
-		}
-	}
-	if required("FRONTEND_ORIGIN", cfg.FrontendOrigin) && !isOrigin(cfg.FrontendOrigin) {
-		problem("FRONTEND_ORIGIN", "must be an origin like https://example.com, with no path")
-	}
-	if required("PAYMENT_PROVIDER", cfg.PaymentProvider) && !oneOf(cfg.PaymentProvider, "stripe", "mock") {
-		problem("PAYMENT_PROVIDER", "must be stripe or mock")
-	}
-	if hops := getenv("TRUSTED_PROXY_HOPS"); required("TRUSTED_PROXY_HOPS", hops) {
+	if hops := getenv("TRUSTED_PROXY_HOPS"); c.required("TRUSTED_PROXY_HOPS", hops) {
 		n, err := strconv.Atoi(hops)
 		if err != nil || n < 0 {
-			problem("TRUSTED_PROXY_HOPS", "must be a whole number, 0 or more")
+			c.problem("TRUSTED_PROXY_HOPS", "must be a whole number, 0 or more")
 		}
 		cfg.TrustedProxyHops = n
 	}
 	if p, err := strconv.Atoi(cfg.Port); err != nil || p < 1 || p > 65535 {
-		problem("PORT", "must be a port number")
+		c.problem("PORT", "must be a port number")
 	}
 	cfg.RateLimitPerMinute = 60
 	if v := getenv("RATE_LIMIT_PER_MINUTE"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 {
-			problem("RATE_LIMIT_PER_MINUTE", "must be a whole number, 1 or more")
+			c.problem("RATE_LIMIT_PER_MINUTE", "must be a whole number, 1 or more")
 		}
 		cfg.RateLimitPerMinute = n
 	}
 
-	loadKeySecrets(getenv, &cfg, required, problem)
+	keys := c.keySecrets(getenv)
+	cfg.KeyEncryptionSecret = keys.encryption
+	cfg.KeyEncryptionVersion = keys.version
+	cfg.KeyEncryptionSecretPrevious = keys.previous
+	cfg.KeyHashSecret = keys.hash
 
 	if cfg.AppEnv == EnvProduction {
 		// A mock provider would hand out keys for free.
 		if cfg.PaymentProvider == "mock" {
-			problem("PAYMENT_PROVIDER", "mock is not allowed in production")
+			c.problem("PAYMENT_PROVIDER", "mock is not allowed in production")
 		}
-		if cfg.DatabaseURL != "" && !requiresTLS(cfg.DatabaseURL) {
-			problem("DATABASE_URL", "must use sslmode=require, verify-ca or verify-full in production")
-		}
-		// .env.example's fake secrets are one repeated byte and public on GitHub.
-		if isRepeatedByte(cfg.KeyEncryptionSecret) {
-			problem("KEY_ENCRYPTION_SECRET", "looks like the example value; generate a real one in production")
-		}
-		if isRepeatedByte(cfg.KeyHashSecret) {
-			problem("KEY_HASH_SECRET", "looks like the example value; generate a real one in production")
-		}
+		c.productionBasics(cfg.DatabaseURL, keys)
 	}
 
-	if len(errs) > 0 {
-		return Config{}, fmt.Errorf("invalid configuration: %w", errors.Join(errs...))
+	if err := c.err(); err != nil {
+		return Config{}, err
 	}
 	return cfg, nil
+}
+
+// checker collects every problem, so one error can list them all.
+type checker struct{ errs []error }
+
+func (c *checker) problem(name, format string, args ...any) {
+	c.errs = append(c.errs, fmt.Errorf("%s: %s", name, fmt.Sprintf(format, args...)))
+}
+
+func (c *checker) required(name, value string) bool {
+	if value == "" {
+		c.problem(name, "is required")
+		return false
+	}
+	return true
+}
+
+func (c *checker) err() error {
+	if len(c.errs) == 0 {
+		return nil
+	}
+	return fmt.Errorf("invalid configuration: %w", errors.Join(c.errs...))
+}
+
+func (c *checker) appEnv(getenv func(string) string) string {
+	v := getenv("APP_ENV")
+	if c.required("APP_ENV", v) && !oneOf(v, EnvDev, EnvTest, EnvProduction) {
+		c.problem("APP_ENV", "must be dev, test or production")
+	}
+	return v
+}
+
+func (c *checker) databaseURL(getenv func(string) string) string {
+	v := getenv("DATABASE_URL")
+	if c.required("DATABASE_URL", v) {
+		if _, err := pgconn.ParseConfig(v); err != nil {
+			c.problem("DATABASE_URL", "is not a valid connection string") // the parse error may echo it
+		}
+	}
+	return v
+}
+
+// productionBasics holds the production rules the API and the seed share.
+func (c *checker) productionBasics(dsn string, keys keySecrets) {
+	if dsn != "" && !requiresTLS(dsn) {
+		c.problem("DATABASE_URL", "must use sslmode=require, verify-ca or verify-full in production")
+	}
+	// .env.example's fake secrets are one repeated byte and public on GitHub.
+	if isRepeatedByte(keys.encryption) {
+		c.problem("KEY_ENCRYPTION_SECRET", "looks like the example value; generate a real one in production")
+	}
+	if isRepeatedByte(keys.hash) {
+		c.problem("KEY_HASH_SECRET", "looks like the example value; generate a real one in production")
+	}
 }
 
 func oneOf(v string, allowed ...string) bool {
@@ -158,9 +188,14 @@ func requiresTLS(dsn string) bool {
 	return true
 }
 
-// loadKeySecrets reads the key secrets (edge case 6.3: fail fast). Problems
-// name the variable, never its value.
-func loadKeySecrets(getenv func(string) string, cfg *Config, required func(name, value string) bool, problem func(name, format string, args ...any)) {
+type keySecrets struct {
+	encryption, previous, hash []byte
+	version                    byte
+}
+
+// keySecrets reads the key secrets (edge case 6.3: fail fast). Problems name
+// the variable, never its value.
+func (c *checker) keySecrets(getenv func(string) string) keySecrets {
 	secret := func(name string) []byte {
 		v := getenv(name)
 		if v == "" {
@@ -169,38 +204,40 @@ func loadKeySecrets(getenv func(string) string, cfg *Config, required func(name,
 		b, err := base64.StdEncoding.DecodeString(v)
 		switch {
 		case err != nil:
-			problem(name, "must be base64")
+			c.problem(name, "must be base64")
 			return nil
 		case len(b) != keySecretSize:
-			problem(name, "must be %d bytes (base64 of 32 random bytes)", keySecretSize)
+			c.problem(name, "must be %d bytes (base64 of 32 random bytes)", keySecretSize)
 			return nil
 		}
 		return b
 	}
 
-	if required("KEY_ENCRYPTION_SECRET", getenv("KEY_ENCRYPTION_SECRET")) {
-		cfg.KeyEncryptionSecret = secret("KEY_ENCRYPTION_SECRET")
+	var k keySecrets
+	if c.required("KEY_ENCRYPTION_SECRET", getenv("KEY_ENCRYPTION_SECRET")) {
+		k.encryption = secret("KEY_ENCRYPTION_SECRET")
 	}
-	if required("KEY_HASH_SECRET", getenv("KEY_HASH_SECRET")) {
-		cfg.KeyHashSecret = secret("KEY_HASH_SECRET")
+	if c.required("KEY_HASH_SECRET", getenv("KEY_HASH_SECRET")) {
+		k.hash = secret("KEY_HASH_SECRET")
 	}
-	if cfg.KeyEncryptionSecret != nil && bytes.Equal(cfg.KeyEncryptionSecret, cfg.KeyHashSecret) {
-		problem("KEY_HASH_SECRET", "must differ from KEY_ENCRYPTION_SECRET")
+	if k.encryption != nil && bytes.Equal(k.encryption, k.hash) {
+		c.problem("KEY_HASH_SECRET", "must differ from KEY_ENCRYPTION_SECRET")
 	}
-	if v := getenv("KEY_ENCRYPTION_VERSION"); required("KEY_ENCRYPTION_VERSION", v) {
+	if v := getenv("KEY_ENCRYPTION_VERSION"); c.required("KEY_ENCRYPTION_VERSION", v) {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 || n > 255 {
-			problem("KEY_ENCRYPTION_VERSION", "must be a whole number from 1 to 255")
+			c.problem("KEY_ENCRYPTION_VERSION", "must be a whole number from 1 to 255")
 		} else {
-			cfg.KeyEncryptionVersion = byte(n)
+			k.version = byte(n)
 		}
 	}
 	if getenv("KEY_ENCRYPTION_SECRET_PREVIOUS") != "" {
-		cfg.KeyEncryptionSecretPrevious = secret("KEY_ENCRYPTION_SECRET_PREVIOUS")
-		if cfg.KeyEncryptionVersion == 1 {
-			problem("KEY_ENCRYPTION_SECRET_PREVIOUS", "needs KEY_ENCRYPTION_VERSION 2 or more (it decrypts the version before)")
+		k.previous = secret("KEY_ENCRYPTION_SECRET_PREVIOUS")
+		if k.version == 1 {
+			c.problem("KEY_ENCRYPTION_SECRET_PREVIOUS", "needs KEY_ENCRYPTION_VERSION 2 or more (it decrypts the version before)")
 		}
 	}
+	return k
 }
 
 // isRepeatedByte reports whether b is one byte repeated, like the fake dev

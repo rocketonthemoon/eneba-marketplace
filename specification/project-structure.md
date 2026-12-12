@@ -76,7 +76,10 @@ backend/
 │   ├── api/
 │   │   └── main.go              # thin: load config, apply pending migrations, open DB, wire features, start server + sweeper; `api migrate` subcommand (operations.md §2)
 │   └── seed/
-│       └── main.go              # go run ./cmd/seed (US-7.3)
+│       ├── main.go              # go run ./cmd/seed (US-7.3): config, R2 client, DB connection
+│       ├── seed.go              # inserts in one transaction, then the available_count repair
+│       ├── data.go              # the sample catalog, fixed ids and fake key codes
+│       └── cover.go             # placeholder cover PNGs drawn in code
 └── internal/
     ├── auth/                    # Google OAuth, sessions, "who is calling?" middleware
     ├── catalog/                 # product list, search, autocomplete, product detail

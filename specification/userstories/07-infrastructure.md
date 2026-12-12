@@ -51,7 +51,7 @@ Stories covering developer experience, CI, and deployment reliability.
 
 - [ ] `go run ./cmd/seed` populates the database with:
   - Sample products (games, DLCs, gift cards, e-gifts) across multiple platforms.
-  - Cover images uploaded to Cloudflare R2.
+  - Cover images uploaded to Cloudflare R2 (required in production; a dev or test seed without the `R2_*` variables skips them, [operations.md §1](../operations.md)).
   - AES-256-GCM encrypted test keys (multiple per product, various statuses).
 - [ ] The seeder is idempotent — running it twice doesn't create duplicates.
 - [ ] The seeder reads secrets from environment variables (never hardcoded).

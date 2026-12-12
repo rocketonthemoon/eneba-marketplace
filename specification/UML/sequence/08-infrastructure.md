@@ -101,8 +101,8 @@ sequenceDiagram
     participant DB as PostgreSQL
 
     Dev->>Seed: Run with secrets in env vars
-    Seed->>DB: Upsert sample products by slug (games, DLCs, gift cards, e-gifts)
-    Seed->>R2: Upload cover images
+    Seed->>R2: Upload cover images that are missing (skipped in dev/test without R2)
+    Seed->>DB: Insert sample products with fixed ids, skip existing (games, DLCs, gift cards, e-gifts)
     Seed->>Seed: Hash each test key (HMAC-SHA256, KEY_HASH_SECRET), encrypt with AES-256-GCM
     Seed->>DB: Insert keys in various statuses (skip existing hash — idempotent)
     Seed-->>Dev: Done (safe to run twice)

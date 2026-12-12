@@ -88,6 +88,7 @@ flowchart LR
 | Render (PR 3's runbook) | `TRUSTED_PROXY_HOPS` stays configurable, Postgres stays at 19 in CI, compose and `dbtest`, and the temporary `/api/diag/*` endpoints stay | Run the runbook's checks; set the measured hops; pin Postgres to Render's major; remove `/api/diag/*` |
 | Google OAuth (PR 6) | Tests use a fake Google server (`httptest`) | Create the OAuth app; set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OAUTH_CALLBACK_URL` |
 | Stripe (PR 11) | Tests use a fake Stripe server and locally signed webhooks; local runs use `PAYMENT_PROVIDER=mock` | Create the account; set the keys and the webhook secret |
+| Cloudflare R2 (PR 5) | Tests use a fake R2 server; local seeds without `R2_*` skip the covers | Create the bucket and an API token limited to it; set the `R2_*` variables; run the seed against production |
 
 PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result) are built and tested now; the live check is done with PR 19.
 
@@ -165,7 +166,7 @@ PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result
 | **Covers** | US-7.3; the versioned ciphertext format with AAD ([ER](./ER/database-schema.md)), HMAC-SHA256 key hashing, rotation with `KEY_ENCRYPTION_SECRET_PREVIOUS` ([operations.md §1](./operations.md)); covers uploaded to R2 |
 | **Tests first** | Encrypt → decrypt round trip; tampered ciphertext fails; a ciphertext moved to another key id or product fails; an old-version ciphertext decrypts with the previous secret; the same code gives the same hash; seed runs twice without duplicates and leaves `available_count` exact |
 | **Depends on** | 2 |
-| **Done when** | `go run ./cmd/seed` creates products, covers and encrypted keys |
+| **Done when** | `go run ./cmd/seed` creates products, covers (when R2 is configured) and encrypted keys |
 
 ---
 
