@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #25 — Payment adapters</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #25 — Payment adapters</h1>
+  <p class="meta">2026-12-12 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/25">GitHub PR #25</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-25.md"><code>pr-plans/pr-25.md</code></a> · Roadmap PR 11 · <span class="pill">backend</span></p>
+
+  <h2>Why</h2>
+  <p>Checkout (PR 12), the webhook (PR 13) and the sweeper need one way to talk to the payment provider. It has to behave the same in tests, in local runs and against Stripe Test mode.</p>
+
+  <h2>What changed</h2>
+  <table>
+    <tr><th>Area</th><th>Change</th></tr>
+    <tr><td><code>payment/provider.go</code></td><td>The <code>PaymentProvider</code> interface: create, get and expire a checkout session, and verify a webhook. Errors: <code>ErrUnavailable</code> (timeout, network, 429, 5xx: checkout answers 503), <code>ErrNotFound</code>, <code>ErrInvalidSignature</code></td></tr>
+    <tr><td>Create a session</td><td>Cards only, <code>client_reference_id</code> and idempotency key = order id, return URLs from US-4.3, lifetime 30 min + 1 min margin</td></tr>
+    <tr><td>Webhook check</td><td>HMAC-SHA256 on the raw bytes, constant-time compare, 5-minute tolerance, before any JSON decoding. An empty secret verifies nothing</td></tr>
+    <tr><td><code>payment/mock</code></td><td>In-memory sessions for tests and local runs; signs events exactly like Stripe</td></tr>
+    <tr><td><code>payment/stripetest</code></td><td>Stripe Test adapter on the official SDK <code>stripe-go/v87</code> (new dependency, approved). 10 s timeout, SDK retries off</td></tr>
+    <tr><td><code>payment/stripefake</code></td><td>A small fake Stripe server so the adapter is tested without a network</td></tr>
+    <tr><td><code>payment/paymenttest</code></td><td>One contract suite that both adapters pass</td></tr>
+    <tr><td><code>orders.md</code></td><td>The provider session lives 31 min, so the sweeper skips the provider only after <code>expires_at + 17 min</code> (was 15)</td></tr>
+  </table>
+
+  <h2>One interface, two adapters</h2>
+  <pre class="mermaid">
+flowchart LR
+  O[orders: checkout, sweeper] --> I[payment.PaymentProvider]
+  W[webhook endpoint] --> I
+  I --> M[payment/mock: in memory]
+  I --> S[payment/stripetest: stripe-go]
+  S --> F[stripefake in tests]
+  S --> ST[Stripe Test mode]
+  C[paymenttest contract suite] -.runs against.-> M
+  C -.runs against.-> S
+  </pre>
+
+  <h2>How a webhook is checked</h2>
+  <pre class="mermaid">
+sequenceDiagram
+  participant P as Provider
+  participant A as Adapter
+  P->>A: raw body + Stripe-Signature t=..,v1=..
+  A->>A: HMAC-SHA256(secret, t + "." + body)
+  alt match and age at most 5 min
+    A-->>P: Event id, type, session
+  else bad, stale or missing
+    A-->>P: ErrInvalidSignature
+  end
+  </pre>
+
+  <h2>Session timing</h2>
+  <table>
+    <tr><th>Time after checkout</th><th>What happens</th></tr>
+    <tr><td>15 min</td><td>Reservation ends (<code>expires_at</code>); the sweeper expires the provider session first</td></tr>
+    <tr><td>31 min</td><td>The provider session ends on its own (30-minute minimum + 1 min margin)</td></tr>
+    <tr><td>32 min (<code>expires_at + 17 min</code>)</td><td>If the provider is still down, the sweeper releases the keys without it</td></tr>
+  </table>
+
+  <h2>Checks</h2>
+  <ul>
+    <li>Backend gofmt, vet, golangci-lint, <code>go test -race</code>; frontend lint, <code>tsc</code>, build; Gitleaks, Trivy, actionlint, Hadolint: all pass.</li>
+    <li>Tests written first: create, read and expire; same order gives the same session; outage and 10 s timeout give <code>ErrUnavailable</code>; tampered, wrong-secret, stale and missing signatures are rejected; mock events pass Stripe's own verifier.</li>
+    <li>Security reviews (built-in and Sentry): no vulnerabilities; one hardening fix (empty webhook secret). Spec-compliance review: layout and names now match <code>project-structure.md</code>; the sweeper timing was updated in the spec with the user's approval.</li>
+    <li>No screenshots: backend only.</li>
+  </ul>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>
