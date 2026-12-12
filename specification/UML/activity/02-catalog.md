@@ -18,11 +18,13 @@ flowchart TD
     slow{No response after 5 s?<br/>cold start}
     banner[Show 'Retrying…' banner]
     trunc[Backend truncates q to 200 chars]
+    bad{Malformed price, per_page, ids<br/>or a cursor from another search?}
+    reject([400 VALIDATION_FAILED])
     enums[Validate filter values type / platform<br/>against allowed enums — ignore unknown values]
     hasQ{q present?}
     fts[Full-text search on search_vector, 'simple' dictionary<br/>title A, publisher+developer B, description C]
     few{First page and fewer than 3<br/>full-text hits?}
-    trgm[Trigram fallback: q &lt;% title<br/>ORDER BY word_similarity, ignores sort<br/>catches typos like 'witchre', hasMore = false]
+    trgm[Trigram fallback: q &lt;% title<br/>ORDER BY word_similarity, ignores sort<br/>catches typos like 'witchre', hasMore = false<br/>used only if it finds more rows than full text]
     filters[Apply WHERE filters: is_active, type, platform,<br/>region, min/max price in cents,<br/>available_count &gt; 0 only when in_stock=true]
     sort[Order by sort param, default relevance when q present<br/>typo fallback: word_similarity instead]
     page[LIMIT per_page + 1 to compute hasMore<br/>build nextCursor]
@@ -36,7 +38,9 @@ flowchart TD
     start --> url --> reset --> skel --> apiCall --> slow
     slow -- Yes --> banner --> trunc
     slow -- No --> trunc
-    trunc --> enums --> hasQ
+    trunc --> bad
+    bad -- Yes --> reject
+    bad -- No --> enums --> hasQ
     hasQ -- Yes --> fts --> few
     few -- Yes --> trgm --> filters
     few -- No --> filters
@@ -50,7 +54,9 @@ flowchart TD
     classDef buyer fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
     classDef api fill:#dcfce7,stroke:#15803d,color:#0f172a
     class start,url,reset,skel,apiCall,slow,banner,any,empty,grid,oos,badge,done buyer
-    class trunc,enums,hasQ,fts,few,trgm,filters,sort,page api
+    classDef err fill:#fee2e2,stroke:#b91c1c,color:#0f172a
+    class trunc,bad,enums,hasQ,fts,few,trgm,filters,sort,page api
+    class reject err
 ```
 
 **Notes**
@@ -67,16 +73,22 @@ flowchart TD
     start([Buyer clicks 'Load more'<br/>previous response had hasMore = true])
     apiCall[GET /api/products with same params<br/>+ cursor=nextCursor]
     decode[Backend decodes cursor<br/>last row's sort value + id]
+    match{Cursor's sort and filter hash<br/>match this request?}
+    reject([400 VALIDATION_FAILED])
     where[WHERE sort_value, id is past the cursor<br/>ORDER BY sort_value, id LIMIT per_page + 1]
     append[Append results below current grid]
     done([Updated grid + new nextCursor])
 
-    start --> apiCall --> decode --> where --> append --> done
+    start --> apiCall --> decode --> match
+    match -- No --> reject
+    match -- Yes --> where --> append --> done
 
     classDef buyer fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
     classDef api fill:#dcfce7,stroke:#15803d,color:#0f172a
     class start,apiCall,append,done buyer
-    class decode,where api
+    classDef err fill:#fee2e2,stroke:#b91c1c,color:#0f172a
+    class decode,match,where api
+    class reject err
 ```
 
 ---

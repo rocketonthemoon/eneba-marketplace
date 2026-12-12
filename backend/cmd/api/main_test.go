@@ -89,6 +89,7 @@ func serveEnv(dsn, port string) map[string]string {
 		"GOOGLE_CLIENT_SECRET":   "test-client-secret",
 		"OAUTH_STATE_SECRET":     "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
 		"OAUTH_CALLBACK_URL":     "http://localhost:5173/api/auth/google/callback",
+		"R2_PUBLIC_BASE_URL":     "http://localhost:9000/covers",
 	}
 }
 
@@ -221,7 +222,7 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 	var out bytes.Buffer
 	done := make(chan error, 1)
 	env := serveEnv(dsn, port)
-	env["RATE_LIMIT_PER_MINUTE"] = "3" // the /me and two diag calls below use it up
+	env["RATE_LIMIT_PER_MINUTE"] = "5" // used up by /me, two catalog and two diag calls (autocomplete has its own bucket)
 	go func() { done <- run(ctx, []string{"-dir", repoMigrations}, getenvOf(env), &out) }()
 
 	base := "http://127.0.0.1:" + port
@@ -252,6 +253,22 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 		t.Errorf("GET /api/auth/me = %d, want 401", me.StatusCode)
 	}
 
+	// The catalog routes are mounted (roadmap PR 7).
+	for path, want := range map[string]int{
+		"/api/products":                   http.StatusOK,
+		"/api/products/autocomplete?q=ab": http.StatusOK,
+		"/api/products/no-such-product":   http.StatusNotFound,
+	} {
+		resp, err := http.Get(base + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Errorf("GET %s = %d, want %d", path, resp.StatusCode, want)
+		}
+	}
+
 	// The temporary live-stack checks are mounted (roadmap PR 3).
 	for _, path := range []string{"/api/diag/cookie", "/api/diag/forwarded"} {
 		resp, err := http.Get(base + path)
@@ -263,14 +280,14 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 			t.Errorf("GET %s = %d, want 200", path, resp.StatusCode)
 		}
 	}
-	// RATE_LIMIT_PER_MINUTE reaches the server: the fourth /api call is refused.
+	// RATE_LIMIT_PER_MINUTE reaches the server: the sixth /api call is refused.
 	resp, err := http.Get(base + "/api/diag/forwarded")
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusTooManyRequests {
-		t.Errorf("fourth /api call = %d, want 429", resp.StatusCode)
+		t.Errorf("sixth /api call = %d, want 429", resp.StatusCode)
 	}
 
 	cancel() // what SIGTERM does

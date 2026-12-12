@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #21 — Catalog backend</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #21 — Catalog backend</h1>
+  <p class="meta">2026-12-12 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/21">GitHub PR #21</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-21.md"><code>pr-plans/pr-21.md</code></a> · Roadmap PR 7 · <span class="pill">backend</span> <span class="pill">database</span></p>
+
+  <h2>Why</h2>
+  <p>US-2.1–2.6: buyers browse, search, filter, sort and open products. Every later frontend screen reads these three endpoints, so they now follow <code>search.md</code> and <code>api-contracts.md</code> exactly, on Postgres alone.</p>
+
+  <h2>What changed</h2>
+  <table>
+    <tr><th>Endpoint</th><th>What it does</th></tr>
+    <tr><td><code>GET /api/products</code></td><td>Filters (<code>q</code>, <code>type</code>, <code>platform</code>, <code>region</code>, price, <code>in_stock</code>, <code>ids</code>), 8 sorts, "Load more" cursors. Unknown values are ignored; malformed input is <code>400 VALIDATION_FAILED</code></td></tr>
+    <tr><td><code>GET /api/products/autocomplete</code></td><td>Up to 5 suggestions by word similarity, so "witch" finds "The Witcher 3". Under 2 characters: an empty list</td></tr>
+    <tr><td><code>GET /api/products/{slug}</code></td><td>Full detail, or <code>404 PRODUCT_NOT_FOUND</code> for an unknown or inactive slug</td></tr>
+  </table>
+
+  <h3>How a list request runs</h3>
+  <div class="mermaid">
+flowchart TD
+  R["GET /api/products?..."] --> V{"Malformed price, per_page, ids,<br/>or a cursor from another search?"}
+  V -- yes --> E["400 VALIDATION_FAILED"]
+  V -- no --> I{"ids given?"}
+  I -- yes --> ALL["Every active match, one response, hasMore false"]
+  I -- no --> K["Keyset query for the sort<br/>(one SQL shape per sort, LIMIT per_page + 1)"]
+  K --> F{"q set, first page,<br/>fewer than 3 hits?"}
+  F -- no --> P["Page + nextCursor {s, f, v, id}"]
+  F -- yes --> T["Typo fallback: q &lt;% title"]
+  T --> M{"Found more rows?"}
+  M -- yes --> FP["Fallback page, hasMore false"]
+  M -- no --> P
+  </div>
+
+  <h3>Database</h3>
+  <ul>
+    <li><code>002_search.sql</code> adds <code>pg_trgm</code>, the weighted <code>search_vector</code> (title A, publisher and developer B, description C, the <code>simple</code> dictionary), two GIN indexes, and one partial index per sort.</li>
+    <li>The pool sets <code>plan_cache_mode = force_custom_plan</code>, so the catch-all filter is planned with each request's real values.</li>
+    <li>A test runs <code>EXPLAIN</code> for every sort (first and later pages, with and without filters) and checks it uses the index in search.md's table.</li>
+  </ul>
+
+  <h3>Config and docs</h3>
+  <p><code>R2_PUBLIC_BASE_URL</code> is now required: an absolute URL with no query, https in production. <code>coverUrl</code> is this URL + <code>/</code> + <code>cover_key</code>. <code>.env.example</code> has a placeholder, and <code>render.yaml</code> lists the variable for PR 19.</p>
+  <p>search.md now lists every 400 case, the platform list, the <code>per_page</code> rule, and one clarification: the fallback page replaces the full-text rows only when it finds more. The catalog UML diagrams show the 400 paths.</p>
+
+  <h2>Checks</h2>
+  <table>
+    <tr><th>Check</th><th>Result</th></tr>
+    <tr><td><code>go test -race ./...</code></td><td>All packages pass. Catalog tests were written first (red against a stub). They cover every filter and sort (one page, then paged by 2 and by 1), ranking, the typo fallback, truncation at 200 characters, a reused cursor giving 400, malformed input, <code>ids</code> with 30 products, autocomplete, detail and 404, and the EXPLAIN check. Planted bugs (no filter-hash check, no truncation) were caught</td></tr>
+    <tr><td>gofmt · go vet · golangci-lint · go mod tidy</td><td>Clean · clean · 0 issues · tidy (no new dependency)</td></tr>
+    <tr><td>Frontend lint · tsc</td><td>Clean</td></tr>
+    <tr><td>Gitleaks · Trivy fs · actionlint · Hadolint</td><td>No leaks · clean · clean · clean</td></tr>
+    <tr><td><code>/security-review</code> · <code>/sentry-security-review</code></td><td>No findings: SQL text is built only from constants, every request value is a parameter, and inactive products never leave the database</td></tr>
+    <tr><td>Spec-compliance subagent</td><td>One must-fix (search.md's 400 list was incomplete), fixed. Nits fixed: fallback skipped when the page already has enough hits, platform list written down, cursor cap raised, implementation.md wording</td></tr>
+    <tr><td>Screenshots</td><td>Not applicable: backend only</td></tr>
+  </table>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>

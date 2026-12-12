@@ -43,6 +43,9 @@ type Config struct {
 	GoogleClientSecret string
 	OAuthStateSecret   []byte // signs the short-lived OAuth state cookie
 	OAuthCallbackURL   string // https://<frontend>/api/auth/google/callback
+	// R2PublicBaseURL is where cover images are served; coverUrl is this
+	// joined with a product's cover_key.
+	R2PublicBaseURL string
 }
 
 const keySecretSize = 32
@@ -105,6 +108,11 @@ func Load(getenv func(string) string) (Config, error) {
 		c.problem("OAUTH_CALLBACK_URL", "must be an absolute http(s) URL")
 	}
 
+	cfg.R2PublicBaseURL = getenv("R2_PUBLIC_BASE_URL")
+	if c.required("R2_PUBLIC_BASE_URL", cfg.R2PublicBaseURL) && !isBaseURL(cfg.R2PublicBaseURL) {
+		c.problem("R2_PUBLIC_BASE_URL", "must be an absolute http(s) URL with no query or fragment")
+	}
+
 	if cfg.AppEnv == EnvProduction {
 		// A mock provider would hand out keys for free.
 		if cfg.PaymentProvider == "mock" {
@@ -116,6 +124,9 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 		if isAbsoluteURL(cfg.OAuthCallbackURL) && !strings.HasPrefix(cfg.OAuthCallbackURL, "https://") {
 			c.problem("OAUTH_CALLBACK_URL", "must use https in production")
+		}
+		if isBaseURL(cfg.R2PublicBaseURL) && !strings.HasPrefix(cfg.R2PublicBaseURL, "https://") {
+			c.problem("R2_PUBLIC_BASE_URL", "must use https in production")
 		}
 	}
 
@@ -191,6 +202,12 @@ func oneOf(v string, allowed ...string) bool {
 func isAbsoluteURL(s string) bool {
 	u, err := url.Parse(s)
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.User == nil
+}
+
+// isBaseURL is an absolute URL that a path can be appended to.
+func isBaseURL(s string) bool {
+	u, err := url.Parse(s)
+	return isAbsoluteURL(s) && err == nil && u.RawQuery == "" && !u.ForceQuery && u.Fragment == ""
 }
 
 func isOrigin(s string) bool {

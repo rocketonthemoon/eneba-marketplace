@@ -88,7 +88,7 @@ flowchart LR
 | Render (PR 3's runbook) | `TRUSTED_PROXY_HOPS` stays configurable, Postgres stays at 19 in CI, compose and `dbtest`, and the temporary `/api/diag/*` endpoints stay | Run the runbook's checks; set the measured hops; pin Postgres to Render's major; remove `/api/diag/*` |
 | Google OAuth (PR 6) | Tests use a fake Google server (`httptest`) | Create the OAuth app; set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OAUTH_CALLBACK_URL` |
 | Stripe (PR 11) | Tests use a fake Stripe server and locally signed webhooks; local runs use `PAYMENT_PROVIDER=mock` | Create the account; set the keys and the webhook secret |
-| Cloudflare R2 (PR 5) | Tests use a fake R2 server; local seeds without `R2_*` skip the covers | Create the bucket and an API token limited to it; set the `R2_*` variables; run the seed against production |
+| Cloudflare R2 (PR 5) | Tests use a fake R2 server; local seeds without `R2_*` skip the covers | Create the bucket and an API token limited to it; set the `R2_*` variables. Also set `R2_PUBLIC_BASE_URL` to the bucket's public URL and add it to the CSP `img-src` (the API has required it since PR 7; until PR 19 any absolute URL lets it start); run the seed against production |
 
 PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result) are built and tested now; the live check is done with PR 19.
 

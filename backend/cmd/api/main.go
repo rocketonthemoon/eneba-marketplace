@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/auth"
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/catalog"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/config"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database/migrate"
@@ -139,8 +140,14 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		return err
 	}
 
+	catalogService, err := catalog.New(pool, catalog.Config{CoverBaseURL: cfg.R2PublicBaseURL, Logger: logger})
+	if err != nil {
+		return err
+	}
+
 	rt := httpserver.NewRouter()
 	authService.Register(rt)
+	catalogService.Register(rt)
 	rt.HandleFunc("GET /healthz", health.Live)
 	rt.Handle("GET /readyz", health.Ready(pool))
 	diag.Register(rt) // temporary: removed after the live Render checks (with PR 19)

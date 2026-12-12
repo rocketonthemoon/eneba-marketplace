@@ -76,20 +76,20 @@ CREATE INDEX idx_products_title_trgm ON products USING GIN (title gin_trgm_ops);
 
 ### `GET /api/products`
 
-All parameters are optional. Combine freely. **Unknown filter values are ignored** (US-2.3, edge case 2.4). Only malformed input — a non-numeric price, more than 50 `ids`, or a bad cursor — returns `400 VALIDATION_FAILED` ([api-conventions.md](./api-conventions.md)).
+All parameters are optional. Combine freely. **Unknown filter values are ignored** (US-2.3, edge case 2.4). Only malformed input returns `400 VALIDATION_FAILED`: a price that isn't a whole number of 0 or more, a `per_page` that isn't a whole number of 1 or more, more than 50 `ids` or an id that isn't a UUID, or a bad cursor (one that doesn't decode, or whose sort or filter hash doesn't match the request) ([api-conventions.md](./api-conventions.md)).
 
 | Parameter | Type | Example | What it does |
 |:--|:--|:--|:--|
 | `q` | string (max 200 chars) | `?q=witcher` | Text search |
 | `type` | enum list | `?type=game,dlc` | `game`, `dlc`, `giftcard`, `egift` |
-| `platform` | enum list | `?platform=Steam,PlayStation` | Filter by platform |
+| `platform` | enum list | `?platform=Steam,PlayStation` | `Steam`, `PlayStation`, `Xbox`, `Nintendo`, `Other` — the one fixed list the seed fills `products.platform` from |
 | `region` | enum list | `?region=GLOBAL` | `LITHUANIA`, `GLOBAL` |
 | `min_price` | int (cents) | `?min_price=500` | Minimum price (€5.00) |
 | `max_price` | int (cents) | `?max_price=5000` | Maximum price (€50.00) |
 | `in_stock` | bool | `?in_stock=true` | Only products with available keys |
 | `sort` | enum | `?sort=price_asc` | See sort table below |
 | `cursor` | string | `?cursor=eyJ…` | Opaque cursor for the next page |
-| `per_page` | int | `?per_page=24` | Default 24, max 100 |
+| `per_page` | int | `?per_page=24` | Default 24. Above 100 is lowered to 100; below 1 → 400 |
 | `ids` | uuid list (max 50) | `?ids=3f2a…,9b1c…` | Only these products — used by the cart to refresh prices and stock. Ignores `cursor` **and `per_page`**: every match comes back in one response, `hasMore: false`. The cart holds at most 50 lines ([US-4.1](./userstories/04-cart-checkout.md)), so one call always covers it |
 
 **Default sort:** `relevance` when `q` is present, otherwise `newest`. An explicit `sort` always wins, even with `q` (then `q` only filters).
@@ -159,7 +159,7 @@ ORDER BY <order from the table below>
 LIMIT $per_page + 1;   -- one extra row tells us hasMore
 ```
 
-**Query plans for the catch-all filter.** pgx prepares statements, and after a few runs Postgres may switch to one *generic* plan that can't drop the `$x IS NULL OR …` branches — so it may pick the wrong index. The database pool therefore sets `plan_cache_mode = force_custom_plan` (a pgx runtime parameter), so each request is planned with its real values. The cost is a re-plan per query, which is tiny for these small queries. A test runs `EXPLAIN` for each sort and checks it uses the index in the table below.
+**Query plans for the catch-all filter.** pgx prepares statements, and after a few runs Postgres may switch to one *generic* plan that can't drop the `$x IS NULL OR …` branches — so it may pick the wrong index. The database pool therefore sets `plan_cache_mode = force_custom_plan` (a pgx runtime parameter), so each request is planned with its real values. The cost is a re-plan per query, which is tiny for these small queries. A test runs `EXPLAIN` for each sort (first and later pages, with and without filters) and checks it uses the index in the table below. The test turns sequential scans off for its session, so a small fixture still shows the index the planner picks on a real catalogue.
 
 ### Sort table
 
@@ -183,7 +183,7 @@ LIMIT $per_page + 1;   -- one extra row tells us hasMore
 
 ### Typo fallback
 
-If `q` is set, there is **no cursor** (first page), and full-text returned **fewer than 3** rows, the API runs the same filter block with the text condition replaced by `$q <% p.title` and `ORDER BY word_similarity($q, p.title) DESC, p.id DESC`. Word similarity compares the query with the closest **word** in the title, so "witchre" still matches "The Witcher 3: Wild Hunt" (whole-title `%` would score it too low). The fallback page ignores `sort` and has `hasMore: false`. Scores from the two methods are never mixed in one list.
+If `q` is set, there is **no cursor** (first page), and full-text returned **fewer than 3** rows, the API runs the same filter block with the text condition replaced by `$q <% p.title` and `ORDER BY word_similarity($q, p.title) DESC, p.id DESC`. Word similarity compares the query with the closest **word** in the title, so "witchre" still matches "The Witcher 3: Wild Hunt" (whole-title `%` would score it too low). The fallback page ignores `sort` and has `hasMore: false`. Scores from the two methods are never mixed in one list: the fallback page replaces the full-text rows only when it finds **more** rows, so a search like "projekt" that matched 2 publishers by full text keeps them.
 
 ---
 

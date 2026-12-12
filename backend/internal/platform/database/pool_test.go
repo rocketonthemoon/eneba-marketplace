@@ -28,7 +28,11 @@ func TestOpen_Limits(t *testing.T) {
 	if got := pool.Config().MaxConns; got != 10 {
 		t.Errorf("MaxConns = %d, want 10", got)
 	}
-	for setting, want := range map[string]string{"statement_timeout": "10s", "lock_timeout": "3s"} {
+	for setting, want := range map[string]string{
+		"statement_timeout": "10s", "lock_timeout": "3s",
+		// search.md: plan each catalog query with its real values.
+		"plan_cache_mode": "force_custom_plan",
+	} {
 		var got string
 		if err := pool.QueryRow(context.Background(), "SHOW "+setting).Scan(&got); err != nil {
 			t.Fatalf("SHOW %s: %v", setting, err)
