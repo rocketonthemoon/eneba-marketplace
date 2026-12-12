@@ -9,7 +9,7 @@ import (
 // CallTimeout bounds every call to the provider (edge case 5.12).
 const CallTimeout = 10 * time.Second
 
-// SessionLifetime is the provider's minimum Checkout Session lifetime. Our
+// SessionLifetime is the provider's minimum Checkout CheckoutSession lifetime. Our
 // reservation is shorter (15 min), so the sweeper expires open sessions
 // itself (orders.md §2).
 const SessionLifetime = 30 * time.Minute
@@ -33,7 +33,7 @@ var (
 	ErrInvalidSignature = errors.New("payment: invalid webhook signature")
 )
 
-// SessionStatus is the Checkout Session's lifecycle state.
+// SessionStatus is the Checkout CheckoutSession's lifecycle state.
 type SessionStatus string
 
 const (
@@ -49,8 +49,8 @@ type Line struct {
 	Quantity       int64
 }
 
-// CreateSessionInput is what checkout sends (orders.md §1).
-type CreateSessionInput struct {
+// CheckoutRequest is what checkout sends (orders.md §1).
+type CheckoutRequest struct {
 	// OrderID becomes client_reference_id and the provider's idempotency key.
 	OrderID string
 	Lines   []Line
@@ -60,8 +60,8 @@ type CreateSessionInput struct {
 	CancelURL  string
 }
 
-// Session is the provider's view of one Checkout Session.
-type Session struct {
+// CheckoutSession is the provider's view of one Checkout CheckoutSession.
+type CheckoutSession struct {
 	ID               string
 	URL              string // where the buyer pays; empty once the session is closed
 	OrderID          string // client_reference_id
@@ -72,21 +72,21 @@ type Session struct {
 	PaymentID        string // the provider's payment id once paid
 }
 
-// Event is a verified webhook. Session is set for checkout.session.* events.
+// Event is a verified webhook. CheckoutSession is set for checkout.session.* events.
 type Event struct {
 	ID      string
 	Type    string
-	Session *Session
+	Session *CheckoutSession
 }
 
-// Provider is one payment provider (Payment-provider.md §4).
-type Provider interface {
+// PaymentProvider is one payment provider (Payment-provider.md §4).
+type PaymentProvider interface {
 	// Name is stored in orders.provider and webhook_events.provider.
 	Name() string
-	CreateSession(ctx context.Context, in CreateSessionInput) (Session, error)
-	GetSession(ctx context.Context, id string) (Session, error)
-	// ExpireSession closes an open session so the buyer can no longer pay.
-	ExpireSession(ctx context.Context, id string) (Session, error)
+	CreateCheckoutSession(ctx context.Context, in CheckoutRequest) (CheckoutSession, error)
+	GetCheckoutSession(ctx context.Context, id string) (CheckoutSession, error)
+	// ExpireCheckoutSession closes an open session so the buyer can no longer pay.
+	ExpireCheckoutSession(ctx context.Context, id string) (CheckoutSession, error)
 	// VerifyWebhook checks the signature on the raw body before anything is
 	// decoded, and returns ErrInvalidSignature when it fails.
 	VerifyWebhook(payload []byte, signatureHeader string) (Event, error)

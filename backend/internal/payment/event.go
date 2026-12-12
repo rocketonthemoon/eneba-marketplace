@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// stripeSession is the part of a Stripe Checkout Session object we read. The
+// stripeSession is the part of a Stripe Checkout CheckoutSession object we read. The
 // mock writes and reads the same shape, so both adapters decode one format.
 type stripeSession struct {
 	ID                string `json:"id"`
@@ -34,7 +34,7 @@ type stripeEvent struct {
 	} `json:"data"`
 }
 
-func toStripeSession(s Session) stripeSession {
+func toStripeSession(s CheckoutSession) stripeSession {
 	ps := "unpaid"
 	if s.Paid {
 		ps = "paid"
@@ -46,8 +46,8 @@ func toStripeSession(s Session) stripeSession {
 	}
 }
 
-func (s stripeSession) session() Session {
-	return Session{
+func (s stripeSession) session() CheckoutSession {
+	return CheckoutSession{
 		ID: s.ID, URL: s.URL, OrderID: s.ClientReferenceID, Status: SessionStatus(s.Status),
 		Paid: s.PaymentStatus == "paid", AmountTotalCents: s.AmountTotal,
 		Currency: s.Currency, PaymentID: s.PaymentIntent,
@@ -56,7 +56,7 @@ func (s stripeSession) session() Session {
 
 // EventPayload is a Stripe-format event body about session s. The mock's
 // webhooks use it, and tests use it for both adapters.
-func EventPayload(eventID, eventType string, s Session) []byte {
+func EventPayload(eventID, eventType string, s CheckoutSession) []byte {
 	obj, err := json.Marshal(toStripeSession(s))
 	if err != nil {
 		panic(err) // a struct of strings and ints always marshals
@@ -70,8 +70,8 @@ func EventPayload(eventID, eventType string, s Session) []byte {
 	return body
 }
 
-// decodeEvent reads a verified event body.
-func decodeEvent(payload []byte) (Event, error) {
+// DecodeEvent reads an event body that VerifySignature has accepted.
+func DecodeEvent(payload []byte) (Event, error) {
 	var ev stripeEvent
 	if err := json.Unmarshal(payload, &ev); err != nil {
 		return Event{}, fmt.Errorf("payment: decode event: %w", err)
@@ -106,11 +106,11 @@ func SignatureHeader(secret string, at time.Time, payload []byte) string {
 	return fmt.Sprintf("t=%d,v1=%s", at.Unix(), hex.EncodeToString(signature(secret, at, payload)))
 }
 
-// verifySignature checks a Stripe-Signature header on the raw body, the way
+// VerifySignature checks a Stripe-Signature header on the raw body, the way
 // Stripe's own webhook.ConstructEvent does: any v1 entry may match, in
 // constant time, and the timestamp may be at most `tolerance` old. With no
 // secret configured nothing verifies.
-func verifySignature(secret string, payload []byte, header string, tolerance time.Duration, now time.Time) error {
+func VerifySignature(secret string, payload []byte, header string, tolerance time.Duration, now time.Time) error {
 	if secret == "" {
 		return ErrInvalidSignature // anyone can sign with an empty key
 	}

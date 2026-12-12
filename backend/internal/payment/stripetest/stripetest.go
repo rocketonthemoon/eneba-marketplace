@@ -1,4 +1,6 @@
-package payment
+// Package stripetest is the Stripe Test adapter (Payment-provider.md §4), on
+// the official SDK. The MVP uses Stripe in test mode only.
+package stripetest
 
 import (
 	"context"
@@ -11,36 +13,40 @@ import (
 
 	stripe "github.com/stripe/stripe-go/v87"
 	"github.com/stripe/stripe-go/v87/webhook"
+
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/payment"
 )
 
 // expiryMargin keeps expires_at safely above Stripe's 30-minute minimum, so
 // request latency or clock skew can't make Stripe refuse the session.
 const expiryMargin = time.Minute
 
-// StripeConfig configures the Stripe Test adapter.
-type StripeConfig struct {
+// Config configures the adapter.
+type Config struct {
 	SecretKey     string // STRIPE_SECRET_KEY (test mode only in the MVP)
 	WebhookSecret string // PAYMENT_WEBHOOK_SECRET: Stripe's webhook signing secret
 	// BaseURL overrides https://api.stripe.com; tests point it at stripefake.
 	BaseURL string
-	// Timeout bounds each call; CallTimeout when zero.
+	// Timeout bounds each call; payment.CallTimeout when zero.
 	Timeout time.Duration
 }
 
-// Stripe is the Stripe Test adapter (Payment-provider.md §4).
-type Stripe struct {
+// Provider is the Stripe Test adapter.
+type Provider struct {
 	client        *stripe.Client
 	webhookSecret string
 	timeout       time.Duration
 	now           func() time.Time
 }
 
-// NewStripe builds the adapter. SDK retries are off: one attempt fits the
+var _ payment.PaymentProvider = (*Provider)(nil)
+
+// New builds the adapter. SDK retries are off: one attempt fits the
 // timeout exactly, and callers retry (the buyer, or the sweeper's next run).
-func NewStripe(cfg StripeConfig) *Stripe {
+func New(cfg Config) *Provider {
 	timeout := cfg.Timeout
 	if timeout <= 0 {
-		timeout = CallTimeout
+		timeout = payment.CallTimeout
 	}
 	bc := &stripe.BackendConfig{
 		HTTPClient:        &http.Client{Timeout: timeout},
@@ -50,7 +56,7 @@ func NewStripe(cfg StripeConfig) *Stripe {
 	if cfg.BaseURL != "" {
 		bc.URL = stripe.String(cfg.BaseURL)
 	}
-	return &Stripe{
+	return &Provider{
 		client:        stripe.NewClient(cfg.SecretKey, stripe.WithBackends(stripe.NewBackendsWithConfig(bc))),
 		webhookSecret: cfg.WebhookSecret,
 		timeout:       timeout,
@@ -59,14 +65,14 @@ func NewStripe(cfg StripeConfig) *Stripe {
 }
 
 // Name is the provider name stored on orders.
-func (s *Stripe) Name() string { return "stripe" }
+func (s *Provider) Name() string { return "stripe" }
 
-// CreateSession opens a card-only Checkout Session for the order (orders.md §1).
+// CreateCheckoutSession opens a card-only Checkout Session for the order (orders.md §1).
 // The order id is both client_reference_id and the idempotency key, so a
 // retried checkout never opens a second session.
-func (s *Stripe) CreateSession(ctx context.Context, in CreateSessionInput) (Session, error) {
-	if _, err := validate(in); err != nil {
-		return Session{}, err
+func (s *Provider) CreateCheckoutSession(ctx context.Context, in payment.CheckoutRequest) (payment.CheckoutSession, error) {
+	if _, err := payment.Validate(in); err != nil {
+		return payment.CheckoutSession{}, err
 	}
 	params := &stripe.CheckoutSessionCreateParams{
 		Mode:                      stripe.String(string(stripe.CheckoutSessionModePayment)),
@@ -74,7 +80,7 @@ func (s *Stripe) CreateSession(ctx context.Context, in CreateSessionInput) (Sess
 		AllowedPaymentMethodTypes: stripe.StringSlice([]string{"card"}),
 		SuccessURL:                stripe.String(in.SuccessURL),
 		CancelURL:                 stripe.String(in.CancelURL),
-		ExpiresAt:                 stripe.Int64(s.now().Add(SessionLifetime + expiryMargin).Unix()),
+		ExpiresAt:                 stripe.Int64(s.now().Add(payment.SessionLifetime + expiryMargin).Unix()),
 	}
 	for _, l := range in.Lines {
 		params.LineItems = append(params.LineItems, &stripe.CheckoutSessionCreateLineItemParams{
@@ -92,29 +98,29 @@ func (s *Stripe) CreateSession(ctx context.Context, in CreateSessionInput) (Sess
 	defer cancel()
 	cs, err := s.client.V1CheckoutSessions.Create(ctx, params)
 	if err != nil {
-		return Session{}, mapStripeError("create session", err)
+		return payment.CheckoutSession{}, mapStripeError("create session", err)
 	}
 	return fromStripe(cs), nil
 }
 
-// GetSession reads a session for the sweeper (orders.md §4).
-func (s *Stripe) GetSession(ctx context.Context, id string) (Session, error) {
+// GetCheckoutSession reads a session for the sweeper (orders.md §4).
+func (s *Provider) GetCheckoutSession(ctx context.Context, id string) (payment.CheckoutSession, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 	cs, err := s.client.V1CheckoutSessions.Retrieve(ctx, id, nil)
 	if err != nil {
-		return Session{}, mapStripeError("get session", err)
+		return payment.CheckoutSession{}, mapStripeError("get session", err)
 	}
 	return fromStripe(cs), nil
 }
 
-// ExpireSession closes an open session so the buyer can no longer pay (orders.md §2).
-func (s *Stripe) ExpireSession(ctx context.Context, id string) (Session, error) {
+// ExpireCheckoutSession closes an open session so the buyer can no longer pay (orders.md §2).
+func (s *Provider) ExpireCheckoutSession(ctx context.Context, id string) (payment.CheckoutSession, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 	cs, err := s.client.V1CheckoutSessions.Expire(ctx, id, nil)
 	if err != nil {
-		return Session{}, mapStripeError("expire session", err)
+		return payment.CheckoutSession{}, mapStripeError("expire session", err)
 	}
 	return fromStripe(cs), nil
 }
@@ -123,28 +129,28 @@ func (s *Stripe) ExpireSession(ctx context.Context, id string) (Session, error) 
 // Stripe's own code and a 5-minute tolerance (orders.md §5). The API version
 // check is skipped: the signature still proves the sender, we read only
 // stable fields, and an account upgrade must not turn every webhook into 403.
-func (s *Stripe) VerifyWebhook(payload []byte, header string) (Event, error) {
+func (s *Provider) VerifyWebhook(payload []byte, header string) (payment.Event, error) {
 	if s.webhookSecret == "" {
-		return Event{}, ErrInvalidSignature // anyone can sign with an empty key
+		return payment.Event{}, payment.ErrInvalidSignature // anyone can sign with an empty key
 	}
 	ev, err := webhook.ConstructEventWithOptions(payload, header, s.webhookSecret, webhook.ConstructEventOptions{
-		Tolerance:                SignatureTolerance,
+		Tolerance:                payment.SignatureTolerance,
 		IgnoreAPIVersionMismatch: true,
 	})
 	if err != nil {
 		if isSignatureError(err) {
-			return Event{}, ErrInvalidSignature
+			return payment.Event{}, payment.ErrInvalidSignature
 		}
-		return Event{}, fmt.Errorf("payment: decode event: %w", err)
+		return payment.Event{}, fmt.Errorf("payment: decode event: %w", err)
 	}
-	out := Event{ID: ev.ID, Type: string(ev.Type)}
+	out := payment.Event{ID: ev.ID, Type: string(ev.Type)}
 	if strings.HasPrefix(out.Type, "checkout.session.") {
 		if ev.Data == nil {
-			return Event{}, errors.New("payment: decode event: no data")
+			return payment.Event{}, errors.New("payment: decode event: no data")
 		}
 		var cs stripe.CheckoutSession
 		if err := json.Unmarshal(ev.Data.Raw, &cs); err != nil {
-			return Event{}, fmt.Errorf("payment: decode session: %w", err)
+			return payment.Event{}, fmt.Errorf("payment: decode session: %w", err)
 		}
 		session := fromStripe(&cs)
 		session.URL = ""
@@ -162,12 +168,12 @@ func isSignatureError(err error) bool {
 	return false
 }
 
-func fromStripe(cs *stripe.CheckoutSession) Session {
-	out := Session{
+func fromStripe(cs *stripe.CheckoutSession) payment.CheckoutSession {
+	out := payment.CheckoutSession{
 		ID:               cs.ID,
 		URL:              cs.URL,
 		OrderID:          cs.ClientReferenceID,
-		Status:           SessionStatus(cs.Status),
+		Status:           payment.SessionStatus(cs.Status),
 		Paid:             cs.PaymentStatus == stripe.CheckoutSessionPaymentStatusPaid,
 		AmountTotalCents: cs.AmountTotal,
 		Currency:         string(cs.Currency),
@@ -186,13 +192,13 @@ func mapStripeError(op string, err error) error {
 	if errors.As(err, &se) {
 		switch {
 		case se.HTTPStatusCode == http.StatusNotFound:
-			return fmt.Errorf("payment: stripe %s: %w", op, ErrNotFound)
+			return fmt.Errorf("payment: stripe %s: %w", op, payment.ErrNotFound)
 		case se.HTTPStatusCode == http.StatusTooManyRequests || se.HTTPStatusCode >= 500:
-			return fmt.Errorf("payment: stripe %s: status %d: %w", op, se.HTTPStatusCode, ErrUnavailable)
+			return fmt.Errorf("payment: stripe %s: status %d: %w", op, se.HTTPStatusCode, payment.ErrUnavailable)
 		default:
 			return fmt.Errorf("payment: stripe %s: status %d: %s", op, se.HTTPStatusCode, se.Msg)
 		}
 	}
 	// Timeouts, refused connections, unreadable answers.
-	return fmt.Errorf("payment: stripe %s: %w: %v", op, ErrUnavailable, err)
+	return fmt.Errorf("payment: stripe %s: %w: %v", op, payment.ErrUnavailable, err)
 }
