@@ -287,7 +287,7 @@ PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result
 | | |
 |:--|:--|
 | **Goal** | Cart, checkout with waiver, redirect to payment, and the return page that polls the order |
-| **Main files** | `frontend/src/features/{cart,checkout}` |
+| **Main files** | `frontend/src/features/{cart,checkout}`; the dev mock payment page in `backend/internal/orders/mockpage.go` ([Payment-provider.md §4](./Payment-provider.md)) |
 | **Covers** | US-4.1, 4.2, 4.6, [orders.md §6](./orders.md); edge cases 4.3, 4.4, 5.2, 5.7e, 5.8 |
 | **Review fixes** | Validate cart data loaded from `localStorage`; clear timers; no side effects inside `setState` updaters |
 | **Depends on** | 10, 14, 16 (the return page polls `GET /api/orders/:id`, so PR 16 is built first even though it sits in Milestone 4) |

@@ -31,6 +31,7 @@ Without shared rules, each handler invents its own error shape and auth check. T
 | `POST /api/orders/:id/keys/reveal` | Session | Decrypt the keys of one order line | [orders.md §7](./orders.md) |
 | `GET /api/account` · `PATCH /api/account` | Session | Profile, username, language | US-6.1–6.3 |
 | `POST /api/webhooks/payment` | HMAC | Payment provider callbacks | [orders.md §5](./orders.md) |
+| `GET /api/dev/mock-checkout/:session_id` · `POST …/pay` · `POST …/cancel` | Session | Dev mock payment page, only with `PAYMENT_PROVIDER=mock` | [Payment-provider.md §4](./Payment-provider.md) |
 | `GET /healthz` · `GET /readyz` | — | Liveness / readiness | US-7.1 |
 
 Exact request and response bodies: [api-contracts.md](./api-contracts.md).
