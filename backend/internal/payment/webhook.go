@@ -124,12 +124,10 @@ func (h *webhook) process(ctx context.Context, ev Event, body []byte) error {
 			return nil // stored and ignored (orders.md §5)
 		}
 		if orderID == nil {
-			if success {
-				h.Logger.ErrorContext(ctx, "payment for an unknown order", "alert", true,
-					"provider", h.Provider.Name(), "event_id", ev.ID, "client_reference_id", ev.Session.OrderID)
-			} else {
-				h.Logger.InfoContext(ctx, "expiry for an unknown order", "provider", h.Provider.Name(), "event_id", ev.ID)
-			}
+			// A valid signature but no such order: retrying won't help, but a
+			// person must look (orders.md §5, operations.md §6).
+			h.Logger.ErrorContext(ctx, "webhook for an unknown order", "alert", true, "provider", h.Provider.Name(),
+				"event_id", ev.ID, "event_type", ev.Type, "client_reference_id", ev.Session.OrderID)
 			return nil
 		}
 		if success {

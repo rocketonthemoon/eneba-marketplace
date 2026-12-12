@@ -301,13 +301,11 @@ func TestWebhook_OtherEventsAreStoredAndIgnored(t *testing.T) {
 
 func TestWebhook_UnknownOrder(t *testing.T) {
 	t.Parallel()
-	cases := []struct {
-		name, ref, eventType string
-		alert                bool
-	}{
-		{"success for an unknown order id", uuid.NewString(), payment.EventSessionCompleted, true},
-		{"success with a reference that is not an order id", "dashboard-test", payment.EventSessionCompleted, true},
-		{"expiry for an unknown order", uuid.NewString(), payment.EventSessionExpired, false},
+	// Every valid event for an unknown order is kept and raises an alert (orders.md §5).
+	cases := []struct{ name, ref, eventType string }{
+		{"success for an unknown order id", uuid.NewString(), payment.EventSessionCompleted},
+		{"success with a reference that is not an order id", "dashboard-test", payment.EventSessionCompleted},
+		{"expiry for an unknown order", uuid.NewString(), payment.EventSessionExpired},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -320,8 +318,8 @@ func TestWebhook_UnknownOrder(t *testing.T) {
 			if paid, failed := e.fulfiller.calls(); paid+failed != 0 {
 				t.Errorf("fulfiller called for an unknown order")
 			}
-			if got := strings.Contains(e.logs.String(), `"alert":true`); got != tc.alert {
-				t.Errorf("alert logged = %v, want %v: %s", got, tc.alert, e.logs)
+			if !strings.Contains(e.logs.String(), `"alert":true`) {
+				t.Errorf("no alert logged: %s", e.logs)
 			}
 		})
 	}

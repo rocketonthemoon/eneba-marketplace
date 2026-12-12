@@ -7,7 +7,7 @@
   - No session, no `Origin` check, no per-IP limit (already exempt in `httpserver`); 64 KB body cap (global limit, `413`).
   - Signature checked on the raw bytes by the provider adapter before any decoding or database write. Bad, missing or stale signature → `403 INVALID_SIGNATURE`, logged.
   - One transaction: `INSERT INTO webhook_events (provider, event_id, event_type, order_id, payload) … ON CONFLICT DO NOTHING`. Duplicate → `200`. `checkout.session.completed` with `payment_status = paid` → `Fulfiller.MarkPaid`; `checkout.session.expired` → `Fulfiller.MarkFailed`; anything else → stored, `200`.
-  - Unknown order (`client_reference_id` matches nothing) → `200`; for a success event also an `"alert": true` log. Any error → rollback (dedup row too), `500` with an alert log, so the provider retries.
+  - Unknown order (`client_reference_id` matches nothing) → `200` and an `"alert": true` log, for any event that would change an order (orders.md §5; edge-cases 5.7b aligned after the spec-compliance review). Any error → rollback (dedup row too), `500` with an alert log, so the provider retries.
 - `backend/internal/orders/fulfil.go`: the transition table ([orders.md §4](../specification/orders.md)), inside the webhook's transaction, order locked `FOR UPDATE`, every change guarded by status.
   - Success on `PENDING`: amount and currency must equal `total_cents` and EUR, else `NEEDS_FULFILLMENT` (`AMOUNT_MISMATCH`) and reserved keys → `AVAILABLE`. Otherwise reserved keys → `SOLD` in `product_id, id` order; the count must equal the ordered quantity, else roll back to `NEEDS_FULFILLMENT` (`KEY_COUNT_MISMATCH`). `products.sold_count` goes up by each line's quantity in `product_id` order.
   - Success on `EXPIRED` (late payment): fresh `AVAILABLE` keys for every line, `FOR UPDATE SKIP LOCKED`, up to 3 tries; still short → nothing allocated, `NEEDS_FULFILLMENT` (`NO_KEYS`).
@@ -30,9 +30,9 @@ A payment must turn into sold keys exactly once, and a forged, replayed, underpa
 
 ## Steps
 - [x] Save this plan
-- [ ] Tests first (real Postgres): invalid HMAC → 403 and no rows; replay → fulfilled once; declined-card event changes nothing; wrong amount → `NEEDS_FULFILLMENT` with evidence; unknown order → 200 + alert; late payment with and without keys (3 tries); expired event; ignored transitions; stock counters hold after every path; mock end to end (checkout → pay → webhook → `COMPLETED`)
-- [ ] Code: `orders/fulfil.go`, `payment/webhook.go`, `cmd/api` wiring, spec example
-- [ ] Checks, security reviews, spec-compliance review
+- [x] Tests first (real Postgres): invalid HMAC → 403 and no rows; replay → fulfilled once; declined-card event changes nothing; wrong amount → `NEEDS_FULFILLMENT` with evidence; unknown order → 200 + alert; late payment with and without keys (3 tries); expired event; ignored transitions; stock counters hold after every path; mock end to end (checkout → pay → webhook → `COMPLETED`)
+- [x] Tests first, then the code: `orders/fulfil.go`, `payment/webhook.go`, `cmd/api` wiring, spec example
+- [x] Checks, security reviews, spec-compliance review (fix: alert for every unknown order; orders.md §4 notes the key release on `KEY_COUNT_MISMATCH`)
 - [ ] Push, open the PR, changelog, watch CI, merge
 
 ## Approval
