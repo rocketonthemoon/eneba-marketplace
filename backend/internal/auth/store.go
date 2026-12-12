@@ -154,7 +154,8 @@ func isUniqueViolation(err error) bool {
 // lookupSession returns the user of a session cookie, if every check passes
 // (api-conventions.md §3): the session exists and is unexpired, it is under
 // 90 days old, it carries the user's session_version, and the user isn't
-// banned. It slides the expiry when the last extension is over a day old.
+// banned. It slides the expiry when the last extension is over a day old
+// and the 90-day cap isn't reached yet.
 func (s *Service) lookupSession(ctx context.Context, q querier, cookie string) (User, bool, error) {
 	id := sessionHash(cookie)
 	var (
@@ -164,6 +165,7 @@ func (s *Service) lookupSession(ctx context.Context, q querier, cookie string) (
 	err := q.QueryRow(ctx, `
 		SELECT u.id, u.email, u.username, u.full_name, u.avatar_url, u.language, u.created_at,
 		       s.expires_at < now() + make_interval(secs => $2) - interval '1 day'
+		         AND s.expires_at < s.created_at + make_interval(secs => $3) -- nothing left to extend at the cap
 		FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.id = $1
 		  AND s.expires_at > now()

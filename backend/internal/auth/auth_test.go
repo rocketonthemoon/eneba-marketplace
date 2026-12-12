@@ -627,6 +627,19 @@ func TestSessionsSlideButNeverPast90Days(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM sessions WHERE id = $1 AND expires_at = created_at + interval '90 days'`, id); n != 1 {
 		t.Error("expiry not capped at 90 days")
 	}
+
+	// At the cap there is nothing left to extend: no write on every request.
+	var before, after string
+	if err := e.pool.QueryRow(context.Background(), `SELECT xmin::text FROM sessions WHERE id = $1`, id).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	e.get("/api/auth/me", session)
+	if err := e.pool.QueryRow(context.Background(), `SELECT xmin::text FROM sessions WHERE id = $1`, id).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	if before != after {
+		t.Error("a session at the 90-day cap was rewritten")
+	}
 }
 
 // ---------------------------------------------------------------------------
