@@ -1,0 +1,6 @@
+# Narrow build context for backend/Dockerfile (BuildKit): only backend/ and db/migrations/.
+*
+!backend/
+!db/migrations/
+backend/**/*_test.go
+backend/**/testdata/
