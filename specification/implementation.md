@@ -166,7 +166,7 @@ PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result
 | **Covers** | US-7.3; the versioned ciphertext format with AAD ([ER](./ER/database-schema.md)), HMAC-SHA256 key hashing, rotation with `KEY_ENCRYPTION_SECRET_PREVIOUS` ([operations.md §1](./operations.md)); covers uploaded to R2 |
 | **Tests first** | Encrypt → decrypt round trip; tampered ciphertext fails; a ciphertext moved to another key id or product fails; an old-version ciphertext decrypts with the previous secret; the same code gives the same hash; seed runs twice without duplicates and leaves `available_count` exact |
 | **Depends on** | 2 |
-| **Done when** | `go run ./cmd/seed` creates products, covers and encrypted keys |
+| **Done when** | `go run ./cmd/seed` creates products, covers (when R2 is configured) and encrypted keys |
 
 ---
 

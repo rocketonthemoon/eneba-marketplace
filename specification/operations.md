@@ -109,7 +109,7 @@ The MVP holds only seed and test data, so nothing real is lost — but the date 
 | 1. Calendar reminder | Set when the database is created, for day 25 |
 | 2. Create the new database | Render dashboard; copy its internal `DATABASE_URL` |
 | 3. Update the backend's `DATABASE_URL` and redeploy | Startup runs the migrate step (`api` applies pending files before serving) |
-| 4. Re-seed | `go run ./cmd/seed` with the **same** `KEY_ENCRYPTION_SECRET` from the password manager |
+| 4. Re-seed | `go run ./cmd/seed` with the **same** `KEY_ENCRYPTION_SECRET` from the password manager. The seed also adds a buyer that can't sign in and one completed mock order holding the sold test keys; remove both before real buyers |
 | 5. Check | `/readyz` is 200, the catalog loads, a test checkout works |
 
 **Before real buyers:** backups become **required**, along with a paid Postgres plan.

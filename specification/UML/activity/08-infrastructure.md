@@ -191,8 +191,8 @@ flowchart TD
     start([Developer runs go run ./cmd/seed])
     env{DATABASE_URL, KEY_ENCRYPTION_SECRET,<br/>KEY_HASH_SECRET and R2_* set?}
     crash([Exit with an error — secrets are never hardcoded])
-    products[Upsert sample products by slug<br/>games, DLCs, gift cards, e-gifts]
-    covers[Upload cover images to R2<br/>store cover_key on the product]
+    products[Insert sample products, skip existing<br/>games, DLCs, gift cards, e-gifts]
+    covers[Upload missing cover images to R2<br/>skipped in dev/test without R2;<br/>cover_key is always stored]
     keys[For each test key: HMAC-SHA256 with KEY_HASH_SECRET<br/>encrypt with AES-256-GCM]
     exists{Hash already stored?}
     skip[Skip — idempotent]
