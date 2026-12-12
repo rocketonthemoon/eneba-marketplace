@@ -26,7 +26,7 @@ sequenceDiagram
     API->>DB: Full-text query on search_vector ('simple' dictionary) + filters (parameterized), LIMIT per_page + 1
     DB-->>API: Ranked rows
     opt First page and fewer than 3 full-text results
-        API->>DB: Trigram fallback: same filters, q <% title, ORDER BY word_similarity (hasMore = false)
+        API->>DB: Trigram fallback: same filters, q <% title, ORDER BY word_similarity (hasMore = false), used only if it finds more rows
         DB-->>API: Fuzzy matches
     end
     API-->>SPA: 200 { products[], nextCursor, hasMore }

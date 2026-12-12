@@ -159,7 +159,7 @@ ORDER BY <order from the table below>
 LIMIT $per_page + 1;   -- one extra row tells us hasMore
 ```
 
-**Query plans for the catch-all filter.** pgx prepares statements, and after a few runs Postgres may switch to one *generic* plan that can't drop the `$x IS NULL OR …` branches — so it may pick the wrong index. The database pool therefore sets `plan_cache_mode = force_custom_plan` (a pgx runtime parameter), so each request is planned with its real values. The cost is a re-plan per query, which is tiny for these small queries. A test runs `EXPLAIN` for each sort and checks it uses the index in the table below.
+**Query plans for the catch-all filter.** pgx prepares statements, and after a few runs Postgres may switch to one *generic* plan that can't drop the `$x IS NULL OR …` branches — so it may pick the wrong index. The database pool therefore sets `plan_cache_mode = force_custom_plan` (a pgx runtime parameter), so each request is planned with its real values. The cost is a re-plan per query, which is tiny for these small queries. A test runs `EXPLAIN` for each sort (first and later pages, with and without filters) and checks it uses the index in the table below. The test turns sequential scans off for its session, so a small fixture still shows the index the planner picks on a real catalogue.
 
 ### Sort table
 
@@ -183,7 +183,7 @@ LIMIT $per_page + 1;   -- one extra row tells us hasMore
 
 ### Typo fallback
 
-If `q` is set, there is **no cursor** (first page), and full-text returned **fewer than 3** rows, the API runs the same filter block with the text condition replaced by `$q <% p.title` and `ORDER BY word_similarity($q, p.title) DESC, p.id DESC`. Word similarity compares the query with the closest **word** in the title, so "witchre" still matches "The Witcher 3: Wild Hunt" (whole-title `%` would score it too low). The fallback page ignores `sort` and has `hasMore: false`. Scores from the two methods are never mixed in one list.
+If `q` is set, there is **no cursor** (first page), and full-text returned **fewer than 3** rows, the API runs the same filter block with the text condition replaced by `$q <% p.title` and `ORDER BY word_similarity($q, p.title) DESC, p.id DESC`. Word similarity compares the query with the closest **word** in the title, so "witchre" still matches "The Witcher 3: Wild Hunt" (whole-title `%` would score it too low). The fallback page ignores `sort` and has `hasMore: false`. Scores from the two methods are never mixed in one list: the fallback page replaces the full-text rows only when it finds **more** rows, so a search like "projekt" that matched 2 publishers by full text keeps them.
 
 ---
 
