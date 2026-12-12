@@ -59,7 +59,9 @@ Stories covering profile management and preferences.
 - Switching language swaps the prefix in place (`/en/cart` → `/lt/cart`), with no reload, then saves the choice with `PATCH /api/account` when signed in.
 - A path with no prefix (an old bookmark, the Google sign-in return, the payment page's return) gets one: the account's language if signed in, else the last language used in this browser, else English.
 - Signed out, the choice is kept in this browser only. After sign-in, a page without a prefix opens in the account's language.
-- Product titles, descriptions and activation steps are catalogue data in one language and are not translated. If that is needed later, the scalable path is a translation table per product and language with an English fallback (a schema change).
+- If saving to the account fails, the page keeps the new language and a toast says it wasn't saved to the account.
+- An unknown prefix is not a language: `/fr/store` becomes `/en/fr/store`, which shows the home page like any unknown path.
+- Product titles, descriptions and activation steps are catalog data in one language and are not translated. If that is needed later, the scalable path is a translation table per product and language with an English fallback (a schema change).
 
 | URL | Shows |
 |:--|:--|

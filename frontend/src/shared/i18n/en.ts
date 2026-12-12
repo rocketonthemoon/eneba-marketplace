@@ -23,7 +23,7 @@ export const en = {
   'header.viewCart': 'View cart',
   'header.checkout': 'Checkout',
   'header.login': 'Log in',
-  'header.logout': 'Log out',
+  'header.logout': 'Sign out',
   'header.removeItem': 'Remove {title}',
   'header.menu.wishlist': 'Wishlist',
   'header.menu.account': 'My account',

@@ -60,16 +60,18 @@ flowchart TD
     signed{Signed in?}
     save[PATCH /api/account language]
     persist[UPDATE users.language]
+    failed([Save failed: the page keeps the language,<br/>a toast says it wasn't saved])
     local([Kept in this browser only])
     done([Preference persists across sessions and devices])
 
     start --> ui --> signed
     signed -- yes --> save --> persist --> done
+    save -- error --> failed
     signed -- no --> local
 
     classDef buyer fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
     classDef api fill:#dcfce7,stroke:#15803d,color:#0f172a
-    class start,ui,signed,save,local,done buyer
+    class start,ui,signed,save,local,done,failed buyer
     class persist api
 ```
 

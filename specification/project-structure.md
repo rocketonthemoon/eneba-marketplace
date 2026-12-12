@@ -366,7 +366,7 @@ These are **splits**, not moves. They change code, so they happen feature by fea
 
 **Done:** PR 18b split `PortalPages.tsx`: `features/account/AccountPage.tsx` (overview) and `SettingsPage.tsx` on `GET`/`PATCH /api/account`, and the Wallet page moved to `deferred/WalletPage.tsx`. `shared/mocks/` is gone (see the table above).
 
-**Temporary exception:** `shared/state/` exists only because the prototype's single context is still used by the header, footer and deferred pages. It goes away once the split above is done.
+**Temporary exception:** `shared/state/` still holds the UI toggles, the toasts and the deferred wallet and Enebium state. It stays until the deferred wallet and Enebium pages are built or removed.
 
 ---
 
