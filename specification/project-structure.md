@@ -257,7 +257,7 @@ frontend/
     │   ├── wishlist/            # WishlistPage, WishlistHeart
     │   ├── cart/                # CartPage, cart state (client-side, merges by product_id)
     │   ├── checkout/            # CheckoutPage, ConfirmationPage, waiver checkbox, Idempotency-Key
-    │   ├── orders/              # OrdersPage, RevealedKeys + Copy button, api, display rules
+    │   ├── orders/              # OrdersPage, RevealedKeys + Copy button, api, types, display rules
     │   └── account/             # AccountPage, SettingsPage, LanguageSelector
     ├── shared/
     │   ├── api/                 # fetch client: 20 s timeout, 401 handling, error codes (api-conventions.md)

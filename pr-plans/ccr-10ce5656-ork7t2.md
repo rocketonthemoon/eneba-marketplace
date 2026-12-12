@@ -16,7 +16,7 @@
   - **Types:** `OrderStatus` covers all four states from orders.md, and order, order line and product ids are branded types (the PR 18 review fix).
 - **Prototype pages:**
   - The prototype orders page in `PortalPages.tsx` is replaced.
-  - The prototype `KeyRevealPage.tsx` is moved (`git mv`) into the real reveal component.
+  - The prototype `KeyRevealPage.tsx` is moved (`git mv`) into the real reveal component, `RevealedKeys.tsx`. Its content is rewritten, so git shows the move as a delete and an add.
   - `/key-reveal` redirects to `/orders`.
   - No file is deleted.
 - **Specs:** implementation.md (the 18a/18b split), project-structure.md (files).
