@@ -13,7 +13,7 @@ How product search works in the Eneba Marketplace, from the user's keystrokes to
 The current `StoreCatalogPage` and `Header` search work entirely client-side:
 
 - Text search: `products.filter(p => p.title.toLowerCase().includes(query))`
-- Filters: product type, platform, price range, region
+- Filters: product type, platform, genre, price range, region
 - Sort: price, date, popularity, alphabetical
 - Autocomplete dropdown: top 4 matches in the header search box (the API returns up to 5 — the dropdown will show 5)
 
