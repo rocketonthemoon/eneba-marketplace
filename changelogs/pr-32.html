@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #32 — Orders page and key reveal</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #32 — Orders page and key reveal</h1>
+  <p class="meta">2026-12-12 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/32">GitHub PR #32</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-32.md"><code>pr-plans/pr-32.md</code></a> · Roadmap PR 18a · <span class="pill">frontend</span></p>
+
+  <h2>Why</h2>
+  <p>Buyers pay for a key, so they must be able to find and read it. Until now <code>/orders</code> showed the prototype's made-up orders. This PR puts the real order history and the real key reveal behind it (US-5.1 – 5.3).</p>
+  <p>Roadmap PR 18 was split in two. This is 18a. 18b covers the account and settings pages on real data, English/Lithuanian, and home hero slides picked from the best-selling products.</p>
+
+  <h2>What changed</h2>
+  <table>
+    <tr><th>Area</th><th>Change</th></tr>
+    <tr><td>Orders list</td><td>Newest first, 20 at a time with "Load more orders". Each order shows its number, date, number of keys, a status badge (Completed green, Pending yellow, Expired grey, Needs Fulfillment orange) and the total</td></tr>
+    <tr><td>Order detail</td><td>Opening an order loads its lines: title, platform, quantity × unit price</td></tr>
+    <tr><td>Reveal Key</td><td>One button per line on completed orders. Codes show grouped in monospace (<code>XXXXX-XXXXX-XXXXX</code>) with a Copy button and the activation steps. Clicking again decrypts again</td></tr>
+    <tr><td>Copy</td><td>Copies the raw code; the button says "Copied!" for 2 seconds, or "Select to copy" if the browser refuses</td></tr>
+    <tr><td>No keys yet</td><td>Pending, expired and needs-fulfillment orders say why, and have no Reveal button</td></tr>
+    <tr><td>Errors</td><td>Reveal errors map by code: not completed, not found, too many reveals, network. Reveal is never retried automatically</td></tr>
+    <tr><td>Types</td><td>Order, order line and product ids are branded types, so one cannot be passed for another. <code>OrderStatus</code> covers all four states and is shared with checkout</td></tr>
+    <tr><td>Prototype</td><td>The mock orders page left <code>PortalPages.tsx</code>; <code>KeyRevealPage.tsx</code> became <code>RevealedKeys.tsx</code>; <code>/key-reveal</code> redirects to <code>/orders</code></td></tr>
+  </table>
+
+  <h2>How a reveal flows</h2>
+  <div class="mermaid">
+sequenceDiagram
+    participant B as Buyer
+    participant P as /orders page
+    participant A as API
+    B->>P: Open an order
+    P->>A: GET /api/orders/:id
+    A-->>P: lines (no codes)
+    B->>P: Reveal Key on a line
+    P->>A: POST /api/orders/:id/keys/reveal { orderItemId }
+    A-->>P: codes + activation steps (no-store)
+    P-->>B: Codes in monospace, Copy, steps
+    Note over P: Codes live only in the component's state, never in storage
+  </div>
+
+  <h2>Screenshots</h2>
+  <p>A real browser run against the API with the mock payment provider. One order was bought through the mock payment page; the other 23 were added to the database to show paging and every status.</p>
+  <figure class="shot"><img src="screenshots/pr-32/01-orders-empty.png" alt="No orders yet: an empty state with a link to the store"><figcaption>1. No orders yet: an empty state with a link to the store</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-32/02-orders-list.png" alt="The list: newest first, with order number, date, key count, colored status badge and total"><figcaption>2. The list: newest first, with order number, date, key count, colored status badge and total</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-32/03-orders-loaded-more.png" alt="After "Load more orders": all 24 orders, and no more button"><figcaption>3. After "Load more orders": all 24 orders, and no more button</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-32/04-order-open.png" alt="An open completed order: one Reveal Key button per line"><figcaption>4. An open completed order: one Reveal Key button per line</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-32/05-keys-revealed-copied.png" alt="Two keys revealed, grouped in monospace, one just copied, with the activation steps"><figcaption>5. Two keys revealed, grouped in monospace, one just copied, with the activation steps</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-32/06-pending-and-needs-fulfilment.png" alt="A pending order explains why it has no keys yet, and has no Reveal button"><figcaption>6. A pending order explains why it has no keys yet, and has no Reveal button</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-32/07-reveal-rate-limited.png" alt="Too many reveals in a minute: the buyer is told to wait"><figcaption>7. Too many reveals in a minute: the buyer is told to wait</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-32/08-orders-load-error.png" alt="The list could not load: an error with Try again"><figcaption>8. The list could not load: an error with Try again</figcaption></figure>
+
+  <h2>Checks</h2>
+  <ul>
+    <li>Browser run: 17 of 17 checks pass, including the raw key on the clipboard, "Copied!" going away after 2 s, <code>revealed_at</code> stamped on exactly the revealed keys, and the same codes on a second reveal.</li>
+    <li>Frontend lint, <code>tsc</code> and build pass. golangci-lint, <code>go test -race ./...</code>, Gitleaks, Trivy and Hadolint are clean.</li>
+    <li>Security reviews (built-in and Sentry): no findings. The old prototype put a plaintext key into a toast; that is gone.</li>
+    <li>Spec-compliance review: PASS. Its two doc nits (how the move shows in git, <code>types.ts</code> in the file tree) were applied.</li>
+  </ul>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>
