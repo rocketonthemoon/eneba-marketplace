@@ -2,7 +2,9 @@
 //
 // - Every request times out after 20 s.
 // - GET is retried with backoff for up to 60 s, then waits for the
-//   Retry Connection button. Nothing else is retried automatically.
+//   Retry Connection button. Another method is retried the same way only
+//   when the caller says it is safe (`retry`): checkout, with its
+//   Idempotency-Key. Nothing else is retried automatically.
 // - A non-2xx answer becomes an ApiError carrying the backend's error code.
 // - A 401 is reported to the handler auth registers, then thrown as usual.
 
@@ -44,6 +46,13 @@ export interface RequestOptions {
   method?: string;
   body?: unknown;
   signal?: AbortSignal;
+  /** Extra request headers, such as Idempotency-Key. */
+  headers?: Record<string, string>;
+  /**
+   * Retry a non-GET call like a GET (api-conventions.md §7). Only for a
+   * request the server deduplicates: checkout with the same Idempotency-Key.
+   */
+  retry?: boolean;
 }
 
 type Attempt = { ok: true; response: Response } | { ok: false; failure: Failure; response?: Response };
@@ -94,12 +103,17 @@ export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Pr
   const init: RequestInit = {
     method,
     credentials: 'same-origin',
-    headers: opts.body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+    headers: {
+      ...opts.headers,
+      Accept: 'application/json',
+      ...(opts.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
     body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
   };
   const url = API_BASE + path;
 
-  if (method !== 'GET') {
+  const retried = method === 'GET' || opts.retry === true;
+  if (!retried) {
     const result = await attempt(url, init, opts.signal);
     if (result.ok) return parseBody<T>(result.response);
     throw await fail(result);
@@ -111,7 +125,7 @@ export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Pr
     for (let n = 0; ; n++) {
       const result = await attempt(url, init, opts.signal);
       if (result.ok) return await parseBody<T>(result.response);
-      if (!isRetryable(method, result.failure)) throw await fail(result);
+      if (!isRetryable(method, result.failure, opts.retry)) throw await fail(result);
 
       const retryAfter = parseRetryAfter(result.response?.headers.get('Retry-After') ?? null, Date.now());
       const delay = nextDelayMs({ attempt: n, elapsedMs: Date.now() - startedAt, retryAfterMs: retryAfter });

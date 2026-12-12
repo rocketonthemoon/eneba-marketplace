@@ -28,7 +28,7 @@ All secrets and settings come from environment variables — never from code ([G
 | `TRUSTED_PROXY_HOPS` | Backend | Yes | How many proxies append to `X-Forwarded-For` before the API (the static-site rewrite and Render's load balancer). Measured on the first deploy; `0` locally ([api-conventions.md §5](./api-conventions.md)) |
 | `OAUTH_CALLBACK_URL` | Backend | Yes | `https://<frontend>/api/auth/google/callback`; an absolute URL, `https` in production |
 | `FRONTEND_ORIGIN` | Backend | Yes | Exact origin for the CSRF `Origin` check ([api-conventions.md §4](./api-conventions.md)) |
-| `PAYMENT_PROVIDER` | Backend | Yes | `stripe` or `mock` (tests and local dev) |
+| `PAYMENT_PROVIDER` | Backend | Yes | `stripe` or `mock` (tests and local dev). `mock` also serves the dev payment page ([Payment-provider.md §4](./Payment-provider.md)) |
 | `PAYMENT_WEBHOOK_SECRET` | Backend | Yes | Verifies the webhook HMAC for **both** adapters. With `stripe` it is Stripe's webhook signing secret; with `mock` any random string, which the mock also signs with |
 | `STRIPE_SECRET_KEY` | Backend | If `stripe` | Test-mode key only in the MVP |
 | `R2_ACCOUNT_ID` · `R2_ACCESS_KEY_ID` · `R2_SECRET_ACCESS_KEY` · `R2_BUCKET` | Seed | In `production`; optional in `dev` and `test` | Product cover images. Set all four or none. Without them, `dev` and `test` seeds skip the upload and log it; `cover_key` is still stored |

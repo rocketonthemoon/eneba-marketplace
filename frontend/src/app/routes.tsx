@@ -1,6 +1,8 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { LoginPage, RequireAuth } from '@/features/auth';
+// The cart provider is in the main bundle already (providers.tsx), so its page is imported directly.
+import { CartPage } from '@/features/cart';
 // The wishlist is in the main bundle already: every product card shows its heart.
 import { WishlistPage } from '@/features/wishlist';
 import { PageSkeleton } from '@/shared/ui/PageSkeleton';
@@ -11,9 +13,9 @@ const HomePage = lazy(() => catalog().then((m) => ({ default: m.HomePage })));
 const StoreCatalogPage = lazy(() => catalog().then((m) => ({ default: m.StoreCatalogPage })));
 const ProductDetailPage = lazy(() => catalog().then((m) => ({ default: m.ProductDetailPage })));
 const checkout = () => import('@/features/checkout');
-const CartPage = lazy(() => checkout().then((m) => ({ default: m.CartPage })));
 const CheckoutPage = lazy(() => checkout().then((m) => ({ default: m.CheckoutPage })));
-const KeyRevealPage = lazy(() => checkout().then((m) => ({ default: m.KeyRevealPage })));
+const ConfirmationPage = lazy(() => checkout().then((m) => ({ default: m.ConfirmationPage })));
+const KeyRevealPage = lazy(() => import('@/features/orders').then((m) => ({ default: m.KeyRevealPage })));
 const account = () => import('@/features/account');
 const AccountOverviewPage = lazy(() => account().then((m) => ({ default: m.AccountOverviewPage })));
 const WalletPage = lazy(() => account().then((m) => ({ default: m.WalletPage })));
@@ -46,8 +48,7 @@ export function AppRoutes() {
           <Route path="/cart" element={<CartPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/orders" element={<OrdersKeysPage />} />
-          {/* The checkout PR puts the confirmation page here; until then, the orders list. */}
-          <Route path="/orders/:id/confirmation" element={<Navigate to="/orders" replace />} />
+          <Route path="/orders/:id/confirmation" element={<ConfirmationPage />} />
           <Route path="/account" element={<AccountOverviewPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>

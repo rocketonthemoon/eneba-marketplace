@@ -6,7 +6,7 @@ import { StoreFooterFull } from '@/shared/layout/Footer';
 import { StoreHeader } from '@/shared/layout/Header';
 import { discountPercent, formatCents } from '@/shared/money/money';
 import { useSession } from '@/shared/session/session';
-import { useApp } from '@/shared/state/AppContext';
+import { useCart } from '@/shared/cart/cart';
 import type { ProductDetail } from '@/shared/types';
 import { CartIcon, InfoCircleIcon } from '@/shared/ui/EnebaIcons';
 import { PageSkeleton } from '@/shared/ui/PageSkeleton';
@@ -84,7 +84,7 @@ function Fact({ label, value }: { label: string; value: string | null }) {
 
 function ProductView({ product }: { product: ProductDetail }) {
   const navigate = useNavigate();
-  const { addToCart } = useApp();
+  const { add: addToCart } = useCart();
   const { state } = useSession();
   const [prompt, setPrompt] = useState(false);
   const outOfStock = product.availableCount <= 0;
