@@ -1,4 +1,3 @@
-import type { Product } from '../types';
 
 export const HERO_SLIDES = [
   {
@@ -27,15 +26,16 @@ export const HERO_SLIDES = [
   },
 ];
 
+// Links into the store: platforms and types are the API's own values (search.md).
 export const QUICK_CATEGORIES = [
-  { id: 'cat-games', label: 'Games', filterType: 'game' as const },
-  { id: 'cat-gaming-ecards', label: 'Gaming eCards', filterType: 'giftcard' as const },
-  { id: 'cat-egift', label: 'eGift Cards', filterType: 'egift' as const },
-  { id: 'cat-emoney', label: 'E-money', filterType: 'giftcard' as const },
-  { id: 'cat-steam', label: 'Steam', platform: 'Steam' },
-  { id: 'cat-steam-gift', label: 'Steam Gift Cards', platform: 'Steam Gift Card' },
-  { id: 'cat-psn', label: 'PSN', platform: 'PSN' },
-  { id: 'cat-xbox', label: 'Xbox', platform: 'Xbox Live' },
+  { id: 'cat-games', label: 'Games', path: '/store?type=game' },
+  { id: 'cat-gaming-ecards', label: 'Gaming eCards', path: '/store?type=giftcard' },
+  { id: 'cat-egift', label: 'eGift Cards', path: '/store?type=egift' },
+  { id: 'cat-emoney', label: 'E-money', path: '/store?type=giftcard' },
+  { id: 'cat-steam', label: 'Steam', path: '/store?platform=Steam' },
+  { id: 'cat-steam-gift', label: 'Steam Gift Cards', path: '/store?type=giftcard&platform=Steam' },
+  { id: 'cat-psn', label: 'PSN', path: '/store?platform=PlayStation' },
+  { id: 'cat-xbox', label: 'Xbox', path: '/store?platform=Xbox' },
 ];
 
 export const GENRES = [
@@ -48,5 +48,3 @@ export const GENRES = [
   { id: 'genre-fps', label: 'FPS / TPS' },
 ];
 
-// Initial catalog starts empty until populated from the backend API.
-export const PRODUCTS: Product[] = [];

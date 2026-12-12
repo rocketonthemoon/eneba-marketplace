@@ -1,6 +1,8 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { LoginPage, RequireAuth } from '@/features/auth';
+// The wishlist is in the main bundle already: every product card shows its heart.
+import { WishlistPage } from '@/features/wishlist';
 import { PageSkeleton } from '@/shared/ui/PageSkeleton';
 
 // One chunk per feature, loaded the first time one of its pages is opened.
@@ -8,7 +10,6 @@ const catalog = () => import('@/features/catalog');
 const HomePage = lazy(() => catalog().then((m) => ({ default: m.HomePage })));
 const StoreCatalogPage = lazy(() => catalog().then((m) => ({ default: m.StoreCatalogPage })));
 const ProductDetailPage = lazy(() => catalog().then((m) => ({ default: m.ProductDetailPage })));
-const WishlistPage = lazy(() => import('@/features/wishlist').then((m) => ({ default: m.WishlistPage })));
 const checkout = () => import('@/features/checkout');
 const CartPage = lazy(() => checkout().then((m) => ({ default: m.CartPage })));
 const CheckoutPage = lazy(() => checkout().then((m) => ({ default: m.CheckoutPage })));
@@ -32,7 +33,7 @@ export function AppRoutes() {
         <Route path="/" element={<HomePage />} />
         <Route path="/store" element={<StoreCatalogPage />} />
         <Route path="/store/filter" element={<StoreCatalogPage />} />
-        <Route path="/product" element={<ProductDetailPage />} />
+        <Route path="/product" element={<Navigate to="/store" replace />} />
         <Route path="/product/:slug" element={<ProductDetailPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<Navigate to="/login" replace />} />
