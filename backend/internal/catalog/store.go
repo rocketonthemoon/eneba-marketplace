@@ -48,7 +48,8 @@ const filterBlock = `p.is_active = true
   AND ($5::bigint IS NULL OR p.price_cents >= $5)
   AND ($6::bigint IS NULL OR p.price_cents <= $6)
   AND ($7::bool IS NOT TRUE OR p.available_count > 0)
-  AND ($8::uuid[] IS NULL OR p.id = ANY($8))`
+  AND ($8::uuid[] IS NULL OR p.id = ANY($8))
+  AND ($9::text[] IS NULL OR p.genres && $9)`
 
 const (
 	fullTextCondition = `($1::text IS NULL OR p.search_vector @@ plainto_tsquery('simple', $1))`
@@ -71,7 +72,7 @@ func listQuery(p listParams) (string, []any) {
 		summaryColumns, spec.key, fullTextCondition, filterBlock)
 	args := baseArgs(p)
 	if p.after != nil {
-		fmt.Fprintf(&b, "\n  AND (%s, p.id) %s ($9::%s, $10::uuid)", spec.key, cmp, spec.cast)
+		fmt.Fprintf(&b, "\n  AND (%s, p.id) %s ($10::%s, $11::uuid)", spec.key, cmp, spec.cast)
 		args = append(args, p.after.value, p.after.ID.String())
 	}
 	fmt.Fprintf(&b, "\nORDER BY %s %s, p.id %s", spec.key, dir, dir)
@@ -106,7 +107,7 @@ func baseArgs(p listParams) []any {
 		}
 	}
 	return []any{q, nilIfEmpty(p.types), nilIfEmpty(p.platforms), nilIfEmpty(p.regions),
-		p.minPrice, p.maxPrice, p.inStock, ids}
+		p.minPrice, p.maxPrice, p.inStock, ids, nilIfEmpty(p.genres)}
 }
 
 func nilIfEmpty(s []string) []string {
@@ -155,7 +156,8 @@ LIMIT 5`
 const detailQuery = `
 SELECT p.id, p.slug, p.title, p.product_type, p.platform, p.region, p.cover_key,
        p.price_cents, p.original_price_cents, p.available_count,
-       p.publisher, p.developer, p.release_date, p.description, p.activation_steps
+       p.publisher, p.developer, p.release_date, p.description, p.activation_steps,
+       ARRAY(SELECT g FROM unnest(p.genres) AS g ORDER BY g) AS genres
 FROM products p
 WHERE p.slug = $1 AND p.is_active = true`
 

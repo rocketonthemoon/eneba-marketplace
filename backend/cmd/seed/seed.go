@@ -107,11 +107,11 @@ func insertProducts(ctx context.Context, tx pgx.Tx) (int, error) {
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO products (id, slug, title, product_type, platform, region, publisher, developer,
 			                      release_date, description, cover_key, price_cents, original_price_cents,
-			                      activation_steps, sold_count)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+			                      activation_steps, sold_count, genres)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 			ON CONFLICT DO NOTHING`,
 			productID(p.slug), p.slug, p.title, p.productType, p.platform, p.region, publisher, developer,
-			dateOrNil(p), p.description, coverKey(p.slug), p.priceCents, original, steps, p.sold)
+			dateOrNil(p), p.description, coverKey(p.slug), p.priceCents, original, steps, p.sold, genresOf(p))
 		if err != nil {
 			return 0, fmt.Errorf("insert product %s: %w", p.slug, err)
 		}
@@ -200,4 +200,13 @@ func insertKeys(ctx context.Context, tx pgx.Tx, vault *keyvault.Vault) (int, err
 		}
 	}
 	return inserted, nil
+}
+
+// genresOf never returns nil: a nil slice would be sent as NULL, and the
+// column is NOT NULL.
+func genresOf(p product) []string {
+	if p.genres == nil {
+		return []string{}
+	}
+	return p.genres
 }

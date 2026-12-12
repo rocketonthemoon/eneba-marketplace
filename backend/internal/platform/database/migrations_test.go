@@ -200,6 +200,10 @@ func TestSchema_RejectsIllegalStates(t *testing.T) {
 		{"unknown product type", `UPDATE products SET product_type = 'bundle'`, checkViolation},
 		{"unknown region", `UPDATE products SET region = 'EU'`, checkViolation},
 		{"duplicate slug", `UPDATE products SET slug = 'p1'`, uniqueViolation},
+		{"genre outside the list", `UPDATE products SET genres = '{horror}'`, checkViolation},
+		{"a listed genre next to an unlisted one", `UPDATE products SET genres = '{rpg,horror}'`, checkViolation},
+		{"genre in another case", `UPDATE products SET genres = '{RPG}'`, checkViolation},
+		{"genres NULL", `UPDATE products SET genres = NULL`, notNullViolation},
 
 		// users
 		{"upper-case username", `UPDATE users SET username = 'Buyer' WHERE id = ` + user1, checkViolation},
@@ -242,6 +246,9 @@ func TestSchema_AcceptsLegalStates(t *testing.T) {
 			UPDATE orders SET status = 'NEEDS_FULFILLMENT', status_reason = 'AMOUNT_MISMATCH';
 			UPDATE orders SET status_reason = 'NO_KEYS'; UPDATE orders SET status_reason = 'KEY_COUNT_MISMATCH'`},
 		{"stripe provider", `UPDATE orders SET provider = 'stripe'`},
+		{"no genres by default", `INSERT INTO products (id, slug, title, product_type, platform, region, price_cents, cover_key)
+			VALUES (gen_random_uuid(), 'p3', 'Product 3', 'giftcard', 'Other', 'GLOBAL', 100, 'c')`},
+		{"every listed genre", `UPDATE products SET genres = '{action,adventure,indie,rpg,shooter,simulation,strategy}'`},
 		{"each product type", `UPDATE products SET product_type = 'giftcard' WHERE id = ` + product1 + `;
 			UPDATE products SET product_type = 'egift' WHERE id = ` + product1},
 	}

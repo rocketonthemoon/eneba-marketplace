@@ -13,7 +13,7 @@ How product search works in the Eneba Marketplace, from the user's keystrokes to
 The current `StoreCatalogPage` and `Header` search work entirely client-side:
 
 - Text search: `products.filter(p => p.title.toLowerCase().includes(query))`
-- Filters: product type, platform, price range, region
+- Filters: product type, platform, genre, price range, region
 - Sort: price, date, popularity, alphabetical
 - Autocomplete dropdown: top 4 matches in the header search box (the API returns up to 5 — the dropdown will show 5)
 
@@ -84,6 +84,7 @@ All parameters are optional. Combine freely. **Unknown filter values are ignored
 | `type` | enum list | `?type=game,dlc` | `game`, `dlc`, `giftcard`, `egift` |
 | `platform` | enum list | `?platform=Steam,PlayStation` | `Steam`, `PlayStation`, `Xbox`, `Nintendo`, `Other` — the one fixed list the seed fills `products.platform` from |
 | `region` | enum list | `?region=GLOBAL` | `LITHUANIA`, `GLOBAL` |
+| `genre` | enum list | `?genre=rpg,shooter` | `action`, `adventure`, `indie`, `rpg`, `shooter`, `simulation`, `strategy`. A product matches if it has **any** of them. Gift cards have none, so a genre filter leaves them out |
 | `min_price` | int (cents) | `?min_price=500` | Minimum price (€5.00) |
 | `max_price` | int (cents) | `?max_price=5000` | Maximum price (€50.00) |
 | `in_stock` | bool | `?in_stock=true` | Only products with available keys |
@@ -154,6 +155,7 @@ WHERE p.is_active = true
   AND ($max::bigint IS NULL OR p.price_cents <= $max)
   AND ($in_stock::bool IS NOT TRUE OR p.available_count > 0)
   AND ($ids::uuid[] IS NULL OR p.id = ANY($ids))   -- cart refresh; a missing id means inactive
+  AND ($genres::text[] IS NULL OR p.genres && $genres)   -- && means "shares any value"
   AND <cursor condition from the table below>
 ORDER BY <order from the table below>
 LIMIT $per_page + 1;   -- one extra row tells us hasMore
@@ -250,7 +252,14 @@ CREATE INDEX idx_products_popular ON products (sold_count DESC, id DESC) WHERE i
 CREATE INDEX idx_products_alpha   ON products (title, id) WHERE is_active = true;
 ```
 
-Filters on `product_type`, `platform` and `region` have only a handful of values each, so they need no index of their own at MVP size.
+Filters on `product_type`, `platform`, `region` and `genres` have only a handful of values each, so they need no index of their own at MVP size.
+
+**Genres (`003_genres.sql`).** `products.genres` is a `text[]` checked against the fixed list above, like `product_type`, so a new genre needs a new migration.
+
+| When | Switch to |
+|:--|:--|
+| A genre filter on a large catalogue gets slow | A GIN index on `genres` (`&&` can use it) |
+| Genres must be added or renamed without a deploy | A `genres` table and a `product_genres` join table |
 
 ---
 

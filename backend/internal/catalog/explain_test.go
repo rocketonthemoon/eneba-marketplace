@@ -27,13 +27,14 @@ func TestListQueriesUseTheSortIndex(t *testing.T) {
 	t.Cleanup(pool.Close)
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO products (id, slug, title, product_type, platform, region, cover_key, price_cents,
-		                      sold_count, available_count, created_at, description)
+		                      sold_count, available_count, created_at, description, genres)
 		SELECT gen_random_uuid(), 'p-' || g, 'Product ' || md5(g::text),
 		       (ARRAY['game', 'dlc', 'giftcard', 'egift'])[1 + g % 4],
 		       (ARRAY['Steam', 'PlayStation', 'Xbox', 'Nintendo', 'Other'])[1 + g % 5],
 		       (ARRAY['GLOBAL', 'LITHUANIA'])[1 + g % 2], 'k', g, g % 97, g % 7,
 		       now() - g * interval '1 minute',
-		       CASE WHEN g % 1000 = 0 THEN 'a witcher story' END
+		       CASE WHEN g % 1000 = 0 THEN 'a witcher story' END,
+		       (ARRAY['{rpg}', '{shooter,action}', '{}', '{indie,adventure}'])[1 + g % 4]::text[]
 		FROM generate_series(1, 5000) g`); err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +51,7 @@ func TestListQueriesUseTheSortIndex(t *testing.T) {
 	}
 
 	for sort, spec := range sorts {
-		for _, query := range []string{"", "&type=game&platform=Steam&in_stock=true&min_price=100"} {
+		for _, query := range []string{"", "&type=game&platform=Steam&in_stock=true&min_price=100", "&genre=rpg,shooter"} {
 			q := "sort=" + sort + query
 			if sort == sortRelevance {
 				q += "&q=witcher"

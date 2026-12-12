@@ -46,6 +46,7 @@ type product struct {
 	developer   *string
 	description *string
 	releaseDate *string
+	genres      []string
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -57,19 +58,22 @@ var catalogue = []product{
 	{n: 1, slug: "the-witcher-3-wild-hunt", title: "The Witcher 3: Wild Hunt", typ: "game", platform: "Steam", region: "GLOBAL",
 		price: 1999, original: ptr[int64](3999), sold: 50, age: 1 * time.Hour, available: 12,
 		publisher: ptr("CD PROJEKT RED"), developer: ptr("CD PROJEKT RED"),
-		description: ptr("Open world role-playing game."), releaseDate: ptr("2015-05-19")},
+		description: ptr("Open world role-playing game."), releaseDate: ptr("2015-05-19"),
+		genres: []string{"rpg", "adventure"}},
 	{n: 2, slug: "the-witcher-3-blood-and-wine", title: "The Witcher 3: Blood and Wine", typ: "dlc", platform: "Steam", region: "GLOBAL",
-		price: 999, sold: 20, age: 2 * time.Hour, available: 0},
+		price: 999, sold: 20, age: 2 * time.Hour, available: 0, genres: []string{"rpg"}},
 	{n: 3, slug: "cyberpunk-2077", title: "Cyberpunk 2077", typ: "game", platform: "PlayStation", region: "GLOBAL",
-		price: 2999, sold: 80, age: 3 * time.Hour, available: 3, publisher: ptr("CD PROJEKT RED")},
+		price: 2999, sold: 80, age: 3 * time.Hour, available: 3, publisher: ptr("CD PROJEKT RED"),
+		genres: []string{"rpg", "shooter"}},
 	{n: 4, slug: "halo-infinite", title: "Halo Infinite", typ: "game", platform: "Xbox", region: "LITHUANIA",
-		price: 1999, sold: 5, age: 4 * time.Hour, available: 7, description: ptr("A shooter, not a witcher story.")},
+		price: 1999, sold: 5, age: 4 * time.Hour, available: 7, description: ptr("A shooter, not a witcher story."),
+		genres: []string{"shooter", "action"}},
 	{n: 5, slug: "steam-gift-card-20-eur", title: "Steam Gift Card 20 EUR", typ: "giftcard", platform: "Steam", region: "GLOBAL",
 		price: 2000, sold: 100, age: 5 * time.Hour, available: 9},
 	{n: 6, slug: "xbox-egift-10-eur", title: "Xbox eGift 10 EUR", typ: "egift", platform: "Xbox", region: "LITHUANIA",
 		price: 1000, sold: 0, age: 6 * time.Hour, available: 0},
 	{n: 7, slug: "the-witcher-hidden", title: "The Witcher Hidden", typ: "game", platform: "Steam", region: "GLOBAL",
-		price: 500, sold: 1000, age: 30 * time.Minute, available: 4, inactive: true},
+		price: 500, sold: 1000, age: 30 * time.Minute, available: 4, inactive: true, genres: []string{"rpg"}},
 }
 
 func insert(t *testing.T, pool *pgxpool.Pool, products ...product) {
@@ -78,12 +82,12 @@ func insert(t *testing.T, pool *pgxpool.Pool, products ...product) {
 		_, err := pool.Exec(context.Background(), `
 			INSERT INTO products (id, slug, title, product_type, platform, region, cover_key, price_cents,
 			                      original_price_cents, sold_count, created_at, available_count, is_active,
-			                      publisher, developer, description, release_date, activation_steps)
+			                      publisher, developer, description, release_date, activation_steps, genres)
 			VALUES ($1, $2, $3, $4, $5, $6, 'covers/' || $2 || '.png', $7, $8, $9, now() - $10::interval, $11, $12,
-			        $13, $14, $15, $16::date, '["Open the store", "Redeem the key"]')`,
+			        $13, $14, $15, $16::date, '["Open the store", "Redeem the key"]', coalesce($17::text[], '{}'))`,
 			id(p.n), p.slug, p.title, p.typ, p.platform, p.region, p.price, p.original, p.sold,
 			fmt.Sprintf("%d seconds", int(p.age.Seconds())), p.available, !p.inactive,
-			p.publisher, p.developer, p.description, p.releaseDate)
+			p.publisher, p.developer, p.description, p.releaseDate, p.genres)
 		if err != nil {
 			t.Fatalf("insert %s: %v", p.slug, err)
 		}
@@ -314,6 +318,15 @@ func TestListFilters(t *testing.T) {
 		{"?region=MARS", []string{w3, w3dlc, cyber, halo, card, egift}},
 		{"?in_stock=maybe", []string{w3, w3dlc, cyber, halo, card, egift}},
 		{"?min_price=5000", nil},
+		// Genres: any of the listed ones matches (search.md).
+		{"?genre=rpg", []string{w3, w3dlc, cyber}},
+		{"?genre=shooter,adventure", []string{w3, cyber, halo}},
+		{"?genre=action&genre=adventure", []string{w3, halo}},
+		{"?genre=rpg&type=game", []string{w3, cyber}},
+		{"?genre=strategy", nil},
+		{"?genre=bogus", []string{w3, w3dlc, cyber, halo, card, egift}},
+		{"?genre=bogus,shooter", []string{cyber, halo}},
+		{"?genre=RPG", []string{w3, w3dlc, cyber, halo, card, egift}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.query, func(t *testing.T) {
@@ -416,6 +429,7 @@ func TestListCursorMustMatchTheRequest(t *testing.T) {
 		{"other filters", "?per_page=2&type=game&cursor=" + c},
 		{"other sort", "?per_page=2&type=game,dlc&sort=price_asc&cursor=" + c},
 		{"other q", "?per_page=2&type=game,dlc&q=witcher&cursor=" + c},
+		{"other genre", "?per_page=2&type=game,dlc&genre=rpg&cursor=" + c},
 		{"garbage", "?cursor=not-a-cursor"},
 		{"bad json", "?cursor=" + url.QueryEscape("e30")}, // "{}"
 	}
@@ -572,6 +586,7 @@ func TestDetail(t *testing.T) {
 		"publisher": "CD PROJEKT RED", "developer": "CD PROJEKT RED", "releaseDate": "2015-05-19",
 		"description":     "Open world role-playing game.",
 		"activationSteps": []any{"Open the store", "Redeem the key"},
+		"genres":          []any{"adventure", "rpg"},
 	}
 	for k, v := range want {
 		if got, ok := out.Product[k]; !ok || fmt.Sprint(got) != fmt.Sprint(v) {
@@ -590,11 +605,41 @@ func TestDetail(t *testing.T) {
 			t.Errorf("%s = %v (present %v), want null", k, v, ok)
 		}
 	}
+
+	// A product with no genres gives an empty list, not null.
+	out.Product = nil
+	e.get("/api/products/"+card, &out)
+	if g, ok := out.Product["genres"].([]any); !ok || len(g) != 0 {
+		t.Errorf("genres = %v, want []", out.Product["genres"])
+	}
 }
 
 func TestDetailNotFound(t *testing.T) {
 	e := newEnv(t, catalogue...)
 	for _, slug := range []string{hidden, "never-existed", "UPPER", "a%20b"} {
 		e.wantError("/api/products/"+slug, http.StatusNotFound, catalog.CodeProductNotFound)
+	}
+}
+
+// The API's genre list and the database CHECK must be the same list: a value
+// only the API knew would be accepted and then match nothing.
+func TestGenresMatchTheDatabase(t *testing.T) {
+	e := newEnv(t)
+	var def string
+	err := e.pool.QueryRow(context.Background(),
+		`SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'products_genres_check'`).Scan(&def)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var inDB []string
+	for _, part := range strings.Split(def, "'")[1:] {
+		if part != "" && !strings.ContainsAny(part, ",[]():") {
+			inDB = append(inDB, part)
+		}
+	}
+	slices.Sort(inDB)
+	want := slices.Sorted(slices.Values(catalog.Genres))
+	if !slices.Equal(inDB, want) {
+		t.Errorf("database genres = %v, API genres = %v", inDB, want)
 	}
 }

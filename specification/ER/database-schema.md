@@ -29,7 +29,7 @@ Everything else — users, products, wishlists — is standard relational modeli
 
 ## 1. MVP ER diagram (9 tables)
 
-Migration files: `001_init.sql` creates these tables, including `available_count`, `sold_count` and the stock trigger; `002_search.sql` adds the search columns and indexes ([search.md](../search.md)).
+Migration files: `001_init.sql` creates these tables, including `available_count`, `sold_count` and the stock trigger; `002_search.sql` adds the search columns and indexes, and `003_genres.sql` adds `products.genres` ([search.md](../search.md)).
 
 ```mermaid
 erDiagram
@@ -87,6 +87,7 @@ erDiagram
         bigint price_cents
         bigint original_price_cents "nullable, shows a discount"
         jsonb activation_steps
+        text_array genres "fixed list, any number"
         int available_count "kept by trigger"
         int sold_count "popularity sort"
         bool is_active
@@ -194,6 +195,7 @@ erDiagram
 | `CHECK (status IN ('AVAILABLE','RESERVED','SOLD','REVOKED'))` | `digital_keys` | Only known values |
 | `CHECK (role IN ('USER'))`, `CHECK (language IN ('en','lt'))`, `CHECK (username ~ '^[a-z0-9_]{3,30}$')` | `users` | `MERCHANT`/`ADMIN` are added with their features. Lower-case ASCII usernames also keep `lower()` uniqueness free of locale surprises |
 | `CHECK (product_type IN ('game','dlc','giftcard','egift'))`, `CHECK (region IN ('LITHUANIA','GLOBAL'))` | `products` | Only known values. `platform` stays free text but is seeded from one fixed list |
+| `CHECK (genres <@ ARRAY['action','adventure','indie','rpg','shooter','simulation','strategy'])`, `genres NOT NULL DEFAULT '{}'` | `products` | Every genre is from the fixed list ([search.md](../search.md), `genre`). Gift cards have none |
 | Key state rule (below) | `digital_keys` | A key can't be `RESERVED` without an order line, or `AVAILABLE` while still attached to one |
 
 **Key state rule** — one `CHECK` that ties each status to the columns it needs:

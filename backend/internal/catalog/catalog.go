@@ -76,6 +76,7 @@ type Detail struct {
 	ReleaseDate     *string  `json:"releaseDate"` // YYYY-MM-DD
 	Description     *string  `json:"description"`
 	ActivationSteps []string `json:"activationSteps"`
+	Genres          []string `json:"genres"` // sorted; empty for gift cards
 }
 
 type listResponse struct {
@@ -183,7 +184,7 @@ func (s *Service) detail(w http.ResponseWriter, r *http.Request) {
 		var id uuid.UUID
 		err := conn.QueryRow(r.Context(), detailQuery, slug).Scan(&id, &d.Slug, &d.Title, &d.ProductType,
 			&d.Platform, &d.Region, &row.coverKey, &d.PriceCents, &d.OriginalPriceCents, &d.AvailableCount,
-			&d.Publisher, &d.Developer, &row.releaseDate, &d.Description, &d.ActivationSteps)
+			&d.Publisher, &d.Developer, &row.releaseDate, &d.Description, &d.ActivationSteps, &d.Genres)
 		if errors.Is(err, pgx.ErrNoRows) {
 			httpserver.WriteError(w, r, http.StatusNotFound, CodeProductNotFound, nil)
 			return nil
@@ -199,6 +200,9 @@ func (s *Service) detail(w http.ResponseWriter, r *http.Request) {
 		}
 		if d.ActivationSteps == nil {
 			d.ActivationSteps = []string{}
+		}
+		if d.Genres == nil {
+			d.Genres = []string{}
 		}
 		httpserver.WriteJSON(w, http.StatusOK, map[string]any{"product": d})
 		return nil

@@ -47,12 +47,13 @@ Stories covering browsing, searching, filtering, and viewing product details.
 ## US-2.3: Filter products
 
 **As a** buyer,
-**I want to** filter products by type, platform, and price range,
+**I want to** filter products by type, platform, genre and price range,
 **so that** I only see products that are relevant to me.
 
 ### Acceptance Criteria
 
 - [ ] Filters available: product type (`game`, `dlc`, `giftcard`, `egift`), platform (`Steam`, `PlayStation`, `Xbox`, etc.), price range (min/max in EUR; the API takes cents, e.g. `min_price=1000` = €10.00).
+- [ ] Genre filter (`action`, `adventure`, `indie`, `rpg`, `shooter`, `simulation`, `strategy`): a product matches if it has any of the chosen genres. The home page genre tiles open the store with one genre chosen, and the product page links each of its genres.
 - [ ] An "In stock only" toggle hides products with zero available keys.
 - [ ] Filters are reflected in the URL query string (shareable/bookmarkable).
 - [ ] Filters combine with search — e.g., `?q=witcher&platform=Steam&in_stock=true`.
