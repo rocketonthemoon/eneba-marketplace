@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useApp } from '../state/AppContext';
+import { initials, useSession } from '../session/session';
 import { CartIcon, EnebaLogo, GamepadIcon, SettingsCogIcon, UserIcon, WalletIcon } from '../ui/EnebaIcons';
 
 type PortalGroupKey = 'account' | 'balance' | 'settings';
@@ -28,7 +28,8 @@ function AccordionChevron({ expanded }: { expanded: boolean }) {
 }
 
 export function PortalLayout({ breadcrumb, children }: { breadcrumb: string; children: React.ReactNode }) {
-  const { user, signInWithGoogle } = useApp();
+  const { state: auth, signIn } = useSession();
+  const me = auth.status === 'signedIn' ? auth.user : null;
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -70,9 +71,9 @@ export function PortalLayout({ breadcrumb, children }: { breadcrumb: string; chi
         </Link>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          {user.signedIn ? (
+          {auth.status === 'loading' ? null : me ? (
             <>
-              <span className="eneba-desktop-only" style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>{user.email}</span>
+              <span className="eneba-desktop-only" style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>{me.email}</span>
               <div
                 style={{
                   width: 34,
@@ -88,13 +89,13 @@ export function PortalLayout({ breadcrumb, children }: { breadcrumb: string; chi
                   color: '#fff',
                 }}
               >
-                {user.avatarInitials || 'U'}
+                {initials(me)}
               </div>
             </>
           ) : (
             <button
               type="button"
-              onClick={signInWithGoogle}
+              onClick={() => signIn()}
               className="eneba-btn-primary"
               style={{ width: 'auto', height: 36, padding: '0 14px', fontSize: 12 }}
             >

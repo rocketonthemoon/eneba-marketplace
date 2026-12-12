@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { displayName, initials } from '@/shared/session/session';
 import { useApp } from '../../shared/state/AppContext';
+import { PageSkeleton } from '@/shared/ui/PageSkeleton';
+import { useAuth, useCurrentUser } from '@/features/auth';
 import { PortalLayout } from '../../shared/layout/PortalLayout';
 import { MaintenanceZone } from '../../shared/ui/MaintenanceZone';
 import {
@@ -13,39 +16,14 @@ import {
 
 export function AccountOverviewPage() {
   const {
-    user,
     profileCompletionPct,
     topupBalance,
     bonusBalance,
     orders,
     transferBonusToWallet,
-    signInWithGoogle,
     showToast,
   } = useApp();
-
-  if (!user.signedIn) {
-    return (
-      <PortalLayout breadcrumb="My account › Overview">
-        <h1 className="eneba-portal-h1">OVERVIEW</h1>
-        <div className="eneba-portal-card" style={{ padding: 36, textAlign: 'center', maxWidth: 640 }}>
-          <h2 style={{ fontSize: 20, fontWeight: 800, color: 'var(--color-portal-text)', margin: 0 }}>
-            Sign in to view your Eneba Portal
-          </h2>
-          <p style={{ marginTop: 10, fontSize: 13, fontWeight: 600, color: 'var(--color-portal-muted)' }}>
-            Manage your Eneba Wallet, access purchased digital keys, and customize security settings.
-          </p>
-          <div style={{ marginTop: 22, display: 'flex', justifyContent: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <button type="button" onClick={signInWithGoogle} className="eneba-btn-primary" style={{ width: 'auto', padding: '0 24px' }}>
-              Continue with Google
-            </button>
-            <Link to="/login" style={{ height: 42, padding: '0 20px', border: '1px solid var(--color-portal-border)', display: 'inline-flex', alignItems: 'center', fontSize: 13, fontWeight: 800, color: 'var(--color-portal-text)', textDecoration: 'none' }}>
-              Email &amp; Magic Link
-            </Link>
-          </div>
-        </div>
-      </PortalLayout>
-    );
-  }
+  const me = useCurrentUser();
 
   const totalBalance = topupBalance + bonusBalance;
   const completedTasks = Math.round((profileCompletionPct / 100) * 6);
@@ -83,13 +61,13 @@ export function AccountOverviewPage() {
                     flexShrink: 0,
                   }}
                 >
-                  {user.avatarInitials || 'U'}
+                  {initials(me)}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--color-portal-text)' }}>
-                    {user.fullName || user.username}
+                    {me.fullName || displayName(me)}
                   </span>
-                  <span style={{ fontSize: 12, color: 'var(--color-portal-muted)' }}>{user.email}</span>
+                  <span style={{ fontSize: 12, color: 'var(--color-portal-muted)' }}>{me.email}</span>
                 </div>
               </div>
 
@@ -264,7 +242,6 @@ export function AccountOverviewPage() {
 
 export function WalletPage() {
   const {
-    user,
     topupBalance,
     bonusBalance,
     cashbackBalance,
@@ -274,9 +251,9 @@ export function WalletPage() {
     transferBonusToWallet,
     claimAllPendingCashback,
     redeemGiftCard,
-    signInWithGoogle,
     showToast,
   } = useApp();
+  const { state: auth, signIn } = useAuth();
 
   const [searchParams, setSearchParams] = useSearchParams();
   const initialWalletTab = (searchParams.get('tab') as 'overview' | 'cashback' | 'transactions' | 'giftcard') || 'overview';
@@ -314,7 +291,8 @@ export function WalletPage() {
     showToast('Downloaded wallet transactions CSV');
   };
 
-  if (!user.signedIn) {
+  if (auth.status === 'loading') return <PageSkeleton />;
+  if (auth.status === 'signedOut') {
     return (
       <PortalLayout breadcrumb="Balance">
         <div className="eneba-portal-card" style={{ padding: 36, textAlign: 'center', maxWidth: 620 }}>
@@ -322,7 +300,7 @@ export function WalletPage() {
           <p style={{ marginTop: 8, fontSize: 13, fontWeight: 600, color: 'var(--color-portal-muted)' }}>
             View top-up funds, bonus credits, cashback rewards, and gift card redemptions.
           </p>
-          <button type="button" onClick={signInWithGoogle} className="eneba-btn-primary" style={{ marginTop: 20, width: 'auto', padding: '0 24px' }}>
+          <button type="button" onClick={() => signIn()} className="eneba-btn-primary" style={{ marginTop: 20, width: 'auto', padding: '0 24px' }}>
             Continue with Google
           </button>
         </div>
@@ -629,7 +607,7 @@ export function WalletPage() {
 }
 
 export function OrdersKeysPage() {
-  const { user, orders, claimAllPendingCashback, showToast, signInWithGoogle } = useApp();
+  const { orders, claimAllPendingCashback, showToast } = useApp();
   const [query, setQuery] = useState('');
 
   const filteredOrders = useMemo(() => {
@@ -641,19 +619,6 @@ export function OrdersKeysPage() {
         o.items.some((item) => item.title.toLowerCase().includes(q) || item.digitalKey.toLowerCase().includes(q)),
     );
   }, [orders, query]);
-
-  if (!user.signedIn) {
-    return (
-      <PortalLayout breadcrumb="Orders & Keys">
-        <div className="eneba-portal-card" style={{ padding: 36, textAlign: 'center', maxWidth: 620 }}>
-          <h1 style={{ fontSize: 22, fontWeight: 800, color: 'var(--color-portal-text)' }}>Sign in to inspect your Keys Library</h1>
-          <button type="button" onClick={signInWithGoogle} className="eneba-btn-primary" style={{ marginTop: 18, width: 'auto', padding: '0 24px' }}>
-            Continue with Google
-          </button>
-        </div>
-      </PortalLayout>
-    );
-  }
 
   return (
     <PortalLayout breadcrumb="Orders & Keys">
@@ -775,7 +740,8 @@ export function OrdersKeysPage() {
 }
 
 export function SettingsPage() {
-  const { user, updateUserProfile, toggleLinkedProvider, toggleTwoFactor, toggleNotification, signInWithGoogle } = useApp();
+  const { user, updateUserProfile, toggleLinkedProvider, toggleTwoFactor, toggleNotification } = useApp();
+  const me = useCurrentUser();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialSettingsTab = (searchParams.get('tab') as 'details' | 'linked' | 'security' | 'notifications') || 'details';
   const [tab, setTab] = useState<'details' | 'linked' | 'security' | 'notifications'>(initialSettingsTab);
@@ -787,26 +753,11 @@ export function SettingsPage() {
     }
   }, [searchParams]);
 
-  const [fullName, setFullName] = useState(user.fullName);
-  const [username, setUsername] = useState(user.username);
   const [country, setCountry] = useState(user.country);
   const [currency, setCurrency] = useState(user.currency);
   const [language, setLanguage] = useState(user.language);
   const [vatCode, setVatCode] = useState(user.vatCode);
   const [companyCode, setCompanyCode] = useState(user.companyCode);
-
-  if (!user.signedIn) {
-    return (
-      <PortalLayout breadcrumb="Settings & 2FA">
-        <div className="eneba-portal-card" style={{ padding: 36, textAlign: 'center', maxWidth: 620 }}>
-          <h1 style={{ fontSize: 22, fontWeight: 800, color: 'var(--color-portal-text)' }}>Sign in to edit account settings</h1>
-          <button type="button" onClick={signInWithGoogle} className="eneba-btn-primary" style={{ marginTop: 18, width: 'auto', padding: '0 24px' }}>
-            Continue with Google
-          </button>
-        </div>
-      </PortalLayout>
-    );
-  }
 
   return (
     <PortalLayout breadcrumb="Settings">
@@ -844,7 +795,7 @@ export function SettingsPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            updateUserProfile({ fullName, username, country, currency, language, vatCode, companyCode });
+            updateUserProfile({ country, currency, language, vatCode, companyCode });
           }}
           className="eneba-portal-card"
           style={{ padding: 24, maxWidth: 680, display: 'flex', flexDirection: 'column', gap: 14 }}
@@ -853,11 +804,11 @@ export function SettingsPage() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 700 }}>
               Full Name
-              <input value={fullName} onChange={(e) => setFullName(e.target.value)} style={{ height: 40, padding: '0 10px', border: '1px solid var(--color-portal-border)' }} />
+              <input value={me.fullName ?? ''} readOnly title="Comes from your Google account" style={{ height: 40, padding: '0 10px', border: '1px solid var(--color-portal-border)' }} />
             </label>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 700 }}>
               Display Username
-              <input value={username} onChange={(e) => setUsername(e.target.value)} style={{ height: 40, padding: '0 10px', border: '1px solid var(--color-portal-border)' }} />
+              <input value={me.username ?? ''} readOnly placeholder="Not set yet" style={{ height: 40, padding: '0 10px', border: '1px solid var(--color-portal-border)' }} />
             </label>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 700 }}>
               Region / Country

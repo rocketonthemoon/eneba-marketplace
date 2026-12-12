@@ -94,11 +94,6 @@ export interface WalletTx {
 }
 
 export interface UserState {
-  signedIn: boolean;
-  username: string;
-  email: string;
-  avatarInitials: string;
-  fullName: string;
   country: string;
   currency: string;
   language: string;

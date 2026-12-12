@@ -4,7 +4,7 @@ import { GENRES } from '../../shared/mocks/catalog';
 import { useApp } from '../../shared/state/AppContext';
 import { StoreHeader } from '../../shared/layout/Header';
 import { StoreFooterFull } from '../../shared/layout/Footer';
-import { ProductCard } from '../catalog/ProductCard';
+import { ProductCard } from '@/features/catalog';
 import { GenreIcon, HeartIcon, SearchIcon, SettingsCogIcon } from '../../shared/ui/EnebaIcons';
 
 type WishlistSort = 'recent' | 'price-asc' | 'price-desc' | 'discount';

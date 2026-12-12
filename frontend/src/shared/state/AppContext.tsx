@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { PRODUCTS } from '../mocks/catalog';
 import type { CartItem, Order, Product, UserState, WalletTx } from '../types';
 
@@ -39,9 +39,6 @@ interface AppContextValue {
   triggerBriefReload: () => void;
   setSimulateNetworkError: (v: boolean) => void;
   showToast: (msg: string) => void;
-  signInWithGoogle: () => void;
-  signInWithMagicLink: (email: string) => void;
-  signOut: () => void;
   toggleWishlist: (productId: string) => void;
   clearWishlist: () => void;
   addToCart: (product: Product, offerId?: string) => void;
@@ -83,11 +80,6 @@ interface PersistedState {
 
 const INITIAL_STATE: PersistedState = {
   user: {
-    signedIn: false,
-    username: '',
-    email: '',
-    avatarInitials: '',
-    fullName: '',
     country: 'Lithuania',
     currency: 'EUR',
     language: 'English',
@@ -121,6 +113,15 @@ const INITIAL_STATE: PersistedState = {
   transactions: [],
 };
 
+// The prototype kept who was signed in here. That now comes only from
+// GET /api/auth/me (features/auth), so old copies are dropped on load.
+const OLD_SIGN_IN_KEYS = ['signedIn', 'username', 'email', 'avatarInitials', 'fullName'];
+
+function withoutSignInData(user: unknown): Partial<UserState> {
+  if (typeof user !== 'object' || user === null) return {};
+  return Object.fromEntries(Object.entries(user).filter(([key]) => !OLD_SIGN_IN_KEYS.includes(key)));
+}
+
 function loadInitialState(): PersistedState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -132,7 +133,7 @@ function loadInitialState(): PersistedState {
       ...parsed,
       user: {
         ...INITIAL_STATE.user,
-        ...(parsed?.user ?? {}),
+        ...withoutSignInData(parsed?.user),
         country: 'Lithuania',
         currency: 'EUR',
         language: savedLang,
@@ -175,12 +176,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [state]);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
     window.setTimeout(() => {
       setToastMessage((prev) => (prev === msg ? null : prev));
     }, 3200);
-  };
+  }, []);
 
   const pendingCashback = useMemo(
     () =>
@@ -192,11 +193,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [state.orders]
   );
 
+  // Prototype only: the settings PR replaces this with the real profile.
   const profileCompletionPct = useMemo(() => {
-    if (!state.user.signedIn) return 0;
-    let tasks = 1;
-    if (state.user.email.trim()) tasks += 1;
-    if (state.user.fullName.trim()) tasks += 1;
+    let tasks = 2;
     if (state.user.twoFactorEnabled) tasks += 1;
     if (state.user.linkedProviders.Steam) tasks += 1;
     if (state.user.vatCode.trim() || state.user.companyCode.trim()) tasks += 1;
@@ -204,24 +203,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [state.user]);
 
   const promoDiscountPct = 0;
-
-  const signInWithGoogle = () => {
-    showToast('Connect Google OAuth in backend (/api/auth/google) to sign in');
-  };
-
-  const signInWithMagicLink = (email: string) => {
-    if (!email.trim()) {
-      showToast('Enter a valid email address');
-      return;
-    }
-    showToast('Connect email auth in backend (/api/auth/magic-link) to send verification');
-  };
-
-  const signOut = () => {
-    setAvatarMenuOpen(false);
-    setState((s) => ({ ...s, user: { ...INITIAL_STATE.user } }));
-    showToast('Signed out');
-  };
 
   const toggleWishlist = (productId: string) => {
     setState((s) => {
@@ -447,9 +428,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     triggerBriefReload,
     setSimulateNetworkError,
     showToast,
-    signInWithGoogle,
-    signInWithMagicLink,
-    signOut,
     toggleWishlist,
     clearWishlist,
     addToCart,
