@@ -182,7 +182,10 @@ type Fulfiller interface {
 }
 
 // cmd/api/main.go — the only place both are known
-ordersSvc := orders.New(pool, orders.Config{Provider: provider, FrontendOrigin: cfg.FrontendOrigin, Logger: logger})
+ordersSvc, err := orders.New(pool, orders.Config{
+    Provider: provider, Vault: vault, CoverURL: catalogSvc.CoverURL, // orders never imports catalog
+    FrontendOrigin: cfg.FrontendOrigin, TrustedProxyHops: cfg.TrustedProxyHops, Logger: logger,
+})
 payment.RegisterWebhook(rt, payment.WebhookDeps{Pool: pool, Provider: provider, Fulfiller: ordersSvc, Logger: logger})
 ```
 

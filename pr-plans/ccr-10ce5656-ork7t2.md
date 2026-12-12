@@ -8,7 +8,7 @@
   - `GET /api/orders/:id` — one order with its lines and a `revealed` flag per line; never any codes. Limit 120 / minute / user ([api-conventions.md §5](../specification/api-conventions.md)).
   - `POST /api/orders/:id/keys/reveal` — decrypts every key of one line ([orders.md §7](../specification/orders.md), US-5.2). Limit 10 / minute / user, one audit log line per reveal (never the codes), `revealed_at` stamped only the first time.
 - `orders.Config` gets the `keyvault.Vault`; `cmd/api` builds it from the key secrets the config already checks.
-- `specification/implementation.md`: PR 15 depends on 16, and PR 15 also adds the dev mock payment page.
+- `specification/implementation.md`: PR 15 depends on 16 (table row and graph). The dev mock payment page is specified and added to the roadmap in PR 15 itself.
 - `specification/api-contracts.md`: one line saying `itemCount` is the number of keys bought (sum of quantities).
 
 ## Why
@@ -34,3 +34,4 @@ Buyers need to see their orders and reveal their keys, and the PR 15 return page
 
 ## Approval
 - 2026-12-12: plan approved under the standing instruction to continue the roadmap PR by PR; build order and mock page chosen by the user.
+- 2026-12-12: spec review fixes — the mock page mention moves to PR 15 with its own spec section; the wiring snippet, reveal's `VALIDATION_FAILED`, `completedAt` null, the `per_page` cap and the decrypt alert are written into the specs.

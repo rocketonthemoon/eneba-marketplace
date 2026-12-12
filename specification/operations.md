@@ -148,6 +148,7 @@ The MVP holds only seed and test data, so nothing real is lost — but the date 
 | Webhook handler returned `5xx` | Webhook |
 | Sweeper run failed, or the provider was unreachable for an order past `expires_at + 32 min` | Sweeper |
 | Migration failed at startup | `api` (startup migrate step) |
+| A sold key cannot be decrypted on reveal (the line returns `500`; key id only, never a code) | Reveal ([orders.md §7](./orders.md)) |
 
 ### Uptime
 

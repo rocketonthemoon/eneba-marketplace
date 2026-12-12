@@ -26,7 +26,7 @@ Without shared rules, each handler invents its own error shape and auth check. T
 | `GET /api/wishlist` | Session | List wishlist (all items; at most 100 per user) | US-3.3 |
 | `POST /api/wishlist` · `DELETE /api/wishlist/:product_id` | Session | Add / remove | US-3.1, US-3.2 |
 | `POST /api/orders/checkout` | Session | Create order + payment session | [orders.md §1](./orders.md) |
-| `GET /api/orders` | Session | Order history, newest first, keyset-paged (`per_page` default 20, max 50) | US-5.1 |
+| `GET /api/orders` | Session | Order history, newest first, keyset-paged (`per_page` default 20, max 50; a larger value is lowered to 50) | US-5.1 |
 | `GET /api/orders/:id` | Session | One order (confirmation page polling) | [orders.md §6](./orders.md) |
 | `POST /api/orders/:id/keys/reveal` | Session | Decrypt the keys of one order line | [orders.md §7](./orders.md) |
 | `GET /api/account` · `PATCH /api/account` | Session | Profile, username, language | US-6.1–6.3 |
