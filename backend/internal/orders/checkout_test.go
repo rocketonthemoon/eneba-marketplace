@@ -231,10 +231,14 @@ func TestCheckout_ReservesKeysAndReturnsCheckoutURL(t *testing.T) {
 		t.Errorf("product 1 available_count = %d, want 1", n)
 	}
 
-	// The provider session ends expires_at + 31 min, whatever the attempt (orders.md §2).
 	s, err := e.provider.GetCheckoutSession(context.Background(), checkoutID)
 	if err != nil || s.OrderID != orderID || s.AmountTotalCents != total {
 		t.Errorf("provider session = %+v, %v", s, err)
+	}
+	// The provider session ends expires_at + 31 min, whatever the attempt (orders.md §2).
+	sent, ok := e.provider.Request(orderID)
+	if !ok || !sent.ExpiresAt.Equal(expires.Add(31*time.Minute)) {
+		t.Errorf("provider session ends %v, want expires_at + 31 min = %v", sent.ExpiresAt, expires.Add(31*time.Minute))
 	}
 }
 
@@ -527,6 +531,27 @@ func TestCheckout_Replays(t *testing.T) {
 		}
 		if n := e.count(`SELECT count(*) FROM orders WHERE id = $1 AND checkout_url IS NOT NULL AND provider_checkout_id IS NOT NULL`, orderID); n != 1 {
 			t.Errorf("the resumed URL was not saved")
+		}
+	})
+
+	t.Run("a key reused for a finished order is 409 with its status", func(t *testing.T) {
+		for _, status := range []string{"COMPLETED", "NEEDS_FULFILLMENT"} {
+			t.Run(status, func(t *testing.T) {
+				buyer := e.signIn("finished-" + status)
+				key, req := newKey(), body(true, line{productID(1), 1, 1000})
+				first := e.checkout(buyer, key, req)
+				if first.code != http.StatusCreated {
+					t.Fatalf("first: %d %s", first.code, first.body)
+				}
+				orderID := first.json(t)["orderId"]
+				e.exec(`UPDATE orders SET status = $2 WHERE id = $1`, orderID, status)
+
+				res := e.checkout(buyer, key, req)
+				if res.code != http.StatusConflict || res.errorCode(t) != "ORDER_ALREADY_FINALIZED" ||
+					res.details(t)["status"] != status || res.details(t)["orderId"] != orderID {
+					t.Errorf("status = %d, body %s; want 409 ORDER_ALREADY_FINALIZED %s", res.code, res.body, status)
+				}
+			})
 		}
 	})
 

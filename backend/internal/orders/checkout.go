@@ -449,18 +449,32 @@ func (s *Service) release(ctx context.Context, orderID uuid.UUID) (bool, error) 
 			return nil
 		}
 		released = true
-		_, err = tx.Exec(ctx, `
-			WITH held AS (
-				SELECT k.id FROM digital_keys k
-				JOIN order_items i ON i.id = k.order_item_id
-				WHERE i.order_id = $1 AND k.status = 'RESERVED'
-				ORDER BY k.product_id, k.id
-				FOR UPDATE OF k
-			)
-			UPDATE digital_keys SET status = 'AVAILABLE', order_item_id = NULL, reserved_until = NULL
-			WHERE id IN (SELECT id FROM held)`, orderID)
+		rows, err := tx.Query(ctx, `
+			SELECT DISTINCT i.product_id FROM order_items i
+			WHERE i.order_id = $1
+			ORDER BY i.product_id`, orderID)
 		if err != nil {
-			return fmt.Errorf("release keys: %w", err)
+			return fmt.Errorf("read order products: %w", err)
+		}
+		productIDs, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		if err != nil {
+			return fmt.Errorf("read order products: %w", err)
+		}
+		// One product at a time, in product_id order: the stock trigger then
+		// touches product rows in the same order checkout does.
+		for _, productID := range productIDs {
+			if _, err := tx.Exec(ctx, `
+				WITH held AS (
+					SELECT k.id FROM digital_keys k
+					JOIN order_items i ON i.id = k.order_item_id
+					WHERE i.order_id = $1 AND k.product_id = $2 AND k.status = 'RESERVED'
+					ORDER BY k.id
+					FOR UPDATE OF k
+				)
+				UPDATE digital_keys SET status = 'AVAILABLE', order_item_id = NULL, reserved_until = NULL
+				WHERE id IN (SELECT id FROM held)`, orderID, productID); err != nil {
+				return fmt.Errorf("release keys: %w", err)
+			}
 		}
 		return nil
 	})

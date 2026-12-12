@@ -114,6 +114,14 @@ func (m *Provider) ExpireCheckoutSession(_ context.Context, id string) (payment.
 	return *s, nil
 }
 
+// Request returns the first request sent for orderID, for tests.
+func (m *Provider) Request(orderID string) (payment.CheckoutRequest, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	in, ok := m.requests[orderID]
+	return in, ok
+}
+
 // Pay completes an open session as if the buyer paid.
 func (m *Provider) Pay(id string) error {
 	m.mu.Lock()
