@@ -26,6 +26,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/account"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/auth"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/catalog"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/keyvault"
@@ -156,6 +157,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	authService.Register(rt)
 	catalogService.Register(rt)
 	wishlist.New(pool, catalogService, logger).Register(rt, signedIn)
+	account.New(pool, logger).Register(rt, signedIn)
 	provider := newPaymentProvider(cfg)
 	vault, err := keyvault.New(keyvault.Config{
 		Secret:         cfg.KeyEncryptionSecret,

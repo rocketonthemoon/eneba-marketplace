@@ -317,7 +317,7 @@ PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result
 | **Goal** | View and edit profile, username and language |
 | **Main files** | `backend/internal/account` |
 | **Covers** | US-6.1–6.3; edge cases 7.1, 7.2 |
-| **Tests first** | Username taken (any letter case) → `409 USERNAME_TAKEN`; invalid username → `400 VALIDATION_FAILED`; language limited to `en` / `lt`; fields left out are unchanged |
+| **Tests first** | Username taken → `409 USERNAME_TAKEN` (the `lower(username)` index decides, no check-then-update; two buyers racing → one wins); capitals in the sent username → `400 VALIDATION_FAILED`; invalid username → `400 VALIDATION_FAILED`; language limited to `en` / `lt`; fields left out are unchanged |
 | **Depends on** | 6 |
 | **Done when** | `GET/PATCH /api/account` work behind auth |
 
