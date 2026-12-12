@@ -12,7 +12,8 @@
 - `payment`: `CheckoutRequest.ExpiresAt` is set by orders to `expires_at + 31 min`, so every attempt for one order sends Stripe the same request. The fake Stripe server now refuses a reused idempotency key with different parameters, as Stripe does.
 - Config: `PAYMENT_WEBHOOK_SECRET` (required) and `STRIPE_SECRET_KEY` (required with `stripe`, must be a test-mode key) ([operations.md §1](../specification/operations.md)); `.env.example` and `render.yaml` list them. `cmd/api` builds the provider and mounts checkout.
 - `httpserver`: checkout's request deadline is 25 s instead of 15 s ([api-conventions.md §8](../specification/api-conventions.md)); checkout is limited to 10 / minute / user (§5).
-- Spec: [orders.md](../specification/orders.md) §2 and §4, and every file that repeats the sweeper rule, for the session end below.
+- Spec: [orders.md](../specification/orders.md) §2 and §4, and every file that repeats the sweeper rule, for the session end below. After the spec-compliance review: `404 PRODUCT_NOT_FOUND` in api-contracts.md, orders.md §1, US-4.3 and the roadmap row; one-line notes in orders.md for the duplicate-product 400, the advisory lock, the paid-at-the-last-moment replay and the non-retryable provider error; project-structure.md points at `orders/checkout.go`.
+- The compensating release unlocks keys one product at a time in `product_id` order, the same order checkout locks them, so the two never deadlock.
 
 ## Why
 Buyers can start paying: keys are reserved for 15 minutes and the browser gets a payment URL (roadmap PR 12; PR 13 turns the payment into sold keys).
@@ -37,7 +38,7 @@ Buyers can start paying: keys are reserved for 15 minutes and the browser gets a
 - [x] Config: the two payment variables (tests first)
 - [x] Checkout tests first (race for the last key, replays, parallel first requests, 422, 400s, 404, 409s, 51 lines, provider down), then the code
 - [x] Wire `cmd/api`; spec updates for the session end
-- [ ] Checks, security reviews, spec-compliance review
+- [x] Checks, security reviews, spec-compliance review (fixes for its findings below)
 - [ ] Push, open the PR, changelog, watch CI, merge
 
 ## Approval

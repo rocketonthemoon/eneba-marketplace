@@ -191,7 +191,7 @@ payment.Routes(r, payment.WebhookDeps{Fulfiller: ordersSvc, Secret: cfg.PaymentW
 
 | I'm looking for… | It's in |
 |:--|:--|
-| The checkout transaction (`FOR UPDATE SKIP LOCKED`) | `internal/orders/service.go` + `orders/queries.sql` |
+| The checkout transaction (`FOR UPDATE SKIP LOCKED`) | `internal/orders/checkout.go` (SQL inline, as in the other features) |
 | The 60 s order expiry sweeper | `internal/orders/sweeper.go` (started from `cmd/api`) |
 | HMAC webhook verification + `webhook_events` dedup | `internal/payment/webhook.go` |
 | Stripe Test / Mock adapters | `internal/payment/stripetest/`, `internal/payment/mock/` |

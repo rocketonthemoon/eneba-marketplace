@@ -255,7 +255,7 @@ PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result
 | **Goal** | `POST /api/orders/checkout` with the two-transaction flow |
 | **Main files** | `backend/internal/orders` |
 | **Covers** | US-4.3, [orders.md §1–3](./orders.md); edge cases 4.1, 4.2, 4.5, 5.1, 5.2, 5.7e, 5.8a, 5.9, 5.10, 5.11, 5.12 |
-| **Tests first** | **Two buyers, one key → exactly one wins** (critical, [ci.md](./ci.md)); same idempotency key → same order; two parallel first requests → one order, no 500; same key + different cart → `422 IDEMPOTENCY_KEY_REUSED`; missing waiver → `400 WAIVER_REQUIRED`; changed price → `409 PRICE_CHANGED`; third pending order → `409 PENDING_ORDER_LIMIT`; 51 lines → 400; provider down → order expired and keys released |
+| **Tests first** | **Two buyers, one key → exactly one wins** (critical, [ci.md](./ci.md)); same idempotency key → same order; two parallel first requests → one order, no 500; same key + different cart → `422 IDEMPOTENCY_KEY_REUSED`; missing waiver → `400 WAIVER_REQUIRED`; changed price → `409 PRICE_CHANGED`; unknown or inactive product → `404 PRODUCT_NOT_FOUND`; third pending order → `409 PENDING_ORDER_LIMIT`; 51 lines → 400; provider down → order expired and keys released |
 | **Depends on** | 4, 5, 6, 11 |
 | **Done when** | Checkout returns a mock checkout URL and reserves keys for 15 min |
 
