@@ -57,7 +57,9 @@ export function parseRetryAfter(value: string | null, now: number): number | nul
 
 /**
  * How long to wait before the next attempt, or null when automatic retries
- * must stop because the wait would end past the retry window.
+ * must stop. Backoff waits are cut short so the last attempt lands at the
+ * 60 s mark; retries stop only once that mark has passed. A Retry-After that
+ * ends past the window stops them too: waiting is the server's answer.
  */
 export function nextDelayMs(opts: {
   attempt: number;
@@ -65,7 +67,8 @@ export function nextDelayMs(opts: {
   retryAfterMs: number | null;
   random?: () => number;
 }): number | null {
-  const delay = opts.retryAfterMs ?? backoffMs(opts.attempt, opts.random);
-  if (opts.elapsedMs + delay >= RETRY_WINDOW_MS) return null;
-  return delay;
+  const remaining = RETRY_WINDOW_MS - opts.elapsedMs;
+  if (remaining <= 0) return null;
+  if (opts.retryAfterMs !== null) return opts.retryAfterMs >= remaining ? null : opts.retryAfterMs;
+  return Math.min(backoffMs(opts.attempt, opts.random), remaining);
 }

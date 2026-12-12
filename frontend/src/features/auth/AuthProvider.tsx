@@ -96,8 +96,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     try {
       await logout();
-    } catch {
-      showToast("Couldn't sign out. Please try again.");
+    } catch (err) {
+      // A 401 means the session was already gone: the 401 handler has done the rest.
+      if (!(err instanceof ApiError && err.status === 401)) showToast("Couldn't sign out. Please try again.");
       return;
     }
     stateRef.current = { status: 'signedOut' };

@@ -122,9 +122,10 @@ export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Pr
         await tracker.waitForManualRetry(opts.signal);
         continue;
       }
+      // Counts toward the banner only while the backend looks asleep; a 429
+      // wait and the attempt after it do not (api-conventions.md §5).
       tracker.setCounted(coldStart);
       await tracker.sleep(delay, opts.signal);
-      tracker.setCounted(true);
     }
   } finally {
     tracker.done();

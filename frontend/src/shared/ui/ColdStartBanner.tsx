@@ -2,8 +2,8 @@ import { useSyncExternalStore } from 'react';
 import { getColdStartPhase, retryNow, subscribeColdStart } from '../api/coldStart';
 
 const MESSAGES = {
-  retrying: 'Waking up the server — retrying…',
-  slow: 'Still waking up the server — retrying…',
+  retrying: 'Retrying…',
+  slow: 'Retrying…',
   stopped: "We couldn't reach the server.",
 } as const;
 

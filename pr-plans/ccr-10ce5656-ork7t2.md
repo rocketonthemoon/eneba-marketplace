@@ -30,7 +30,7 @@ US-1.4 and US-7.4: the SPA talks to the real API, knows who is signed in, and ke
 | "Continue with Apple" and the magic-link form | Removed: the specs have Google sign-in only |
 | Shared header needs the user | Through the `shared/session` interface that `features/auth` provides, not an import of `features/auth` |
 | Wallet, Enebium and key-reveal pages | Not in the spec's guarded list, so not guarded. Their own "please sign in" panels now read the real auth state |
-| `/orders/:id/confirmation` | No such page yet; the guard wraps a route group, so the checkout PR adds it inside |
+| `/orders/:id/confirmation` | Guarded now, as §6 lists it. The page itself comes with checkout, so for now it goes to `/orders` |
 | Settings page name and username | Shown from `/api/auth/me`. Saving them needs the profile endpoint of a later PR, so those two fields are read-only for now |
 
 ## Steps
@@ -44,3 +44,4 @@ US-1.4 and US-7.4: the SPA talks to the real API, knows who is signed in, and ke
 
 ## Approval
 - 2026-12-12: plan covered by the standing approval ("always continue": PRs one by one, then commit, watch and merge). No new dependency and no spec divergence.
+- 2026-12-12: spec-review follow-ups: automatic retries run until the 60 s mark (the last wait is cut short instead of stopping early); `/orders/:id/confirmation` is guarded; the banner says "Retrying…"; a 429 wait never shows the banner; a 401 on sign-out shows one toast, not two.
