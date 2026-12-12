@@ -91,7 +91,7 @@ sequenceDiagram
 
 | When | What happens |
 |:--|:--|
-| Checkout | The session is created with the provider's minimum lifetime (30 min) and `client_reference_id` = our order id |
+| Checkout | The session is created with the provider's minimum lifetime (30 min) plus a 1-minute margin, so request latency or clock skew can't make Stripe refuse it, and `client_reference_id` = our order id. It ends 31 min after checkout, 16 min after `expires_at` |
 | Minute 15, sweeper picks the order | It **asks the provider** for the session before expiring anything (section 4) |
 | Session already paid (webhook lost or late) | Fulfil exactly as the success webhook would |
 | Session still open | **Expire the session at the provider first**, then expire the order. The buyer can no longer pay |
@@ -184,7 +184,7 @@ stateDiagram-v2
 |:--|:--|
 | 1. Ask the provider (outside any transaction) | Only if the order has a `provider_checkout_id`. Paid → run the success path. Open → expire the session at the provider. Provider unreachable → skip this order until the next run |
 | 2. One short transaction per order | Lock the order, guarded update `PENDING → EXPIRED`, release its `RESERVED` keys `ORDER BY product_id, id` |
-| Provider down for a long time | Once `now() > expires_at + 15 min` the provider session has expired on its own (30-minute minimum), so step 2 runs without step 1 |
+| Provider down for a long time | Once `now() > expires_at + 17 min` the provider session has expired on its own (it lives 31 min from checkout, section 2, plus 1 min of slack), so step 2 runs without step 1 |
 
 - One transaction per order keeps the lock order intact; a batch transaction would lock keys in `expires_at` order across orders and could deadlock with checkout.
 - **Housekeeping in the same loop:** delete `sessions` past `expires_at`, and `webhook_events` older than 90 days.
