@@ -77,6 +77,11 @@ flowchart LR
     <tr><td>Frontend production</td><td>7.71 – 8.95</td><td>10.0</td><td>8</td></tr>
   </table>
 
+  <h2>Push 2</h2>
+  <ul>
+    <li><strong>CodeQL integer conversion fix (<code>backend/internal/platform/config/config.go</code>):</strong> Inlined both lower (<code>&lt; 1</code>) and upper (<code>&gt; 255</code>) bounds checks inside <code>keyVersion</code> directly before <code>byte(n)</code>, clearing the intra-procedural CodeQL alert while keeping CodeScene at <code>10.0</code>.</li>
+  </ul>
+
   <h2>Checks</h2>
   <ul>
     <li><strong>CodeScene MCP:</strong> <code>pre_commit_code_health_safeguard</code> and <code>analyze_change_set</code> against <code>main</code> both pass (<code>quality_gates: passed</code>, <code>33/33</code> code-health-eligible modified files checked, 0 regressions).</li>

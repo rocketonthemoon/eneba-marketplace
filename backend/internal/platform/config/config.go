@@ -272,13 +272,6 @@ func isValidPort(p int, err error) bool {
 	return p >= 1 && p <= 65535
 }
 
-func isValidKeyVersion(n int, err error) bool {
-	if err != nil {
-		return false
-	}
-	return n >= 1 && n <= 255
-}
-
 func parseHTTPURL(s string) (*url.URL, bool) {
 	u, err := url.Parse(s)
 	if err != nil {
@@ -379,7 +372,11 @@ func (c *checker) keyVersion() byte {
 		return 0
 	}
 	n, err := strconv.Atoi(v)
-	if !isValidKeyVersion(n, err) {
+	if err != nil || n < 1 {
+		c.problem("KEY_ENCRYPTION_VERSION", "must be a whole number from 1 to 255")
+		return 0
+	}
+	if n > 255 {
 		c.problem("KEY_ENCRYPTION_VERSION", "must be a whole number from 1 to 255")
 		return 0
 	}
