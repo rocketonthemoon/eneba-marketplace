@@ -89,15 +89,17 @@ func parseListQuery(r *http.Request) (listQuery, []fieldError) {
 		n, err := strconv.Atoi(s)
 		if err != nil || n < 1 {
 			problems = append(problems, fieldError{Field: "per_page", Reason: "range"})
+		} else {
+			q.perPage = min(n, MaxPerPage)
 		}
-		q.perPage = min(n, MaxPerPage)
 	}
 	if s := v.Get("cursor"); s != "" {
 		p, err := decodePosition(s)
 		if err != nil {
 			problems = append(problems, fieldError{Field: "cursor", Reason: "format"})
+		} else {
+			q.after = &p
 		}
-		q.after = &p
 	}
 	return q, problems
 }
