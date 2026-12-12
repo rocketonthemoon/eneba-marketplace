@@ -19,12 +19,21 @@ export type Failure =
  * Idempotency-Key); PATCH, DELETE, reveal, logout and the like wait for the
  * buyer to click again. A 4xx other than 408 or 429 can never change, so it
  * is never retried.
+ *
+ * For an idempotent call a 503 is the server's final answer, not a sleeping
+ * backend: checkout answers 503 SERVICE_UNAVAILABLE only after it has
+ * already expired the order (orders.md §3), so the same key would only get
+ * ORDER_ALREADY_FINALIZED back. Other 5xx (a gateway page while the backend
+ * wakes) are retried.
  */
 export function isRetryable(method: string, failure: Failure, idempotent = false): boolean {
-  if (method.toUpperCase() !== 'GET' && !idempotent) return false;
+  const isGet = method.toUpperCase() === 'GET';
+  if (!isGet && !idempotent) return false;
   if (failure.kind !== 'status') return true;
   const { status } = failure;
-  return status === 408 || status === 429 || status >= 500;
+  if (status === 408 || status === 429) return true;
+  if (!isGet && status === 503) return false;
+  return status >= 500;
 }
 
 /**

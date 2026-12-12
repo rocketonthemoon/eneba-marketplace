@@ -31,7 +31,7 @@ Without shared rules, each handler invents its own error shape and auth check. T
 | `POST /api/orders/:id/keys/reveal` | Session | Decrypt the keys of one order line | [orders.md §7](./orders.md) |
 | `GET /api/account` · `PATCH /api/account` | Session | Profile, username, language | US-6.1–6.3 |
 | `POST /api/webhooks/payment` | HMAC | Payment provider callbacks | [orders.md §5](./orders.md) |
-| `GET /api/dev/mock-checkout/:session_id` · `POST …/pay` · `POST …/cancel` | Session | Dev mock payment page, only with `PAYMENT_PROVIDER=mock` | [Payment-provider.md §4](./Payment-provider.md) |
+| `GET /api/dev/mock-checkout/:session_id` · `POST …/pay` · `POST …/cancel` | Session | Dev mock payment page, only with `PAYMENT_PROVIDER=mock`. Answers HTML and `303` redirects, so it has no JSON contract in api-contracts.md | [Payment-provider.md §4](./Payment-provider.md) |
 | `GET /healthz` · `GET /readyz` | — | Liveness / readiness | US-7.1 |
 
 Exact request and response bodies: [api-contracts.md](./api-contracts.md).
@@ -215,7 +215,7 @@ Each single request times out after **20 seconds**.
 | Request | Retried? |
 |:--|:--|
 | `GET` | Yes: exponential backoff with jitter (1 s, 2 s, 4 s … ±25%), honouring `Retry-After` |
-| `POST /api/orders/checkout` | Yes, **with the same `Idempotency-Key`** — safe by design ([orders.md §3](./orders.md)) |
+| `POST /api/orders/checkout` | Yes, **with the same `Idempotency-Key`** — safe by design ([orders.md §3](./orders.md)) — on a network error, a timeout, `408`, `429`, `502` or `504`. A `503 SERVICE_UNAVAILABLE` is the final answer: the order is already expired, so the buyer sees the message and the next click uses a new key |
 | `PATCH`, `DELETE`, reveal, logout | **Never** automatically; the buyer clicks again |
 | Any `4xx` except `408`/`429` | Never — retrying can't change the answer |
 

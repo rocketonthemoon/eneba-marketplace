@@ -18,7 +18,7 @@ Stories covering adding items to cart, the checkout flow, and payment processing
 - [ ] If the user requests more than the available stock, the quantity is capped and a "Only X left" message is shown.
 - [ ] Quantity per product is capped at **10**, and the cart holds at most **50** different products (the backend rejects more with `400 VALIDATION_FAILED`).
 - [ ] A signed-out visitor who clicks "Add to Cart" sees a "Sign in to continue" prompt and returns to the same page after sign-in.
-- [ ] Cart state is stored client-side (acceptable for MVP).
+- [ ] Cart state is stored client-side (acceptable for MVP), kept in the browser per signed-in user: another account on the same browser sees its own cart.
 
 ---
 
@@ -38,7 +38,7 @@ Stories covering adding items to cart, the checkout flow, and payment processing
 
 ### Edge Cases
 
-- Stock dropped since adding to cart → show a warning badge: "Only X available" or "Out of stock — remove to proceed".
+- Stock dropped since adding to cart → show a warning badge: "Only X available" or "Out of stock — remove to proceed". "Proceed to checkout" (and "Pay now" on the checkout page, which re-checks stock and prices with `GET /api/products?ids=`) stays disabled until each marked line is fixed.
 - Price changed → update the displayed price. Do not silently charge a different amount (backend recalculates at checkout).
 
 ---
@@ -137,6 +137,8 @@ Stories covering adding items to cart, the checkout flow, and payment processing
 - [ ] If `PENDING` and `?cancelled=1` → show "Payment cancelled. Your items are back in your cart."
 - [ ] If `EXPIRED` → show "Payment was not completed. Your keys have been released."
 - [ ] If `NEEDS_FULFILLMENT` → show "Payment received — we're preparing your keys by hand. They will appear in your orders; your order number is EM-…" (the MVP sends no emails).
+- [ ] When the 60 s run out, or the order can't be found or loaded, show the matching message from [orders.md §6](../orders.md) with the "Check your orders" link.
+- [ ] The cart is emptied once this checkout's order is `COMPLETED` or `NEEDS_FULFILLMENT`, and kept on cancel or expiry ([orders.md §6](../orders.md)).
 - [ ] A link to `/orders` is always visible so the buyer can check later.
 
 ### Edge Cases

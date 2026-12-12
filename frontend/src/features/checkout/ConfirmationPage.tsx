@@ -5,6 +5,7 @@ import { ApiError } from '@/shared/api/client';
 import { CheckoutLayout } from '@/shared/layout/CheckoutLayout';
 import { getOrder } from './api';
 import { keepPolling, paid, POLL_INTERVAL_MS, POLL_WINDOW_MS, viewFor, type View } from './confirmation';
+import { takePendingOrder } from './pendingOrder';
 
 const copy: Record<Exclude<View['kind'], 'manual'>, { title: string; text: string; tone: string }> = {
   loading: { title: 'Checking your payment…', text: 'One moment.', tone: 'var(--color-teal)' },
@@ -49,7 +50,9 @@ export function ConfirmationPage() {
         const order = await getOrder(id, controller.signal);
         if (paid(order.status) && !cleared.current) {
           cleared.current = true;
-          clear(); // the order is paid: the cart's job is done
+          // The order this tab just paid for: the cart's job is done. An older
+          // order's page leaves a newer cart alone.
+          if (takePendingOrder(order.id)) clear();
         }
         next = viewFor(order.status, order.orderNumber, cancelled, timedOut);
       } catch (err) {

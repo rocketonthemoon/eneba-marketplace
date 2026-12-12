@@ -259,7 +259,13 @@ The provider redirects the buyer to `/orders/:id/confirmation` for **both** succ
 | `EXPIRED` | "Payment was not completed. Your keys have been released." |
 | `NEEDS_FULFILLMENT` | "Payment received — we're preparing your keys by hand. They will appear in your orders; your order number is EM-…" (the MVP sends no emails) |
 
-A link to `/orders` is always visible.
+| Still `PENDING` after 60 s | "Still processing your payment" — the order will appear in your orders once the payment is confirmed |
+| `404` | "Order not found" (someone else's order looks the same as a missing one) |
+| No answer for 60 s | "We couldn't load your order" |
+
+A link to `/orders` is always visible. `EXPIRED` and the cancelled view also link back to the cart.
+
+**What happens to the cart:** it is emptied when the page sees `COMPLETED` or `NEEDS_FULFILLMENT` for the order this browser tab just checked out (its id is kept in session storage at the redirect). It is kept on cancel and on `EXPIRED`, and opening an older order's confirmation page later never empties it.
 
 ---
 

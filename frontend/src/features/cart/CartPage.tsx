@@ -4,7 +4,7 @@ import type { CartLine } from '@/shared/cart/cart';
 import { CheckoutLayout } from '@/shared/layout/CheckoutLayout';
 import { formatCents } from '@/shared/money/money';
 import { useCartEditor } from './CartProvider';
-import { lineStatus, MAX_QUANTITY, totalCents, type LineStatus } from './rules';
+import { lineStatus, MAX_QUANTITY, maxQuantity, totalCents, type LineStatus } from './rules';
 import { useLatest, type Latest } from './useLatest';
 
 const qtyButton = {
@@ -71,6 +71,10 @@ export function CartPage() {
               )}
               {lines.map((line) => {
                 const status = statuses?.get(line.productId) ?? { kind: 'ok' };
+                const available = latest.status === 'ready' ? latest.products.get(line.productId)?.availableCount : undefined;
+                const max = maxQuantity(available);
+                // At the stock cap, say why "+" stopped (US-4.1, edge case 4.1).
+                const fewLeft = status.kind === 'ok' && available !== undefined && available < MAX_QUANTITY && line.quantity >= available;
                 return (
                   <div
                     key={line.productId}
@@ -83,11 +87,16 @@ export function CartPage() {
                       <span style={{ fontSize: 12, color: 'var(--color-teal)', fontWeight: 800 }}>{line.region} · {line.platform}</span>
                       <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{formatCents(line.unitPriceCents)} each</span>
                       <StatusBadge status={status} />
+                      {fewLeft && (
+                        <span role="status" style={{ fontSize: 12, fontWeight: 800, color: 'var(--color-yellow)' }}>
+                          Only {available} left
+                        </span>
+                      )}
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <button type="button" aria-label={`One fewer ${line.title}`} disabled={line.quantity <= 1} onClick={() => setQuantity(line.productId, line.quantity - 1)} style={qtyButton}>-</button>
+                      <button type="button" aria-label={`One fewer ${line.title}`} disabled={line.quantity <= 1} onClick={() => setQuantity(line.productId, line.quantity - 1, available)} style={qtyButton}>-</button>
                       <span style={{ minWidth: 20, textAlign: 'center', fontWeight: 800 }} aria-label="Quantity">{line.quantity}</span>
-                      <button type="button" aria-label={`One more ${line.title}`} disabled={line.quantity >= MAX_QUANTITY} onClick={() => setQuantity(line.productId, line.quantity + 1)} style={qtyButton}>+</button>
+                      <button type="button" aria-label={`One more ${line.title}`} disabled={line.quantity >= max} onClick={() => setQuantity(line.productId, line.quantity + 1, available)} style={qtyButton}>+</button>
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                       <span style={{ fontSize: 18, fontWeight: 800 }}>{formatCents(line.unitPriceCents * line.quantity)}</span>

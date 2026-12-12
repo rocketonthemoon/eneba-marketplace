@@ -5,7 +5,7 @@ import { ApiError } from '@/shared/api/client';
 
 export type Outcome =
   /** 201/200: go to the payment page. */
-  | { kind: 'redirect'; url: string }
+  | { kind: 'redirect'; url: string; orderId: string }
   /** 409 PRICE_CHANGED: the cart takes the new prices; the buyer reviews and pays again. */
   | { kind: 'prices'; prices: Map<string, number> }
   /** 409 OUT_OF_STOCK: what is left of each short line. */

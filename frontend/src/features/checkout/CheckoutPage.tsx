@@ -5,6 +5,7 @@ import { CheckoutLayout } from '@/shared/layout/CheckoutLayout';
 import { formatCents } from '@/shared/money/money';
 import { startCheckout } from './api';
 import { cartSignature, forgetKey, keyFor } from './idempotency';
+import { rememberPendingOrder } from './pendingOrder';
 import { failureOutcome, GENERIC_FAILURE, needsNewKey, safeCheckoutUrl, type Outcome } from './outcome';
 
 /** The EU 14-day withdrawal waiver for digital content (US-4.3). */
@@ -38,6 +39,7 @@ export function CheckoutPage() {
       case 'redirect':
         // A new purchase after this one gets a new key (orders.md §3).
         forgetKey();
+        rememberPendingOrder(outcome.orderId);
         window.location.assign(outcome.url);
         return;
       case 'prices':
@@ -54,6 +56,7 @@ export function CheckoutPage() {
         setNotice({ text: 'Some products are no longer available and were removed from your cart.' });
         break;
       case 'open':
+        rememberPendingOrder(outcome.orderId);
         navigate(`/orders/${encodeURIComponent(outcome.orderId)}/confirmation`);
         return;
       case 'message':
@@ -71,7 +74,7 @@ export function CheckoutPage() {
     startCheckout(lines, keyFor(cartSignature(lines)))
       .then((answer) => {
         const url = safeCheckoutUrl(answer.checkoutUrl);
-        apply(url ? { kind: 'redirect', url } : { kind: 'message', text: GENERIC_FAILURE });
+        apply(url ? { kind: 'redirect', url, orderId: answer.orderId } : { kind: 'message', text: GENERIC_FAILURE });
       })
       .catch((err: unknown) => {
         if (needsNewKey(err)) forgetKey();

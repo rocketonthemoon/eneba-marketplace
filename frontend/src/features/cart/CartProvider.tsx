@@ -7,7 +7,8 @@ import { addLine, itemCount, parseStoredCart, removeLines, serializeCart, setQua
 
 /** The cart and the edits only the cart and checkout pages make. */
 export interface CartEditor extends Cart {
-  setQuantity: (productId: string, quantity: number) => void;
+  /** `available` is the latest stock, when known: the quantity is capped by it. */
+  setQuantity: (productId: string, quantity: number, available?: number) => void;
   removeMany: (productIds: readonly string[]) => void;
   /** Keeps the cart's prices and titles current (US-4.2). */
   applyLatest: (latest: ReadonlyMap<string, ProductSummary>) => void;
@@ -93,7 +94,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     () => ({
       remove: (productId: string) => commit(removeLines(linesRef.current, [productId])),
       removeMany: (productIds: readonly string[]) => commit(removeLines(linesRef.current, productIds)),
-      setQuantity: (productId: string, quantity: number) => commit(setQuantity(linesRef.current, productId, quantity)),
+      setQuantity: (productId: string, quantity: number, available?: number) =>
+        commit(setQuantity(linesRef.current, productId, quantity, available)),
       applyLatest: (latest: ReadonlyMap<string, ProductSummary>) => commit(withLatest(linesRef.current, latest)),
       applyPrices: (prices: ReadonlyMap<string, number>) => commit(withPrices(linesRef.current, prices)),
       clear: () => commit([]),
