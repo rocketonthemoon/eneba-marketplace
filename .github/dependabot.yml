@@ -18,8 +18,12 @@ updates:
     directory: /backend
     schedule:
       interval: weekly
-  # Base images in backend/Dockerfile are pinned by digest; this keeps them fresh.
+  # Base images in Dockerfiles are pinned by digest; this keeps them fresh.
   - package-ecosystem: docker
     directory: /backend
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /frontend
     schedule:
       interval: weekly

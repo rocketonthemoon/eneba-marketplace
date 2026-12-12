@@ -1,22 +1,18 @@
-# Local development services — see specification/project-structure.md §1.
+# Local development stack — see specification/project-structure.md §1.
 #
-#   docker compose up -d        # start Postgres 19 (same major version as CI)
-#   docker compose down         # stop (data kept in the "pgdata" volume)
-#   docker compose down -v      # stop and wipe data
+#   docker compose up -d --build   # start postgres + internal backend + frontend (:5173)
+#   docker compose up -d postgres  # start only Postgres 19 (for local go run / npm run dev)
+#   docker compose down            # stop (data kept in the "pgdata" volume)
+#   docker compose down -v         # stop and wipe data
 #
-# Apply migrations with the same command production uses (specification/
-# operations.md §2). Run it after the first `up` and again whenever a new
-# migration arrives; it applies only new files, so local data is kept:
+# Open http://localhost:5173 — Nginx serves the SPA and proxies /api/* to
+# the internal backend service (no backend host port is exposed).
+# Seed the database anytime with:
 #   cd backend && DATABASE_URL=postgres://eneba:eneba@localhost:5432/eneba?sslmode=disable \
-#     go run ./cmd/api migrate -dir ../db/migrations
-# Serving runs the same step first, so with the variables from .env.example:
-#   cd backend && go run ./cmd/api -dir ../db/migrations
+#     go run ./cmd/seed
 #
-# This database is for running the app locally. Tests do NOT use it: integration
-# and e2e tests start their own throwaway Postgres with Testcontainers, so
-# `go test -race ./...` only needs Docker running.
-#
-# Backend and frontend services will be added here once they have Dockerfiles.
+# This stack is for running the app locally. Tests do NOT use it: integration
+# and e2e tests start their own throwaway Postgres with Testcontainers.
 
 name: eneba-marketplace
 
@@ -36,6 +32,50 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    expose:
+      - "8080" # internal-only; browser reaches /api/* through the frontend proxy
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+      DATABASE_URL: postgres://${POSTGRES_USER:-eneba}:${POSTGRES_PASSWORD:-eneba}@postgres:5432/${POSTGRES_DB:-eneba}?sslmode=disable
+      PORT: "8080"
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      # Nginx in front of backend appends one proxy hop in Compose.
+      TRUSTED_PROXY_HOPS: ${COMPOSE_TRUSTED_PROXY_HOPS:-1}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-60}
+      # Dev-only fake defaults matching .env.example (refused when APP_ENV=production).
+      KEY_ENCRYPTION_SECRET: ${KEY_ENCRYPTION_SECRET:-AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=}
+      KEY_ENCRYPTION_VERSION: ${KEY_ENCRYPTION_VERSION:-1}
+      KEY_HASH_SECRET: ${KEY_HASH_SECRET:-AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=}
+      KEY_ENCRYPTION_SECRET_PREVIOUS: ${KEY_ENCRYPTION_SECRET_PREVIOUS:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-dev-client-id}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-dev-client-secret}
+      OAUTH_STATE_SECRET: ${OAUTH_STATE_SECRET:-AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=}
+      OAUTH_CALLBACK_URL: ${OAUTH_CALLBACK_URL:-http://localhost:5173/api/auth/google/callback}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-dev-only-mock-webhook-secret}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      R2_PUBLIC_BASE_URL: ${R2_PUBLIC_BASE_URL:-https://covers.example.invalid}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api}
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:8080"
 
 volumes:
   pgdata:
