@@ -1,0 +1,112 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ApiError, setUnauthorizedHandler } from '@/shared/api/client';
+import { SessionContext, type AuthState, type Session } from '@/shared/session/session';
+import { useApp } from '@/shared/state/AppContext';
+import { fetchMe, googleSignInUrl, logout } from './api';
+import { isAuthMessage, openAuthChannel, type AuthMessage } from './channel';
+import { loginPath } from './returnPath';
+
+export const SESSION_EXPIRED = 'Session expired — please sign in again';
+
+function currentPath(): string {
+  return window.location.pathname + window.location.search;
+}
+
+/**
+ * Knows who is signed in (US-1.3) and reacts to a lost session
+ * (api-conventions.md §6, edge cases 1.3 and 1.4).
+ */
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<AuthState>({ status: 'loading' });
+  const stateRef = useRef(state);
+  const channelRef = useRef<BroadcastChannel | null>(null);
+  const navigate = useNavigate();
+  const { showToast } = useApp();
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  // The session is gone (expired, or signed out elsewhere): signed-out UI,
+  // and off to /login so the buyer can sign in again and come back here.
+  const endSession = useCallback(
+    (message: AuthMessage, tellOtherTabs: boolean) => {
+      if (stateRef.current.status !== 'signedIn') return; // never signed in: no toast, no redirect
+      stateRef.current = { status: 'signedOut' };
+      setState(stateRef.current);
+      if (tellOtherTabs) channelRef.current?.postMessage(message);
+      if (message.type === 'expired') showToast(SESSION_EXPIRED);
+      navigate(loginPath(currentPath()), { replace: true });
+    },
+    [navigate, showToast],
+  );
+
+  // Load the user once (US-1.3). A 401 here means "not signed in", quietly.
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchMe(controller.signal)
+      .then((user) => setState(user ? { status: 'signedIn', user } : { status: 'signedOut' }))
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) setState({ status: 'signedOut' });
+        if (!(err instanceof ApiError) && !controller.signal.aborted) console.error(err);
+      });
+    return () => controller.abort();
+  }, []);
+
+  // Coming back to the tab: check the session is still there (edge case 1.4).
+  // A 401 goes through the handler below, like any other call.
+  useEffect(() => {
+    const recheck = () => {
+      if (document.visibilityState !== 'visible' || stateRef.current.status !== 'signedIn') return;
+      fetchMe()
+        .then((user) => {
+          if (user && stateRef.current.status === 'signedIn') setState({ status: 'signedIn', user });
+        })
+        .catch(() => {}); // an outage is the cold-start banner's job, not a sign-out
+    };
+    document.addEventListener('visibilitychange', recheck);
+    return () => document.removeEventListener('visibilitychange', recheck);
+  }, []);
+
+  // Any 401 from any call while signed in.
+  useEffect(() => {
+    setUnauthorizedHandler(() => endSession({ type: 'expired' }, true));
+    return () => setUnauthorizedHandler(null);
+  }, [endSession]);
+
+  // Other tabs.
+  useEffect(() => {
+    const channel = openAuthChannel();
+    channelRef.current = channel;
+    if (!channel) return;
+    channel.onmessage = (event: MessageEvent) => {
+      if (isAuthMessage(event.data)) endSession(event.data, false);
+    };
+    return () => {
+      channel.close();
+      channelRef.current = null;
+    };
+  }, [endSession]);
+
+  const signIn = useCallback((returnTo?: string) => {
+    window.location.assign(googleSignInUrl(returnTo ?? currentPath()));
+  }, []);
+
+  const signOut = useCallback(async () => {
+    try {
+      await logout();
+    } catch {
+      showToast("Couldn't sign out. Please try again.");
+      return;
+    }
+    stateRef.current = { status: 'signedOut' };
+    setState(stateRef.current);
+    channelRef.current?.postMessage({ type: 'signedOut' } satisfies AuthMessage);
+    showToast('Signed out');
+    navigate('/', { replace: true });
+  }, [navigate, showToast]);
+
+  const session = useMemo<Session>(() => ({ state, signIn, signOut }), [state, signIn, signOut]);
+  return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;
+}
