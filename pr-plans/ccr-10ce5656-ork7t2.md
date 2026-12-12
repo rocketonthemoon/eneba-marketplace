@@ -34,4 +34,4 @@ The account and settings pages (roadmap PR 18) need real data to read and save.
 
 ## Approval
 - 2026-12-12: plan approved under the standing instruction "Continue always". Backend only, so no screenshots.
-- 2026-12-12: added under the same standing instruction, from the security review's hardening note: `fullName` also refuses invisible format characters (Unicode Cf), so one name can't be made to look like another (edge case 7.1). Reported to the user with the PR.
+- 2026-12-12: added under the same standing instruction, from the security review's hardening note: `fullName` also refuses invisible format characters (Unicode Cf), so one name can't be made to look like another (edge case 7.1). The user approved it ("Approved").
