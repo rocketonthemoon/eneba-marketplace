@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #20 — Google sign-in and sessions</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #20 — Google sign-in and sessions</h1>
+  <p class="meta">2026-12-12 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/20">GitHub PR #20</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-20.md"><code>pr-plans/pr-20.md</code></a> · Roadmap PR 6 · <span class="pill">backend</span> <span class="pill">security</span></p>
+
+  <h2>Why</h2>
+  <p>US-1.1–1.3: buyers sign in with Google and stay signed in across reloads. Sign-in is the easiest place to lose an account, so every rule in api-conventions.md §3–4 is enforced and tested. Examples: no login CSRF, no replayed tokens, no merging accounts by email, and no session that lives forever.</p>
+
+  <h2>Library change</h2>
+  <p>The specs named <code>goth</code>. It can't do what §4 requires: its Google provider has no PKCE, no nonce and no <code>email_verified</code> check. You chose <strong><code>golang.org/x/oauth2</code> only</strong>, the small official library that <code>goth</code> itself is built on. The specs now say so.</p>
+
+  <h2>What changed</h2>
+  <h3>The callback, in order</h3>
+  <div class="mermaid">
+flowchart TD
+  CB["GET /api/auth/google/callback"] --> CLR["Clear the __Host-oauth cookie (single use)"]
+  CLR --> S{"State cookie signed, unexpired<br/>and matching ?state="}
+  S -- no --> TA["302 /login?error=try_again"]
+  S -- yes --> E{"Google error, or the code exchange<br/>with the PKCE verifier fails?"}
+  E -- yes --> OF["302 /login?error=oauth_failed"]
+  E -- no --> T{"ID token: issuer, audience/azp, expiry,<br/>nonce, sub, email_verified"}
+  T -- fails --> OF
+  T -- ok --> L{"Google sub known?"}
+  L -- "no, email taken by another user" --> OF
+  L -- no --> NEW["Create user + oauth_accounts"]
+  L -- yes --> B{"Banned?"}
+  B -- yes --> SUS["302 /login?error=account_suspended"]
+  B -- no --> UPD["Follow a changed email (unless taken)"]
+  NEW --> SES["Delete the browser's old session,<br/>create a fresh one"]
+  UPD --> SES
+  SES --> OK["Set __Host-session, 302 to the return path"]
+  </div>
+
+  <h3>Sessions</h3>
+  <table>
+    <tr><th>Rule</th><th>How</th></tr>
+    <tr><td>Cookie</td><td><code>__Host-session</code>: 32 random bytes; HttpOnly, Secure, SameSite=Lax, Path=/</td></tr>
+    <tr><td>Stored</td><td>Only the SHA-256 of the cookie, so a database leak doesn't leak live sessions</td></tr>
+    <tr><td>Lifetime</td><td>30 days, slid at most once a day, never past <code>created_at + 90 days</code>. A session already at the cap isn't rewritten</td></tr>
+    <tr><td>Every request</td><td>One join: exists, unexpired, under 90 days old, the user's <code>session_version</code>, not banned. Otherwise <code>401 UNAUTHENTICATED</code></td></tr>
+    <tr><td>Logout</td><td>Deletes the row and clears the cookie; always <code>204</code></td></tr>
+    <tr><td>Return path</td><td>Only <code>/…</code>; <code>//</code>, <code>/\</code>, full URLs and control characters fall back to <code>/</code></td></tr>
+  </table>
+
+  <h3>Config and docs</h3>
+  <p>These are now required: <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, <code>OAUTH_STATE_SECRET</code> (production refuses the example value) and <code>OAUTH_CALLBACK_URL</code> (https in production). They are in <code>render.yaml</code> as <code>sync: false</code>, with fake dev values in <code>.env.example</code>. The real OAuth app is set up with roadmap PR 19.</p>
+  <p>api-conventions.md §4 lists the ID token checks. It also explains why the signature isn't checked against Google's keys: the token arrives straight from Google's token endpoint over TLS, which OpenID Connect Core §3.1.3.7 accepts instead.</p>
+
+  <h2>Checks</h2>
+  <table>
+    <tr><th>Check</th><th>Result</th></tr>
+    <tr><td><code>go test -race ./...</code></td><td>All packages pass. The auth tests were written first and run against a fake Google that enforces PKCE. They cover: user and session created; state missing, from another tab, tampered or expired; denied consent; bad verifier; 10 kinds of bad ID token; new sub with a taken email; email change, including a taken email; banned; fresh session replaces the old one; 4 kinds of invalid session; sliding and the 90-day cap; logout; cross-site logout; return paths; config rules. Planted bugs were caught</td></tr>
+    <tr><td>gofmt · go vet · golangci-lint · go mod tidy</td><td>Clean · clean · 0 issues · tidy (one new dependency: <code>golang.org/x/oauth2</code>)</td></tr>
+    <tr><td>Frontend lint · tsc</td><td>Clean</td></tr>
+    <tr><td>Gitleaks · Trivy fs · actionlint · Hadolint</td><td>No leaks · clean · clean · clean</td></tr>
+    <tr><td><code>/security-review</code> · <code>/sentry-security-review</code></td><td>No findings. One below-threshold note (a capped session was rewritten every request) was fixed test-first</td></tr>
+    <tr><td>Spec-compliance subagent</td><td>No must-fix. Its nits were fixed: the package comment, the denied-consent path and the refused-merge branch in the diagrams</td></tr>
+    <tr><td>Screenshots</td><td>Not applicable: no UI yet (the sign-in screen is roadmap PR 9)</td></tr>
+  </table>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>
