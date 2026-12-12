@@ -212,6 +212,19 @@ func TestSignedOutGets401(t *testing.T) {
 	want(t, e.do(http.MethodGet, "/api/wishlist", "", bad), http.StatusUnauthorized, auth.CodeUnauthenticated)
 }
 
+func assertWishlistItem(t *testing.T, it item) {
+	t.Helper()
+	if it.Product.ID != productID(1) || it.Product.Slug != "p-1" {
+		t.Errorf("item id/slug = %+v", it)
+	}
+	if it.Product.PriceCents != 1001 || it.Product.AvailableCount != 5 {
+		t.Errorf("item price/stock = %+v", it)
+	}
+	if it.Product.CoverURL != "https://covers.example.com/covers/p-1.png" || it.AddedAt == "" {
+		t.Errorf("item cover/addedAt = %+v", it)
+	}
+}
+
 func TestAddListRemove(t *testing.T) {
 	e := newEnv(t)
 	e.products(1, 3)
@@ -229,11 +242,7 @@ func TestAddListRemove(t *testing.T) {
 	if len(items) != 1 {
 		t.Fatalf("items = %+v", items)
 	}
-	it := items[0]
-	if it.Product.ID != productID(1) || it.Product.Slug != "p-1" || it.Product.PriceCents != 1001 ||
-		it.Product.AvailableCount != 5 || it.Product.CoverURL != "https://covers.example.com/covers/p-1.png" || it.AddedAt == "" {
-		t.Errorf("item = %+v", it)
-	}
+	assertWishlistItem(t, items[0])
 
 	if res := e.remove(c, productID(1)); res.code != http.StatusNoContent {
 		t.Errorf("remove = %d %s", res.code, res.body)
@@ -288,8 +297,11 @@ func TestInactiveProductsAreHiddenOutOfStockShown(t *testing.T) { // edge case 3
 	if len(items) != 2 {
 		t.Fatalf("items = %+v, want products 3 and 1", items)
 	}
-	if items[0].Product.ID != productID(3) || items[0].Product.AvailableCount != 0 || items[1].Product.ID != productID(1) {
-		t.Errorf("items = %+v", items)
+	if items[0].Product.ID != productID(3) || items[1].Product.ID != productID(1) {
+		t.Errorf("items order = %+v", items)
+	}
+	if items[0].Product.AvailableCount != 0 {
+		t.Errorf("out-of-stock item count = %d, want 0", items[0].Product.AvailableCount)
 	}
 }
 
@@ -346,6 +358,21 @@ func TestLimitIs100(t *testing.T) {
 	}
 }
 
+func countConcurrentWishlistSuccesses(t *testing.T, codes []int) int {
+	t.Helper()
+	ok := 0
+	for _, code := range codes {
+		switch code {
+		case http.StatusOK:
+			ok++
+		case http.StatusBadRequest:
+		default:
+			t.Errorf("unexpected status %d", code)
+		}
+	}
+	return ok
+}
+
 func TestLimitHoldsUnderConcurrentAdds(t *testing.T) {
 	e := newEnv(t)
 	e.products(1, 110)
@@ -359,17 +386,7 @@ func TestLimitHoldsUnderConcurrentAdds(t *testing.T) {
 		wg.Go(func() { codes[i] = e.add(c, productID(100+i)).code })
 	}
 	wg.Wait()
-	ok := 0
-	for _, code := range codes {
-		switch code {
-		case http.StatusOK:
-			ok++
-		case http.StatusBadRequest:
-		default:
-			t.Errorf("unexpected status %d", code)
-		}
-	}
-	if ok != 1 {
+	if ok := countConcurrentWishlistSuccesses(t, codes); ok != 1 {
 		t.Errorf("%d concurrent adds succeeded at 99 items, want exactly 1 (codes %v)", ok, codes)
 	}
 	var n int

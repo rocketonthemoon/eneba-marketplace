@@ -115,6 +115,15 @@ func (e *env) patch(c *http.Cookie, body string) response {
 	return e.do(http.MethodPatch, body, c)
 }
 
+func (e *env) mustPatchUser(c *http.Cookie, body string) user {
+	e.t.Helper()
+	r := e.patch(c, body)
+	if r.code != http.StatusOK {
+		e.t.Fatalf("PATCH %s = %d %s, want 200", body, r.code, r.body)
+	}
+	return r.user(e.t)
+}
+
 type user struct {
 	ID        string  `json:"id"`
 	Email     string  `json:"email"`
@@ -123,6 +132,25 @@ type user struct {
 	AvatarURL *string `json:"avatarUrl"`
 	Language  string  `json:"language"`
 	CreatedAt string  `json:"createdAt"`
+}
+
+type wantProfile struct {
+	username string
+	fullName string
+	language string
+}
+
+func assertProfile(t *testing.T, u user, want wantProfile) {
+	t.Helper()
+	if str(u.Username) != want.username {
+		t.Errorf("username = %s, want %s", str(u.Username), want.username)
+	}
+	if str(u.FullName) != want.fullName {
+		t.Errorf("fullName = %s, want %s", str(u.FullName), want.fullName)
+	}
+	if u.Language != want.language {
+		t.Errorf("language = %s, want %s", u.Language, want.language)
+	}
 }
 
 func (r response) user(t *testing.T) user {
@@ -185,9 +213,12 @@ func TestGetAccount(t *testing.T) {
 		t.Fatalf("GET = %d %s", r.code, r.body)
 	}
 	u := r.user(t)
-	if u.Email != "ada@example.com" || str(u.FullName) != "Buyer ada" || u.Username != nil ||
-		str(u.AvatarURL) != "https://lh3.example.com/a.png" || u.Language != "en" || u.ID == "" || u.CreatedAt == "" {
-		t.Errorf("user = %+v", u)
+	assertProfile(t, u, wantProfile{username: "<nil>", fullName: "Buyer ada", language: "en"})
+	if u.Email != "ada@example.com" || str(u.AvatarURL) != "https://lh3.example.com/a.png" {
+		t.Errorf("identity fields = %+v", u)
+	}
+	if u.ID == "" || u.CreatedAt == "" {
+		t.Errorf("metadata fields = %+v", u)
 	}
 }
 
@@ -208,51 +239,36 @@ func TestPatchChangesOnlyTheFieldsSent(t *testing.T) {
 	e := newEnv(t)
 	c := e.signIn("ada")
 
-	r := e.patch(c, `{"username":"keyhunter"}`)
-	if r.code != http.StatusOK {
-		t.Fatalf("username = %d %s", r.code, r.body)
-	}
-	if u := r.user(t); str(u.Username) != "keyhunter" || str(u.FullName) != "Buyer ada" || u.Language != "en" {
-		t.Errorf("after username: %+v", u)
-	}
-
-	r = e.patch(c, `{"language":"lt"}`)
-	if u := r.user(t); r.code != http.StatusOK || u.Language != "lt" || str(u.Username) != "keyhunter" {
-		t.Errorf("after language: %d %+v", r.code, u)
-	}
-
-	r = e.patch(c, `{"fullName":"  Ada Lovelace  "}`)
-	if u := r.user(t); r.code != http.StatusOK || str(u.FullName) != "Ada Lovelace" || u.Language != "lt" {
-		t.Errorf("after fullName (trimmed): %d %+v", r.code, u)
-	}
-
-	r = e.patch(c, `{}`)
-	if u := r.user(t); r.code != http.StatusOK || str(u.FullName) != "Ada Lovelace" || str(u.Username) != "keyhunter" || u.Language != "lt" {
-		t.Errorf("empty body: %d %+v", r.code, u)
-	}
+	assertProfile(t, e.mustPatchUser(c, `{"username":"keyhunter"}`),
+		wantProfile{username: "keyhunter", fullName: "Buyer ada", language: "en"})
+	assertProfile(t, e.mustPatchUser(c, `{"language":"lt"}`),
+		wantProfile{username: "keyhunter", fullName: "Buyer ada", language: "lt"})
+	assertProfile(t, e.mustPatchUser(c, `{"fullName":"  Ada Lovelace  "}`),
+		wantProfile{username: "keyhunter", fullName: "Ada Lovelace", language: "lt"})
+	assertProfile(t, e.mustPatchUser(c, `{}`),
+		wantProfile{username: "keyhunter", fullName: "Ada Lovelace", language: "lt"})
 
 	// Saved: a fresh GET shows the same.
-	if u := e.do(http.MethodGet, "", c).user(t); str(u.FullName) != "Ada Lovelace" || str(u.Username) != "keyhunter" || u.Language != "lt" {
-		t.Errorf("GET after PATCH: %+v", u)
-	}
+	assertProfile(t, e.do(http.MethodGet, "", c).user(t),
+		wantProfile{username: "keyhunter", fullName: "Ada Lovelace", language: "lt"})
 }
 
 func TestPatchAllFieldsAtOnce(t *testing.T) {
 	e := newEnv(t)
 	c := e.signIn("ada")
-	r := e.patch(c, `{"fullName":"Ada Buyer","username":"ada_99","language":"lt"}`)
-	if u := r.user(t); r.code != http.StatusOK || str(u.FullName) != "Ada Buyer" || str(u.Username) != "ada_99" || u.Language != "lt" {
-		t.Errorf("%d %+v", r.code, u)
-	}
+	u := e.mustPatchUser(c, `{"fullName":"Ada Buyer","username":"ada_99","language":"lt"}`)
+	assertProfile(t, u, wantProfile{username: "ada_99", fullName: "Ada Buyer", language: "lt"})
 }
 
 func TestEmailAndAvatarAreIgnored(t *testing.T) {
 	e := newEnv(t)
 	c := e.signIn("ada")
-	r := e.patch(c, `{"email":"evil@example.com","avatarUrl":"https://evil.example.com/x.png","role":"ADMIN","language":"lt"}`)
-	u := r.user(t)
-	if r.code != http.StatusOK || u.Email != "ada@example.com" || str(u.AvatarURL) != "https://lh3.example.com/a.png" || u.Language != "lt" {
-		t.Errorf("%d %+v", r.code, u)
+	u := e.mustPatchUser(c, `{"email":"evil@example.com","avatarUrl":"https://evil.example.com/x.png","role":"ADMIN","language":"lt"}`)
+	if u.Email != "ada@example.com" || str(u.AvatarURL) != "https://lh3.example.com/a.png" {
+		t.Errorf("immutable fields changed: %+v", u)
+	}
+	if u.Language != "lt" {
+		t.Errorf("language = %s, want lt", u.Language)
 	}
 }
 
@@ -262,9 +278,7 @@ func TestUsernameTaken(t *testing.T) {
 	e := newEnv(t)
 	ada := e.signIn("ada")
 	bob := e.signIn("bob")
-	if r := e.patch(ada, `{"username":"keyhunter"}`); r.code != http.StatusOK {
-		t.Fatalf("ada = %d %s", r.code, r.body)
-	}
+	e.mustPatchUser(ada, `{"username":"keyhunter"}`)
 
 	r := e.patch(bob, `{"username":"keyhunter","language":"lt"}`)
 	if r.code != http.StatusConflict {
@@ -274,9 +288,8 @@ func TestUsernameTaken(t *testing.T) {
 		t.Errorf("code = %s", code)
 	}
 	// Nothing in the refused request was saved.
-	if u := e.do(http.MethodGet, "", bob).user(t); u.Username != nil || u.Language != "en" {
-		t.Errorf("bob after 409: %+v", u)
-	}
+	assertProfile(t, e.do(http.MethodGet, "", bob).user(t),
+		wantProfile{username: "<nil>", fullName: "Buyer bob", language: "en"})
 }
 
 // Edge case 7.1: two buyers racing for one name. The lower(username) index
@@ -317,9 +330,21 @@ func TestKeepingYourOwnUsername(t *testing.T) {
 	e := newEnv(t)
 	c := e.signIn("ada")
 	for range 2 {
-		if r := e.patch(c, `{"username":"keyhunter"}`); r.code != http.StatusOK {
-			t.Fatalf("= %d %s", r.code, r.body)
-		}
+		e.mustPatchUser(c, `{"username":"keyhunter"}`)
+	}
+}
+
+func assertValidationFailure(t *testing.T, r response, wantFields []string) {
+	t.Helper()
+	if r.code != http.StatusBadRequest {
+		t.Fatalf("= %d %s, want 400", r.code, r.body)
+	}
+	code, fields := r.errorCode(t)
+	if code != "VALIDATION_FAILED" {
+		t.Errorf("code = %s", code)
+	}
+	if wantFields != nil && !slices.Equal(fields, wantFields) {
+		t.Errorf("fields = %v, want %v", fields, wantFields)
 	}
 }
 
@@ -358,32 +383,21 @@ func TestValidation(t *testing.T) {
 	c := e.signIn("ada")
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			r := e.patch(c, tt.body)
-			if r.code != http.StatusBadRequest {
-				t.Fatalf("= %d %s, want 400", r.code, r.body)
-			}
-			code, fields := r.errorCode(t)
-			if code != "VALIDATION_FAILED" {
-				t.Errorf("code = %s", code)
-			}
-			if tt.fields != nil && !slices.Equal(fields, tt.fields) {
-				t.Errorf("fields = %v, want %v", fields, tt.fields)
-			}
+			assertValidationFailure(t, e.patch(c, tt.body), tt.fields)
 		})
 	}
 	// Nothing was saved by any refused request.
-	if u := e.do(http.MethodGet, "", c).user(t); u.Username != nil || str(u.FullName) != "Buyer ada" || u.Language != "en" {
-		t.Errorf("after the refused requests: %+v", u)
-	}
+	assertProfile(t, e.do(http.MethodGet, "", c).user(t),
+		wantProfile{username: "<nil>", fullName: "Buyer ada", language: "en"})
 }
 
 func TestLongestValidValues(t *testing.T) {
 	e := newEnv(t)
 	c := e.signIn("ada")
 	name := strings.Repeat("ą", 100) // 100 characters, 200 bytes
-	r := e.patch(c, `{"fullName":"`+name+`","username":"`+strings.Repeat("z", 30)+`"}`)
-	if u := r.user(t); r.code != http.StatusOK || str(u.FullName) != name {
-		t.Errorf("%d %s", r.code, r.body)
+	u := e.mustPatchUser(c, `{"fullName":"`+name+`","username":"`+strings.Repeat("z", 30)+`"}`)
+	if str(u.FullName) != name {
+		t.Errorf("fullName = %s, want %s", str(u.FullName), name)
 	}
 }
 
@@ -392,12 +406,9 @@ func TestOnlyYourOwnAccount(t *testing.T) {
 	e := newEnv(t)
 	ada := e.signIn("ada")
 	bob := e.signIn("bob")
-	if r := e.patch(ada, `{"fullName":"Ada Changed","language":"lt"}`); r.code != http.StatusOK {
-		t.Fatalf("= %d", r.code)
-	}
-	if u := e.do(http.MethodGet, "", bob).user(t); str(u.FullName) != "Buyer bob" || u.Language != "en" {
-		t.Errorf("bob = %+v", u)
-	}
+	e.mustPatchUser(ada, `{"fullName":"Ada Changed","language":"lt"}`)
+	assertProfile(t, e.do(http.MethodGet, "", bob).user(t),
+		wantProfile{username: "<nil>", fullName: "Buyer bob", language: "en"})
 }
 
 func TestResponsesAreNotCached(t *testing.T) {

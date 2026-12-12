@@ -10,6 +10,24 @@ import (
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/diag"
 )
 
+func assertDiagCookie(t *testing.T, cookies []*http.Cookie) {
+	t.Helper()
+	if len(cookies) != 1 {
+		t.Fatalf("got %d cookies, want 1", len(cookies))
+	}
+	c := cookies[0]
+	// The same attributes as the real session cookie (api-conventions.md §3).
+	if c.Name != "__Host-diag" || c.Path != "/" {
+		t.Errorf("cookie name/path = %+v", c)
+	}
+	if !c.HttpOnly || !c.Secure {
+		t.Errorf("cookie flags = %+v, want HttpOnly and Secure", c)
+	}
+	if c.SameSite != http.SameSiteLaxMode || c.Domain != "" {
+		t.Errorf("cookie SameSite/Domain = %+v", c)
+	}
+}
+
 func TestCookie(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -39,16 +57,7 @@ func TestCookie(t *testing.T) {
 			if body.CookieReceived != tt.want {
 				t.Errorf("cookieReceived = %v, want %v", body.CookieReceived, tt.want)
 			}
-
-			cookies := rec.Result().Cookies()
-			if len(cookies) != 1 {
-				t.Fatalf("got %d cookies, want 1", len(cookies))
-			}
-			c := cookies[0]
-			// The same attributes as the real session cookie (api-conventions.md §3).
-			if c.Name != "__Host-diag" || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.Domain != "" {
-				t.Errorf("cookie = %+v, want __Host-diag HttpOnly Secure SameSite=Lax Path=/ no Domain", c)
-			}
+			assertDiagCookie(t, rec.Result().Cookies())
 		})
 	}
 }

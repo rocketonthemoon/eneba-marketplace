@@ -23,6 +23,21 @@ func files(m map[string]string) fstest.MapFS {
 	return fsys
 }
 
+func assertLoadedMigrations(t *testing.T, got []migrate.Migration, wantVersions []string, wantNoTx []bool) {
+	t.Helper()
+	if len(got) != len(wantVersions) {
+		t.Fatalf("Load() returned %d migrations, want %d", len(got), len(wantVersions))
+	}
+	for i, m := range got {
+		if m.Version != wantVersions[i] || m.NoTx != wantNoTx[i] {
+			t.Errorf("migration %d = {%s noTx=%v}, want {%s noTx=%v}", i, m.Version, m.NoTx, wantVersions[i], wantNoTx[i])
+		}
+		if len(m.Checksum) != 64 {
+			t.Errorf("migration %d checksum %q is not a hex SHA-256", i, m.Checksum)
+		}
+	}
+}
+
 func TestLoad(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -66,19 +81,8 @@ func TestLoad(t *testing.T) {
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("Load() error = %v, want %v", err, tt.wantErr)
 			}
-			if tt.wantErr != nil {
-				return
-			}
-			if len(got) != len(tt.versions) {
-				t.Fatalf("Load() returned %d migrations, want %d", len(got), len(tt.versions))
-			}
-			for i, m := range got {
-				if m.Version != tt.versions[i] || m.NoTx != tt.noTx[i] {
-					t.Errorf("migration %d = {%s noTx=%v}, want {%s noTx=%v}", i, m.Version, m.NoTx, tt.versions[i], tt.noTx[i])
-				}
-				if len(m.Checksum) != 64 {
-					t.Errorf("migration %d checksum %q is not a hex SHA-256", i, m.Checksum)
-				}
+			if tt.wantErr == nil {
+				assertLoadedMigrations(t, got, tt.versions, tt.noTx)
 			}
 		})
 	}
@@ -110,6 +114,26 @@ func apply(t *testing.T, dsn string, fsys fstest.MapFS) ([]string, error) {
 	return migrate.Apply(context.Background(), conn, ms)
 }
 
+func assertRecordedMigrations(t *testing.T, conn *pgx.Conn, want []migrate.Migration) {
+	t.Helper()
+	rows, err := conn.Query(context.Background(), "SELECT version, checksum FROM schema_migrations ORDER BY version")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ V, C string }])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("schema_migrations = %+v, want %d rows", got, len(want))
+	}
+	for i, w := range want {
+		if got[i].V != w.Version || got[i].C != w.Checksum {
+			t.Errorf("schema_migrations[%d] = %+v, want {%s %s}", i, got[i], w.Version, w.Checksum)
+		}
+	}
+}
+
 func TestApply_AppliesInOrderAndRecords(t *testing.T) {
 	t.Parallel()
 	dsn := dbtest.NewEmptyDatabase(t)
@@ -122,8 +146,11 @@ func TestApply_AppliesInOrderAndRecords(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first run: %v", err)
 	}
-	if len(applied) != 2 || applied[0] != "001" || applied[1] != "002" {
+	if len(applied) != 2 {
 		t.Fatalf("first run applied %v, want [001 002]", applied)
+	}
+	if applied[0] != "001" || applied[1] != "002" {
+		t.Fatalf("first run order = %v, want [001 002]", applied)
 	}
 
 	again, err := apply(t, dsn, fsys)
@@ -139,17 +166,7 @@ func TestApply_AppliesInOrderAndRecords(t *testing.T) {
 		t.Errorf("t has %d rows, want 2 (002 ran more than once?)", n)
 	}
 	ms, _ := migrate.Load(fsys)
-	rows, err := conn.Query(context.Background(), "SELECT version, checksum FROM schema_migrations ORDER BY version")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ V, C string }])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 2 || got[0].V != "001" || got[0].C != ms[0].Checksum || got[1].V != "002" || got[1].C != ms[1].Checksum {
-		t.Errorf("schema_migrations = %+v", got)
-	}
+	assertRecordedMigrations(t, conn, ms)
 }
 
 func TestApply_FailingFileRollsBack(t *testing.T) {

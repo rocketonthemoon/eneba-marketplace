@@ -237,6 +237,21 @@ func TestWebhook_InvalidSignatureWritesNothing(t *testing.T) {
 	}
 }
 
+func (f *fulfiller) assertSinglePaidCall(t *testing.T, wantOrderID uuid.UUID) {
+	t.Helper()
+	paid, failed := f.calls()
+	if paid != 1 || failed != 0 {
+		t.Fatalf("MarkPaid %d times, MarkFailed %d; want 1 and 0", paid, failed)
+	}
+	got := f.paid[0]
+	if f.paidFor[0] != wantOrderID || got.AmountTotalCents != 1999 {
+		t.Errorf("MarkPaid order/amount = %v %+v", f.paidFor[0], got)
+	}
+	if got.Currency != "eur" || got.PaymentID != "pi_test_1" {
+		t.Errorf("MarkPaid currency/payment = %+v", got)
+	}
+}
+
 func TestWebhook_SuccessIsStoredAndFulfilledOnce(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -248,14 +263,7 @@ func TestWebhook_SuccessIsStoredAndFulfilledOnce(t *testing.T) {
 	for range 5 {
 		wantOK(t, e.post(body, signed(body)))
 	}
-	paid, failed := e.fulfiller.calls()
-	if paid != 1 || failed != 0 {
-		t.Fatalf("MarkPaid %d times, MarkFailed %d; want 1 and 0", paid, failed)
-	}
-	if e.fulfiller.paidFor[0] != orderID || e.fulfiller.paid[0].AmountTotalCents != 1999 ||
-		e.fulfiller.paid[0].Currency != "eur" || e.fulfiller.paid[0].PaymentID != "pi_test_1" {
-		t.Errorf("MarkPaid got %v %+v", e.fulfiller.paidFor[0], e.fulfiller.paid[0])
-	}
+	e.fulfiller.assertSinglePaidCall(t, orderID)
 	if n := e.count(`
 		SELECT count(*) FROM webhook_events
 		WHERE provider = 'mock' AND event_id = 'evt_paid' AND event_type = $1 AND order_id = $2 AND payload = $3::jsonb`,
@@ -269,8 +277,12 @@ func TestWebhook_ExpiredEventMarksFailed(t *testing.T) {
 	e := newEnv(t)
 	orderID := e.order()
 	wantOK(t, e.send("evt_exp", payment.EventSessionExpired, session(orderID.String(), false)))
-	if paid, failed := e.fulfiller.calls(); paid != 0 || failed != 1 || e.fulfiller.failed[0] != orderID {
-		t.Fatalf("MarkPaid %d, MarkFailed %d (%v); want 0 and 1 for %v", paid, failed, e.fulfiller.failed, orderID)
+	paid, failed := e.fulfiller.calls()
+	if paid != 0 || failed != 1 {
+		t.Fatalf("MarkPaid %d, MarkFailed %d; want 0 and 1", paid, failed)
+	}
+	if e.fulfiller.failed[0] != orderID {
+		t.Fatalf("MarkFailed got %v, want %v", e.fulfiller.failed[0], orderID)
 	}
 }
 

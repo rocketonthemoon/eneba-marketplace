@@ -337,29 +337,41 @@ func TestListFilters(t *testing.T) {
 	}
 }
 
+func assertContainsAllSlugs(t *testing.T, got []string, wantCount int, required ...string) {
+	t.Helper()
+	if len(got) != wantCount {
+		t.Fatalf("got %v, want %d products", got, wantCount)
+	}
+	for _, slug := range required {
+		if !slices.Contains(got, slug) {
+			t.Errorf("got %v, missing %q", got, slug)
+		}
+	}
+}
+
 func TestListSearch(t *testing.T) {
 	e := newEnv(t, catalogue...)
 
 	t.Run("title matches rank above description matches", func(t *testing.T) {
 		got := slugs(e.list("?q=witcher").Products)
-		if len(got) != 3 || got[2] != halo || !slices.Contains(got[:2], w3) || !slices.Contains(got[:2], w3dlc) {
-			t.Errorf("got %v, want the two Witcher titles first, then halo (description match)", got)
+		assertContainsAllSlugs(t, got, 3, w3, w3dlc, halo)
+		if got[2] != halo {
+			t.Errorf("got %v, want halo (description match) third", got)
 		}
 	})
-	t.Run("publisher and developer are searched", func(t *testing.T) {
-		got := slugs(e.list("?q=projekt&sort=alpha_asc").Products)
-		if want := []string{cyber, w3}; !slices.Equal(got, want) {
-			t.Errorf("got %v, want %v", got, want)
+	t.Run("query behavior cases", func(t *testing.T) {
+		cases := []struct {
+			query string
+			want  []string
+		}{
+			{"?q=projekt&sort=alpha_asc", []string{cyber, w3}},
+			{"?q=witcher&sort=price_asc", []string{w3dlc, w3, halo}},
+			{"?q=witcher&platform=Steam&in_stock=true", []string{w3}},
 		}
-	})
-	t.Run("explicit sort wins over relevance", func(t *testing.T) {
-		if got := slugs(e.list("?q=witcher&sort=price_asc").Products); !slices.Equal(got, []string{w3dlc, w3, halo}) {
-			t.Errorf("got %v", got)
-		}
-	})
-	t.Run("search combines with filters", func(t *testing.T) {
-		if got := slugs(e.list("?q=witcher&platform=Steam&in_stock=true").Products); !slices.Equal(got, []string{w3}) {
-			t.Errorf("got %v", got)
+		for _, tc := range cases {
+			if got := slugs(e.list(tc.query).Products); !slices.Equal(got, tc.want) {
+				t.Errorf("%s: got %v, want %v", tc.query, got, tc.want)
+			}
 		}
 	})
 	t.Run("relevance pages with the integer rank cursor", func(t *testing.T) {
@@ -368,12 +380,10 @@ func TestListSearch(t *testing.T) {
 			t.Errorf("paged = %v, want %v", got, one)
 		}
 	})
-	t.Run("blank q is no search", func(t *testing.T) {
+	t.Run("blank and SQL-ish queries", func(t *testing.T) {
 		if got := e.list("?q=++++").Products; len(got) != 6 {
 			t.Errorf("got %d products, want the whole catalogue", len(got))
 		}
-	})
-	t.Run("SQL-ish input is just text (edge case 2.2)", func(t *testing.T) {
 		e.list("?q=" + url.QueryEscape("'; DROP TABLE products--"))
 		if got := e.list("").Products; len(got) != 6 {
 			t.Errorf("catalogue has %d products after the query, want 6", len(got))
@@ -385,9 +395,7 @@ func TestListTypoFallback(t *testing.T) {
 	e := newEnv(t, catalogue...)
 
 	got := e.list("?q=witchre")
-	if s := slugs(got.Products); len(s) != 2 || !slices.Contains(s, w3) || !slices.Contains(s, w3dlc) {
-		t.Errorf("witchre = %v, want the two active Witcher titles", s)
-	}
+	assertContainsAllSlugs(t, slugs(got.Products), 2, w3, w3dlc)
 	if got.HasMore || got.NextCursor != nil {
 		t.Error("the fallback page must have hasMore false and no cursor")
 	}
@@ -496,8 +504,11 @@ func TestListIDsReturnsEveryMatchWithoutPaging(t *testing.T) {
 	ids = append(ids, id(3000), id(4000)) // inactive, unknown
 
 	got := e.list("?per_page=2&cursor=ignored&ids=" + strings.Join(ids, ","))
-	if len(got.Products) != 30 || got.HasMore || got.NextCursor != nil {
-		t.Errorf("got %d products, hasMore %v, cursor %v; want 30, false, null", len(got.Products), got.HasMore, got.NextCursor)
+	if len(got.Products) != 30 {
+		t.Errorf("got %d products, want 30", len(got.Products))
+	}
+	if got.HasMore || got.NextCursor != nil {
+		t.Errorf("hasMore = %v, cursor = %v; want false, null", got.HasMore, got.NextCursor)
 	}
 	for _, p := range got.Products {
 		if p.Slug == "gone" {
@@ -570,16 +581,33 @@ func TestAutocompleteReturnsAtMostFive(t *testing.T) {
 // GET /api/products/{slug}
 // ---------------------------------------------------------------------------
 
-func TestDetail(t *testing.T) {
-	e := newEnv(t, catalogue...)
-
+func (e *env) getDetailMap(t *testing.T, slug string) map[string]any {
+	t.Helper()
 	var out struct {
 		Product map[string]any `json:"product"`
 	}
-	if code := e.get("/api/products/"+w3, &out); code != http.StatusOK {
-		t.Fatalf("status %d", code)
+	if code := e.get("/api/products/"+slug, &out); code != http.StatusOK {
+		t.Fatalf("GET /api/products/%s: status %d", slug, code)
 	}
-	want := map[string]any{
+	return out.Product
+}
+
+func assertDetailFields(t *testing.T, got, want map[string]any) {
+	t.Helper()
+	for k, v := range want {
+		if actual, ok := got[k]; !ok || fmt.Sprint(actual) != fmt.Sprint(v) {
+			t.Errorf("%s = %v, want %v", k, actual, v)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("product has %d fields, want %d: %v", len(got), len(want), got)
+	}
+}
+
+func TestDetail(t *testing.T) {
+	e := newEnv(t, catalogue...)
+
+	assertDetailFields(t, e.getDetailMap(t, w3), map[string]any{
 		"id": id(1), "slug": w3, "title": "The Witcher 3: Wild Hunt", "productType": "game",
 		"platform": "Steam", "region": "GLOBAL", "coverUrl": coverBase + "/covers/" + w3 + ".png",
 		"priceCents": 1999.0, "originalPriceCents": 3999.0, "availableCount": 12.0,
@@ -587,30 +615,20 @@ func TestDetail(t *testing.T) {
 		"description":     "Open world role-playing game.",
 		"activationSteps": []any{"Open the store", "Redeem the key"},
 		"genres":          []any{"adventure", "rpg"},
-	}
-	for k, v := range want {
-		if got, ok := out.Product[k]; !ok || fmt.Sprint(got) != fmt.Sprint(v) {
-			t.Errorf("%s = %v, want %v", k, got, v)
-		}
-	}
-	if len(out.Product) != len(want) {
-		t.Errorf("product has %d fields, want %d: %v", len(out.Product), len(want), out.Product)
-	}
+	})
 
 	// Missing optional fields are null, not absent.
-	out.Product = nil
-	e.get("/api/products/"+w3dlc, &out)
+	dlc := e.getDetailMap(t, w3dlc)
 	for _, k := range []string{"publisher", "developer", "releaseDate", "description", "originalPriceCents"} {
-		if v, ok := out.Product[k]; !ok || v != nil {
+		if v, ok := dlc[k]; !ok || v != nil {
 			t.Errorf("%s = %v (present %v), want null", k, v, ok)
 		}
 	}
 
 	// A product with no genres gives an empty list, not null.
-	out.Product = nil
-	e.get("/api/products/"+card, &out)
-	if g, ok := out.Product["genres"].([]any); !ok || len(g) != 0 {
-		t.Errorf("genres = %v, want []", out.Product["genres"])
+	gift := e.getDetailMap(t, card)
+	if g, ok := gift["genres"].([]any); !ok || len(g) != 0 {
+		t.Errorf("genres = %v, want []", gift["genres"])
 	}
 }
 

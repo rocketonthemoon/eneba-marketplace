@@ -13,19 +13,25 @@ import (
 	"github.com/google/uuid"
 )
 
+type revealRequest struct {
+	who     buyer
+	orderID string
+	body    string
+}
+
 // reveal sends POST /api/orders/:id/keys/reveal for one line.
 func (e *env) reveal(b buyer, orderID, itemID string) response {
 	e.t.Helper()
-	return e.revealBody(b, orderID, `{"orderItemId":"`+itemID+`"}`)
+	return e.sendReveal(revealRequest{who: b, orderID: orderID, body: `{"orderItemId":"` + itemID + `"}`})
 }
 
-func (e *env) revealBody(b buyer, orderID, body string) response {
+func (e *env) sendReveal(r revealRequest) response {
 	e.t.Helper()
-	req := httptest.NewRequest(http.MethodPost, "/api/orders/"+orderID+"/keys/reveal", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/api/orders/"+r.orderID+"/keys/reveal", strings.NewReader(r.body))
 	req.Header.Set("Origin", origin)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Forwarded-For", "203.0.113.7")
-	req.AddCookie(b.cookie)
+	req.AddCookie(r.who.cookie)
 	return e.serve(req)
 }
 
@@ -35,9 +41,9 @@ type revealed struct {
 	ActivationSteps []string `json:"activationSteps"`
 }
 
-func (e *env) mustReveal(b buyer, orderID, itemID string) revealed {
+func (e *env) mustReveal(b buyer, o order, itemID string) revealed {
 	e.t.Helper()
-	res := e.reveal(b, orderID, itemID)
+	res := e.reveal(b, o.id, itemID)
 	if res.code != http.StatusOK {
 		e.t.Fatalf("reveal = %d %s", res.code, res.body)
 	}
@@ -78,6 +84,31 @@ func (e *env) revealedAt(itemID string) map[string]*time.Time {
 	return out
 }
 
+func assertStampPresence(t *testing.T, stamps map[string]*time.Time, wantStamped bool) {
+	t.Helper()
+	for id, at := range stamps {
+		if wantStamped && at == nil {
+			t.Errorf("key %s: revealed_at not stamped", id)
+		}
+		if !wantStamped && at != nil {
+			t.Errorf("key %s: revealed_at unexpectedly stamped", id)
+		}
+	}
+}
+
+func assertRevealedMatch(t *testing.T, got, want revealed) {
+	t.Helper()
+	if got.OrderItemID != want.OrderItemID {
+		t.Errorf("orderItemId = %q, want %q", got.OrderItemID, want.OrderItemID)
+	}
+	if !slices.Equal(got.Codes, want.Codes) {
+		t.Errorf("codes = %v, want %v", got.Codes, want.Codes)
+	}
+	if !slices.Equal(got.ActivationSteps, want.ActivationSteps) {
+		t.Errorf("activationSteps = %v, want %v", got.ActivationSteps, want.ActivationSteps)
+	}
+}
+
 // ---------------------------------------------------------------------------
 // POST /api/orders/:id/keys/reveal (orders.md §7, US-5.2).
 // ---------------------------------------------------------------------------
@@ -90,29 +121,20 @@ func TestReveal_ReturnsTheLineCodesAndSteps(t *testing.T) {
 	e.exec(`UPDATE products SET activation_steps = '["Open Steam", "Games → Activate a Product", "Enter the key"]' WHERE id = $1`, productID(1))
 	alice := e.buyer("alice")
 	o := e.buy(alice, line{productID(1), 2, 1999}, line{productID(2), 1, 500})
-	item := e.itemID(o.id, 1)
+	item1 := e.itemID(o.id, 1)
+	item2 := e.itemID(o.id, 2)
 
-	got := e.mustReveal(alice, o.id, item)
-	want := revealed{
-		OrderItemID:     item,
+	got := e.mustReveal(alice, o, item1)
+	assertRevealedMatch(t, got, revealed{
+		OrderItemID:     item1,
 		Codes:           []string{keyCode(1, 1), keyCode(1, 2)},
 		ActivationSteps: []string{"Open Steam", "Games → Activate a Product", "Enter the key"},
-	}
-	if got.OrderItemID != want.OrderItemID || !slices.Equal(got.Codes, want.Codes) ||
-		!slices.Equal(got.ActivationSteps, want.ActivationSteps) {
-		t.Errorf("reveal = %+v, want %+v", got, want)
-	}
-	for id, at := range e.revealedAt(item) {
-		if at == nil {
-			t.Errorf("key %s: revealed_at not stamped", id)
-		}
-	}
-	for id, at := range e.revealedAt(e.itemID(o.id, 2)) {
-		if at != nil {
-			t.Errorf("key %s of the other line: revealed_at stamped", id)
-		}
-	}
-	if steps := e.mustReveal(alice, o.id, e.itemID(o.id, 2)).ActivationSteps; steps == nil || len(steps) != 0 {
+	})
+	assertStampPresence(t, e.revealedAt(item1), true)
+	assertStampPresence(t, e.revealedAt(item2), false)
+
+	steps := e.mustReveal(alice, o, item2).ActivationSteps
+	if steps == nil || len(steps) != 0 {
 		t.Errorf("product without steps: activationSteps = %#v, want []", steps)
 	}
 }
@@ -126,9 +148,9 @@ func TestReveal_StampsOnceAndDecryptsEveryTime(t *testing.T) {
 	o := e.buy(alice, line{productID(1), 2, 1999})
 	item := e.itemID(o.id, 1)
 
-	first := e.mustReveal(alice, o.id, item)
+	first := e.mustReveal(alice, o, item)
 	stamps := e.revealedAt(item)
-	again := e.mustReveal(alice, o.id, item)
+	again := e.mustReveal(alice, o, item)
 	if !slices.Equal(first.Codes, again.Codes) {
 		t.Errorf("re-reveal codes = %v, want %v", again.Codes, first.Codes)
 	}
@@ -146,9 +168,33 @@ func TestReveal_StampsOnceAndDecryptsEveryTime(t *testing.T) {
 	}
 	e.exec(`UPDATE digital_keys SET encrypted_code = $2 WHERE id = $1`,
 		keyID, e.encrypt("REPLACED-CODE", uuid.MustParse(keyID), uuid.MustParse(productID(1))))
-	if got := e.mustReveal(alice, o.id, item); !slices.Contains(got.Codes, "REPLACED-CODE") {
+	if got := e.mustReveal(alice, o, item); !slices.Contains(got.Codes, "REPLACED-CODE") {
 		t.Errorf("codes after the ciphertext changed = %v, want REPLACED-CODE among them (decrypt every time)", got.Codes)
 	}
+}
+
+type revealRefusalCase struct {
+	name   string
+	req    revealRequest
+	status int
+	code   string
+}
+
+func (e *env) seedNonCompletedOrders(b buyer) map[string]string {
+	e.t.Helper()
+	statuses := map[string]string{}
+	for _, status := range []string{"EXPIRED", "NEEDS_FULFILLMENT", "PENDING"} { // PENDING last: 2 unpaid at most
+		o := e.pending(b, line{productID(1), 1, 1999})
+		if status != "PENDING" {
+			e.exec(`
+				UPDATE digital_keys SET status = 'AVAILABLE', order_item_id = NULL, reserved_until = NULL
+				WHERE order_item_id = $1`, e.itemID(o.id, 1))
+			e.exec(`UPDATE orders SET status = $2, status_reason = CASE WHEN $2 = 'NEEDS_FULFILLMENT' THEN 'NO_KEYS' END
+				WHERE id = $1`, o.id, status)
+		}
+		statuses[status] = o.id
+	}
+	return statuses
 }
 
 // Edge cases 6.1 and 6.4: ownership and the line are checked before the
@@ -162,47 +208,27 @@ func TestReveal_Refusals(t *testing.T) {
 	other := e.buy(alice, line{productID(1), 1, 1999})
 	doneItem, otherItem := e.itemID(done.id, 1), e.itemID(other.id, 1)
 
-	statuses := map[string]string{}
-	for _, status := range []string{"EXPIRED", "NEEDS_FULFILLMENT", "PENDING"} { // PENDING last: 2 unpaid at most
-		o := e.pending(alice, line{productID(1), 1, 1999})
-		if status != "PENDING" {
-			e.exec(`
-				UPDATE digital_keys SET status = 'AVAILABLE', order_item_id = NULL, reserved_until = NULL
-				WHERE order_item_id = $1`, e.itemID(o.id, 1))
-			e.exec(`UPDATE orders SET status = $2, status_reason = CASE WHEN $2 = 'NEEDS_FULFILLMENT' THEN 'NO_KEYS' END
-				WHERE id = $1`, o.id, status)
-		}
-		statuses[status] = o.id
+	cases := []revealRefusalCase{
+		{"someone else's order (IDOR)", revealRequest{mallory, done.id, `{"orderItemId":"` + doneItem + `"}`}, 404, "ORDER_NOT_FOUND"},
+		{"unknown order", revealRequest{alice, uuid.NewString(), `{"orderItemId":"` + doneItem + `"}`}, 404, "ORDER_NOT_FOUND"},
+		{"malformed order id", revealRequest{alice, "not-a-uuid", `{"orderItemId":"` + doneItem + `"}`}, 404, "ORDER_NOT_FOUND"},
+		{"line of another order", revealRequest{alice, done.id, `{"orderItemId":"` + otherItem + `"}`}, 404, "ORDER_NOT_FOUND"},
+		{"unknown line", revealRequest{alice, done.id, `{"orderItemId":"` + uuid.NewString() + `"}`}, 404, "ORDER_NOT_FOUND"},
+		{"missing line", revealRequest{alice, done.id, `{}`}, 400, "VALIDATION_FAILED"},
+		{"malformed line", revealRequest{alice, done.id, `{"orderItemId":"x"}`}, 400, "VALIDATION_FAILED"},
+		{"not JSON", revealRequest{alice, done.id, `orderItemId`}, 400, "VALIDATION_FAILED"},
 	}
-
-	cases := []struct {
-		name, orderID, body string
-		who                 buyer
-		status              int
-		code                string
-	}{
-		{"someone else's order (IDOR)", done.id, `{"orderItemId":"` + doneItem + `"}`, mallory, 404, "ORDER_NOT_FOUND"},
-		{"unknown order", uuid.NewString(), `{"orderItemId":"` + doneItem + `"}`, alice, 404, "ORDER_NOT_FOUND"},
-		{"malformed order id", "not-a-uuid", `{"orderItemId":"` + doneItem + `"}`, alice, 404, "ORDER_NOT_FOUND"},
-		{"line of another order", done.id, `{"orderItemId":"` + otherItem + `"}`, alice, 404, "ORDER_NOT_FOUND"},
-		{"unknown line", done.id, `{"orderItemId":"` + uuid.NewString() + `"}`, alice, 404, "ORDER_NOT_FOUND"},
-		{"missing line", done.id, `{}`, alice, 400, "VALIDATION_FAILED"},
-		{"malformed line", done.id, `{"orderItemId":"x"}`, alice, 400, "VALIDATION_FAILED"},
-		{"not JSON", done.id, `orderItemId`, alice, 400, "VALIDATION_FAILED"},
-	}
-	for status, id := range statuses {
-		cases = append(cases, struct {
-			name, orderID, body string
-			who                 buyer
-			status              int
-			code                string
-		}{status + " order", id, `{"orderItemId":"` + e.itemID(id, 1) + `"}`, alice, 400, "ORDER_NOT_COMPLETED"})
+	for status, id := range e.seedNonCompletedOrders(alice) {
+		cases = append(cases, revealRefusalCase{
+			name:   status + " order",
+			req:    revealRequest{alice, id, `{"orderItemId":"` + e.itemID(id, 1) + `"}`},
+			status: 400,
+			code:   "ORDER_NOT_COMPLETED",
+		})
 	}
 	for _, tc := range cases {
-		res := e.revealBody(tc.who, tc.orderID, tc.body)
-		if res.code != tc.status || res.errorCode(t) != tc.code {
-			t.Errorf("%s: %d %s, want %d %s", tc.name, res.code, res.body, tc.status, tc.code)
-		}
+		res := e.sendReveal(tc.req)
+		res.assertError(t, tc.status, tc.code)
 		if strings.Contains(string(res.body), "KEY-") {
 			t.Errorf("%s: response holds a code: %s", tc.name, res.body)
 		}
@@ -228,17 +254,23 @@ func TestReveal_RateLimitAndAuditLog(t *testing.T) {
 		}
 	}
 	res := e.reveal(alice, o.id, item)
-	if res.code != http.StatusTooManyRequests || res.errorCode(t) != "RATE_LIMITED" || res.header.Get("Retry-After") == "" {
-		t.Errorf("11th reveal = %d %s (Retry-After %q), want 429 RATE_LIMITED", res.code, res.body, res.header.Get("Retry-After"))
+	res.assertError(t, http.StatusTooManyRequests, "RATE_LIMITED")
+	if res.header.Get("Retry-After") == "" {
+		t.Errorf("11th reveal missing Retry-After header")
 	}
 	bob := e.buyer("bob")
 	if res := e.reveal(bob, o.id, item); res.code != http.StatusNotFound {
 		t.Errorf("another user = %d, want 404 (not limited by alice's reveals)", res.code)
 	}
 
+	e.verifyRevealAuditLogs(alice, item, 10)
+}
+
+func (e *env) verifyRevealAuditLogs(b buyer, itemID string, wantCount int) {
+	e.t.Helper()
 	logs := e.logs.String()
 	if strings.Contains(logs, keyCode(1, 1)) {
-		t.Errorf("a code reached the logs:\n%s", logs)
+		e.t.Errorf("a code reached the logs:\n%s", logs)
 	}
 	audits := 0
 	for _, l := range strings.Split(logs, "\n") {
@@ -246,17 +278,28 @@ func TestReveal_RateLimitAndAuditLog(t *testing.T) {
 			continue
 		}
 		audits++
-		var entry map[string]any
-		if err := json.Unmarshal([]byte(l), &entry); err != nil {
-			t.Fatal(err)
-		}
-		if entry["userId"] != alice.id || entry["orderItemId"] != item || entry["clientIp"] != "203.0.113.7" ||
-			entry["requestId"] == "" || entry["requestId"] == nil {
-			t.Errorf("audit line = %s", l)
-		}
+		assertAuditLogEntry(e.t, l, b, itemID)
 	}
-	if audits != 10 {
-		t.Errorf("%d audit lines, want one per reveal (10)", audits)
+	if audits != wantCount {
+		e.t.Errorf("%d audit lines, want %d", audits, wantCount)
+	}
+}
+
+func assertAuditLogEntry(t *testing.T, rawLine string, b buyer, itemID string) {
+	t.Helper()
+	var entry map[string]any
+	if err := json.Unmarshal([]byte(rawLine), &entry); err != nil {
+		t.Fatal(err)
+	}
+	if entry["userId"] != b.id || entry["orderItemId"] != itemID {
+		t.Errorf("audit actor/item = %s", rawLine)
+	}
+	if entry["clientIp"] != "203.0.113.7" {
+		t.Errorf("audit clientIp = %s", rawLine)
+	}
+	reqID, _ := entry["requestId"].(string)
+	if reqID == "" {
+		t.Errorf("audit requestId missing = %s", rawLine)
 	}
 }
 
@@ -274,17 +317,11 @@ func TestReveal_UndecryptableKey(t *testing.T) {
 		WHERE id = (SELECT id FROM digital_keys WHERE order_item_id = $1 ORDER BY id LIMIT 1)`, item)
 
 	res := e.reveal(alice, o.id, item)
-	if res.code != http.StatusInternalServerError || res.errorCode(t) != "INTERNAL" {
-		t.Errorf("reveal = %d %s, want 500 INTERNAL", res.code, res.body)
-	}
+	res.assertError(t, http.StatusInternalServerError, "INTERNAL")
 	if strings.Contains(string(res.body), "KEY-") || strings.Contains(e.logs.String(), "KEY-") {
 		t.Errorf("a code leaked: body %s", res.body)
 	}
-	for id, at := range e.revealedAt(item) {
-		if at != nil {
-			t.Errorf("key %s stamped revealed though the reveal failed", id)
-		}
-	}
+	assertStampPresence(t, e.revealedAt(item), false)
 	if !e.alerted("cannot decrypt") {
 		t.Errorf("no alert log for the undecryptable key:\n%s", e.logs.String())
 	}

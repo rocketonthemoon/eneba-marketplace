@@ -120,6 +120,23 @@ func (e *env) list(b buyer, query string) page {
 // GET /api/orders (US-5.1).
 // ---------------------------------------------------------------------------
 
+func assertSummaryState(t *testing.T, got summary, wantStatus string, wantTotal int64, wantItems int) {
+	t.Helper()
+	if got.Status != wantStatus || got.ItemCount != wantItems {
+		t.Errorf("summary = %+v, want %s with %d items", got, wantStatus, wantItems)
+	}
+	if wantTotal > 0 && got.TotalCents != wantTotal {
+		t.Errorf("totalCents = %d, want %d", got.TotalCents, wantTotal)
+	}
+}
+
+func assertRFC3339UTC(t *testing.T, ts string) {
+	t.Helper()
+	if _, err := time.Parse(time.RFC3339Nano, ts); err != nil || !strings.HasSuffix(ts, "Z") {
+		t.Errorf("createdAt = %q, want an RFC 3339 UTC time", ts)
+	}
+}
+
 func TestOrders_ListsOnlyMyOrdersNewestFirst(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -133,54 +150,54 @@ func TestOrders_ListsOnlyMyOrdersNewestFirst(t *testing.T) {
 	e.exec(`UPDATE orders SET created_at = now() - interval '1 hour' WHERE id = $1`, first.id)
 
 	p := e.list(alice, "")
-	if len(p.Orders) != 2 || p.HasMore || p.NextCursor != nil {
-		t.Fatalf("page = %+v, want alice's 2 orders and no more", p)
+	if len(p.Orders) != 2 {
+		t.Fatalf("page = %+v, want alice's 2 orders", p)
+	}
+	if p.HasMore || p.NextCursor != nil {
+		t.Fatalf("page = %+v, want no more pages", p)
 	}
 	if p.Orders[0].ID != second.id || p.Orders[1].ID != first.id {
 		t.Errorf("order = %s, %s; want newest first (%s, %s)", p.Orders[0].ID, p.Orders[1].ID, second.id, first.id)
 	}
-	got := p.Orders[1]
-	if got.Status != "COMPLETED" || got.TotalCents != 2*1999+500 || got.ItemCount != 3 {
-		t.Errorf("first order = %+v, want COMPLETED, 4498 cents, 3 items", got)
-	}
-	if p.Orders[0].Status != "PENDING" || p.Orders[0].ItemCount != 3 {
-		t.Errorf("second order = %+v, want PENDING with 3 items", p.Orders[0])
-	}
+	assertSummaryState(t, p.Orders[1], "COMPLETED", 2*1999+500, 3)
+	assertSummaryState(t, p.Orders[0], "PENDING", 0, 3)
+
 	var number string
 	if err := e.pool.QueryRow(context.Background(), `SELECT order_number FROM orders WHERE id = $1`, first.id).Scan(&number); err != nil {
 		t.Fatal(err)
 	}
-	if got.OrderNumber != number {
-		t.Errorf("orderNumber = %q, want %q", got.OrderNumber, number)
+	if p.Orders[1].OrderNumber != number {
+		t.Errorf("orderNumber = %q, want %q", p.Orders[1].OrderNumber, number)
 	}
-	if _, err := time.Parse(time.RFC3339Nano, got.CreatedAt); err != nil || !strings.HasSuffix(got.CreatedAt, "Z") {
-		t.Errorf("createdAt = %q, want an RFC 3339 UTC time", got.CreatedAt)
-	}
+	assertRFC3339UTC(t, p.Orders[1].CreatedAt)
 
-	if p := e.list(e.buyer("carol"), ""); len(p.Orders) != 0 || p.Orders == nil {
-		t.Errorf("a buyer with no orders got %+v, want an empty list (not null)", p)
+	empty := e.list(e.buyer("carol"), "")
+	if empty.Orders == nil || len(empty.Orders) != 0 {
+		t.Errorf("a buyer with no orders got %+v, want an empty list (not null)", empty)
 	}
 }
 
-func TestOrders_PagesWithACursor(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	alice := e.buyer("alice")
+func (e *env) seedTiedOrderSequence(b buyer) []string {
+	e.t.Helper()
 	base := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	var want []string // newest first; two orders share a created_at
 	tie := base.Add(2 * time.Minute)
-	same := []string{e.insertOrder(alice, tie, "EXPIRED", 100), e.insertOrder(alice, tie, "PENDING", 200)}
+	same := []string{e.insertOrder(b, tie, "EXPIRED", 100), e.insertOrder(b, tie, "PENDING", 200)}
 	if same[0] < same[1] {
 		same[0], same[1] = same[1], same[0] // the tie is broken by id, descending
 	}
+	var want []string
 	for i := 4; i >= 1; i-- {
 		if i == 2 {
 			want = append(want, same...)
 			continue
 		}
-		want = append(want, e.insertOrder(alice, base.Add(time.Duration(i)*time.Minute), "COMPLETED", int64(i)))
+		want = append(want, e.insertOrder(b, base.Add(time.Duration(i)*time.Minute), "COMPLETED", int64(i)))
 	}
-	// want: +4 min, +3 min, the two ties (higher id first), +1 min.
+	return want
+}
+
+func (e *env) collectPagedOrderIDs(b buyer) []string {
+	e.t.Helper()
 	var got []string
 	cursor := ""
 	for range 10 {
@@ -188,25 +205,34 @@ func TestOrders_PagesWithACursor(t *testing.T) {
 		if cursor != "" {
 			q += "&cursor=" + url.QueryEscape(cursor)
 		}
-		p := e.list(alice, q)
+		p := e.list(b, q)
 		for _, o := range p.Orders {
 			got = append(got, o.ID)
 		}
 		if !p.HasMore {
 			if p.NextCursor != nil {
-				t.Errorf("last page has nextCursor %q", *p.NextCursor)
+				e.t.Errorf("last page has nextCursor %q", *p.NextCursor)
 			}
-			break
+			return got
 		}
 		if p.NextCursor == nil || len(p.Orders) != 2 {
-			t.Fatalf("page = %+v, want 2 orders and a cursor", p)
+			e.t.Fatalf("page = %+v, want 2 orders and a cursor", p)
 		}
 		cursor = *p.NextCursor
 	}
+	e.t.Fatal("pagination did not terminate within 10 pages")
+	return nil
+}
+
+func TestOrders_PagesWithACursor(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	alice := e.buyer("alice")
+	want := e.seedTiedOrderSequence(alice)
+	got := e.collectPagedOrderIDs(alice)
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("paged ids =\n%v\nwant\n%v", got, want)
 	}
-
 	if p := e.list(alice, ""); len(p.Orders) != 5 {
 		t.Errorf("default page has %d orders, want all 5 (default per_page 20)", len(p.Orders))
 	}
@@ -267,29 +293,35 @@ func TestOrders_RequireSignIn(t *testing.T) {
 // GET /api/orders/:id (orders.md §6).
 // ---------------------------------------------------------------------------
 
+type orderItemProduct struct {
+	ID       string `json:"id"`
+	Slug     string `json:"slug"`
+	Title    string `json:"title"`
+	Platform string `json:"platform"`
+	CoverURL string `json:"coverUrl"`
+}
+
+type orderItemDetail struct {
+	ID             string           `json:"id"`
+	Product        orderItemProduct `json:"product"`
+	Quantity       int              `json:"quantity"`
+	UnitPriceCents int64            `json:"unitPriceCents"`
+	Revealed       bool             `json:"revealed"`
+}
+
+type orderDetail struct {
+	ID          string            `json:"id"`
+	OrderNumber string            `json:"orderNumber"`
+	Status      string            `json:"status"`
+	TotalCents  int64             `json:"totalCents"`
+	Currency    string            `json:"currency"`
+	CreatedAt   string            `json:"createdAt"`
+	CompletedAt *string           `json:"completedAt"`
+	Items       []orderItemDetail `json:"items"`
+}
+
 type orderBody struct {
-	Order struct {
-		ID          string  `json:"id"`
-		OrderNumber string  `json:"orderNumber"`
-		Status      string  `json:"status"`
-		TotalCents  int64   `json:"totalCents"`
-		Currency    string  `json:"currency"`
-		CreatedAt   string  `json:"createdAt"`
-		CompletedAt *string `json:"completedAt"`
-		Items       []struct {
-			ID      string `json:"id"`
-			Product struct {
-				ID       string `json:"id"`
-				Slug     string `json:"slug"`
-				Title    string `json:"title"`
-				Platform string `json:"platform"`
-				CoverURL string `json:"coverUrl"`
-			} `json:"product"`
-			Quantity       int   `json:"quantity"`
-			UnitPriceCents int64 `json:"unitPriceCents"`
-			Revealed       bool  `json:"revealed"`
-		} `json:"items"`
-	} `json:"order"`
+	Order orderDetail `json:"order"`
 }
 
 func (e *env) order(b buyer, id string) orderBody {
@@ -322,6 +354,42 @@ func (e *env) itemID(orderID string, n int) string {
 	return id
 }
 
+func assertCompletedOrderHeader(t *testing.T, got orderDetail, wantID string, wantTotal int64) {
+	t.Helper()
+	if got.ID != wantID || got.Status != "COMPLETED" {
+		t.Errorf("order id/status = %+v", got)
+	}
+	if got.TotalCents != wantTotal || got.Currency != "EUR" {
+		t.Errorf("order money = %d %s, want %d EUR", got.TotalCents, got.Currency, wantTotal)
+	}
+	if got.CompletedAt == nil || got.CreatedAt == "" {
+		t.Errorf("order timestamps = %+v", got)
+	}
+	if !strings.HasPrefix(got.OrderNumber, "EM-") {
+		t.Errorf("orderNumber = %q", got.OrderNumber)
+	}
+}
+
+func assertProductOneLine(t *testing.T, one orderItemDetail, wantItemID string) {
+	t.Helper()
+	if one.ID != wantItemID || one.Revealed {
+		t.Errorf("line id/revealed = %+v", one)
+	}
+	if one.Quantity != 2 || one.UnitPriceCents != 1999 {
+		t.Errorf("line qty/price = %+v", one)
+	}
+	wantProd := orderItemProduct{
+		ID:       productID(1),
+		Slug:     "p-1",
+		Title:    "Product 1",
+		Platform: "Steam",
+		CoverURL: coverBase + "/covers/p.png",
+	}
+	if one.Product != wantProd {
+		t.Errorf("line product = %+v, want %+v", one.Product, wantProd)
+	}
+}
+
 func TestOrder_ShowsOneOrderWithoutCodes(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -332,23 +400,16 @@ func TestOrder_ShowsOneOrderWithoutCodes(t *testing.T) {
 	e.exec(`UPDATE products SET is_active = false WHERE id = $1`, productID(2)) // still shown
 
 	got := e.order(alice, o.id).Order
-	if got.ID != o.id || got.Status != "COMPLETED" || got.TotalCents != 4498 || got.Currency != "EUR" ||
-		got.CompletedAt == nil || !strings.HasPrefix(got.OrderNumber, "EM-") || got.CreatedAt == "" {
-		t.Errorf("order = %+v", got)
-	}
+	assertCompletedOrderHeader(t, got, o.id, 4498)
 	if len(got.Items) != 2 {
 		t.Fatalf("items = %+v, want 2 lines", got.Items)
 	}
-	lines := map[string]int{}
-	for i, it := range got.Items {
-		lines[it.Product.ID] = i
+	lines := map[string]orderItemDetail{}
+	for _, it := range got.Items {
+		lines[it.Product.ID] = it
 	}
-	one := got.Items[lines[productID(1)]]
-	if one.ID != e.itemID(o.id, 1) || one.Quantity != 2 || one.UnitPriceCents != 1999 || one.Revealed ||
-		one.Product.Slug != "p-1" || one.Product.Title != "Product 1" || one.Product.Platform != "Steam" ||
-		one.Product.CoverURL != coverBase+"/covers/p.png" {
-		t.Errorf("line for product 1 = %+v", one)
-	}
+	one := lines[productID(1)]
+	assertProductOneLine(t, one, e.itemID(o.id, 1))
 	if _, ok := lines[productID(2)]; !ok {
 		t.Errorf("line for the deactivated product is missing")
 	}
@@ -356,8 +417,7 @@ func TestOrder_ShowsOneOrderWithoutCodes(t *testing.T) {
 	if res := e.reveal(alice, o.id, one.ID); res.code != http.StatusOK {
 		t.Fatalf("reveal = %d %s", res.code, res.body)
 	}
-	after := e.order(alice, o.id).Order
-	for _, it := range after.Items {
+	for _, it := range e.order(alice, o.id).Order.Items {
 		if want := it.ID == one.ID; it.Revealed != want {
 			t.Errorf("line %s revealed = %v, want %v", it.Product.ID, it.Revealed, want)
 		}
