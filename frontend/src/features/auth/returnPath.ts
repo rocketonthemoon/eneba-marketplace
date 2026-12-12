@@ -2,16 +2,26 @@
 
 import type { MessageKey } from '@/shared/i18n/en';
 
+function hasSafeRelativePrefix(path: string | null | undefined): path is string {
+  if (!path || !path.startsWith('/')) return false;
+  return !path.startsWith('//') && !path.startsWith('/\\');
+}
+
+function isDisallowedPathChar(ch: string): boolean {
+  const code = ch.charCodeAt(0);
+  if (code < 0x20 || code === 0x7f) return true;
+  return ch === '\\';
+}
+
 /**
  * Keeps only a same-site path, like the backend's safeReturnPath: it must
  * start with one "/", not "//" or "/\", and hold no control characters or
  * backslashes. Anything else becomes "/".
  */
 export function safeReturnPath(path: string | null | undefined): string {
-  if (!path || !path.startsWith('/') || path.startsWith('//') || path.startsWith('/\\')) return '/';
+  if (!hasSafeRelativePrefix(path)) return '/';
   for (const ch of path) {
-    const code = ch.charCodeAt(0);
-    if (code < 0x20 || code === 0x7f || ch === '\\') return '/';
+    if (isDisallowedPathChar(ch)) return '/';
   }
   return path;
 }
