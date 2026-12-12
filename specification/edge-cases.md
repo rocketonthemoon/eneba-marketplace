@@ -42,7 +42,7 @@ Every edge case the MVP buying flow must handle. Organized by where in the journ
 |:--|:---------|:-----------------------------------|:-----------------|
 | 3.1 | **User adds the same product to wishlist twice** (double-click, slow network) | Duplicate insert error from Postgres | `INSERT INTO wishlists ... ON CONFLICT DO NOTHING`. Return 200 either way. |
 | 3.2 | **User adds to wishlist (or cart) while not logged in** | 401 from API, action is lost | Frontend shows a "Sign in to continue" prompt and returns to the same page after sign-in. |
-| 3.3 | **Wishlisted product gets deactivated** | Wishlist shows a ghost product | On wishlist fetch, join with `products WHERE is_active = true`. Silently exclude deactivated items. Optionally show "1 item is no longer available" notice. |
+| 3.3 | **Wishlisted product gets deactivated** | Wishlist shows a ghost product | On wishlist fetch, keep only products with `is_active = true` (read through the catalog package). Silently exclude deactivated items. Optionally show "1 item is no longer available" notice. |
 
 ---
 

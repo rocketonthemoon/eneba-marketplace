@@ -34,6 +34,7 @@ import (
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/diag"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/health"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/httpserver"
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/wishlist"
 )
 
 const usage = "usage: api [-dir db/migrations] | api migrate [-dir db/migrations]"
@@ -148,6 +149,9 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	rt := httpserver.NewRouter()
 	authService.Register(rt)
 	catalogService.Register(rt)
+	wishlist.New(pool, catalogService, logger).Register(rt, func(h http.Handler) http.Handler {
+		return authService.Authenticate(auth.RequireUser(h))
+	})
 	rt.HandleFunc("GET /healthz", health.Live)
 	rt.Handle("GET /readyz", health.Ready(pool))
 	diag.Register(rt) // temporary: removed after the live Render checks (with PR 19)

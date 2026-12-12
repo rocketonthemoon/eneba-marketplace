@@ -90,7 +90,7 @@ The user stories and UML diagrams used to name fields in different ways (`produc
 | Endpoint | Request | Success | Errors |
 |:--|:--|:--|:--|
 | `GET /api/wishlist` | — | `200 { "items": [{ "product": ProductSummary, "addedAt": "…" }] }`, newest first, inactive products left out | `401` |
-| `POST /api/wishlist` | `{ "productId": "0193b2c4-…" }` | `200 { "productId": "…" }` (also when already there) | `404 PRODUCT_NOT_FOUND`, `400 VALIDATION_FAILED` (wishlist full: 100 items) |
+| `POST /api/wishlist` | `{ "productId": "0193b2c4-…" }` | `200 { "productId": "…" }` (also when already there) | `404 PRODUCT_NOT_FOUND`, `400 VALIDATION_FAILED` (bad `productId`: `details.fields`; wishlist full at 100 items: `details.limit`) |
 | `DELETE /api/wishlist/:product_id` | — | `204` (also when not there) | `401` |
 
 ---

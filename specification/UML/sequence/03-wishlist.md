@@ -47,7 +47,8 @@ sequenceDiagram
 
     Buyer->>SPA: Open /wishlist
     SPA->>API: GET /api/wishlist
-    API->>DB: SELECT wishlists JOIN products WHERE user_id = $1 AND is_active = true
+    API->>DB: SELECT product_id, created_at FROM wishlists WHERE user_id = $1 (newest first)
+    API->>DB: Catalog reads those products WHERE is_active = true
     DB-->>API: Active products with price + available_count
     API-->>SPA: 200 items[]
     alt Empty
