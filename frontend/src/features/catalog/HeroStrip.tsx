@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { Link } from '@/shared/i18n/router';
+import { useI18n } from '@/shared/i18n/i18n';
 import { formatCents } from '@/shared/money/money';
 import { HERO_SIZE, heroSlides, nextSlides, slideAt, swipeStep, wrapIndex, type HeroSlide } from './heroSlides';
 import { useProductList } from './useProductList';
@@ -16,6 +17,7 @@ const HERO_QUERY = new URLSearchParams({ sort: 'popular', per_page: String(HERO_
 export function HeroStrip() {
   const { state } = useProductList(HERO_QUERY);
   const slides = useMemo(() => (state.status === 'ready' ? heroSlides(state.products) : []), [state]);
+  const { t } = useI18n();
 
   if (state.status === 'loading') {
     return (
@@ -28,7 +30,7 @@ export function HeroStrip() {
   if (slides.length === 0) return null;
 
   return (
-    <section aria-label="Best sellers" aria-roledescription="carousel" data-testid="hero">
+    <section aria-label={t('hero.label')} aria-roledescription="carousel" data-testid="hero">
       <DesktopHero slides={slides} />
       <MobileHero slides={slides} />
     </section>
@@ -37,6 +39,7 @@ export function HeroStrip() {
 
 /** The large slide plus a narrow strip for each other slide; drag the large one to change it. */
 function DesktopHero({ slides }: { slides: HeroSlide[] }) {
+  const { t } = useI18n();
   const [active, setActive] = useState(0);
   const start = useRef<{ x: number; y: number } | null>(null);
   const swiped = useRef(false);
@@ -84,7 +87,7 @@ function DesktopHero({ slides }: { slides: HeroSlide[] }) {
         <button
           key={slide.id}
           type="button"
-          aria-label={`Show ${slide.title}`}
+          aria-label={t('hero.show', { title: slide.title })}
           onClick={() => setActive(idx)}
           style={{
             width: 144,
@@ -109,6 +112,7 @@ function DesktopHero({ slides }: { slides: HeroSlide[] }) {
 /** One slide per screen width; the browser's own scroll snapping does the swipe. Dots show and pick the slide. */
 function MobileHero({ slides }: { slides: HeroSlide[] }) {
   const track = useRef<HTMLDivElement>(null);
+  const { t } = useI18n();
   const [active, setActive] = useState(0);
 
   const onScroll = () => {
@@ -133,7 +137,7 @@ function MobileHero({ slides }: { slides: HeroSlide[] }) {
             key={`mob-${slide.id}`}
             role="group"
             aria-roledescription="slide"
-            aria-label={`${idx + 1} of ${slides.length}`}
+            aria-label={t('hero.slideOf', { n: idx + 1, total: slides.length })}
             style={{ flex: '0 0 100%', height: 176, scrollSnapAlign: 'start', scrollSnapStop: 'always' }}
           >
             <SlideCard slide={slide} size="small" />
@@ -149,13 +153,14 @@ function MobileHero({ slides }: { slides: HeroSlide[] }) {
 
 /** One dot per slide; the current one is wider and yellow. */
 function Dots({ count, active, onPick }: { count: number; active: number; onPick: (idx: number) => void }) {
+  const { t } = useI18n();
   return (
     <div style={{ display: 'flex', gap: 8 }}>
       {Array.from({ length: count }, (_, idx) => (
         <button
           key={idx}
           type="button"
-          aria-label={`Go to slide ${idx + 1}`}
+          aria-label={t('hero.goTo', { n: idx + 1 })}
           aria-current={idx === active ? 'true' : undefined}
           onClick={() => onPick(idx)}
           style={{
@@ -175,6 +180,7 @@ function Dots({ count, active, onPick }: { count: number; active: number; onPick
 }
 
 function SlideCard({ slide, size }: { slide: HeroSlide; size: 'large' | 'small' }) {
+  const { t } = useI18n();
   const large = size === 'large';
   return (
     <Link
@@ -203,7 +209,7 @@ function SlideCard({ slide, size }: { slide: HeroSlide; size: 'large' | 'small' 
           </span>
           <span style={{ fontSize: large ? 30 : 18, lineHeight: large ? '36px' : '22px', fontWeight: 800, color: '#fff', overflowWrap: 'anywhere' }}>{slide.title}</span>
           <span style={{ fontSize: large ? 22 : 16, fontWeight: 800, color: '#fff' }}>{formatCents(slide.priceCents)}</span>
-          {large && <span className="eneba-btn-primary" style={{ alignSelf: 'flex-start', width: 'auto', padding: '0 24px' }}>View deal</span>}
+          {large && <span className="eneba-btn-primary" style={{ alignSelf: 'flex-start', width: 'auto', padding: '0 24px' }}>{t('hero.viewDeal')}</span>}
         </div>
       </div>
     </Link>

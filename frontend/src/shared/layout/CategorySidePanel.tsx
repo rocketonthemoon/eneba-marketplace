@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@/shared/i18n/router';
+import { useI18n } from '@/shared/i18n/i18n';
+import { nameOf } from '@/shared/i18n/named';
 import { CATEGORY_MENU_TREE, type CategoryMenuNode } from './categoryMenu';
 import { EnebaLogo } from '../ui/EnebaIcons';
 
@@ -10,6 +12,7 @@ interface CategorySidePanelProps {
 
 export function CategorySidePanel({ open, onClose }: CategorySidePanelProps) {
   const navigate = useNavigate();
+  const { t } = useI18n();
   const [menuStack, setMenuStack] = useState<CategoryMenuNode[]>([]);
 
   useEffect(() => {
@@ -45,7 +48,7 @@ export function CategorySidePanel({ open, onClose }: CategorySidePanelProps) {
     >
       <aside
         role="dialog"
-        aria-label={activeParent ? activeParent.label : 'Categories menu'}
+        aria-label={activeParent ? nameOf(activeParent, t) : t('menu.categories')}
         onClick={(e) => e.stopPropagation()}
         style={{
           width: 340,
@@ -75,7 +78,7 @@ export function CategorySidePanel({ open, onClose }: CategorySidePanelProps) {
           {activeParent ? (
             <button
               type="button"
-              aria-label="Back to previous menu"
+              aria-label={t('menu.back')}
               onClick={() => setMenuStack((prev) => prev.slice(0, -1))}
               style={{
                 display: 'flex',
@@ -93,7 +96,7 @@ export function CategorySidePanel({ open, onClose }: CategorySidePanelProps) {
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 <polyline points="15 18 9 12 15 6" />
               </svg>
-              <span>{activeParent.label}</span>
+              <span>{nameOf(activeParent, t)}</span>
             </button>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', paddingLeft: 2 }}>
@@ -103,7 +106,7 @@ export function CategorySidePanel({ open, onClose }: CategorySidePanelProps) {
 
           <button
             type="button"
-            aria-label="Close menu"
+            aria-label={t('menu.close')}
             onClick={onClose}
             style={{
               width: 40,
@@ -154,7 +157,7 @@ export function CategorySidePanel({ open, onClose }: CategorySidePanelProps) {
                   e.currentTarget.style.backgroundColor = 'transparent';
                 }}
               >
-                <span>{item.label}</span>
+                <span>{nameOf(item, t)}</span>
                 {hasChildren && (
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <polyline points="9 18 15 12 9 6" />

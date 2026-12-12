@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode, SyntheticEvent } from 'react';
 import { useNavigate } from '@/shared/i18n/router';
+import { useI18n } from '@/shared/i18n/i18n';
 import { AlertCircleIcon } from './EnebaIcons';
 import { StatusModal } from './StatusModal';
 
@@ -18,6 +19,7 @@ function isInteractive(target: EventTarget | null): boolean {
  */
 export function MaintenanceZone({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
 
   const block = (event: SyntheticEvent) => {
@@ -48,13 +50,13 @@ export function MaintenanceZone({ children }: { children: ReactNode }) {
       {open && (
         <StatusModal
           icon={<AlertCircleIcon size={30} />}
-          tag="UNDER MAINTENANCE"
-          title="This section is under maintenance"
-          message="We're working on this part of the site. Please check back soon."
+          tag={t('maintenance.tag')}
+          title={t('maintenance.title')}
+          message={t('maintenance.message')}
           actions={[
-            { label: 'Got it', onClick: () => setOpen(false) },
+            { label: t('common.gotIt'), onClick: () => setOpen(false) },
             {
-              label: 'Go to Homepage',
+              label: t('common.goHome'),
               variant: 'outline',
               onClick: () => {
                 setOpen(false);

@@ -1,4 +1,5 @@
 import { useSession } from '../session/session';
+import { useI18n } from '@/shared/i18n/i18n';
 import { StatusModal } from './StatusModal';
 import { LockIcon } from './EnebaIcons';
 
@@ -9,15 +10,16 @@ import { LockIcon } from './EnebaIcons';
  */
 export function SignInPrompt({ title, message, onClose }: { title: string; message: string; onClose: () => void }) {
   const { signIn } = useSession();
+  const { t } = useI18n();
   return (
     <StatusModal
       icon={<LockIcon size={30} />}
-      tag="SIGN IN TO CONTINUE"
+      tag={t('signIn.tag')}
       title={title}
       message={message}
       actions={[
-        { label: 'Sign in with Google', onClick: () => signIn() },
-        { label: 'Not now', variant: 'outline', onClick: onClose },
+        { label: t('signIn.google'), onClick: () => signIn() },
+        { label: t('common.notNow'), variant: 'outline', onClick: onClose },
       ]}
     />
   );

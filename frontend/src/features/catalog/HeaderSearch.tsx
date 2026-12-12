@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from '@/shared/i18n/router';
+import { useI18n } from '@/shared/i18n/i18n';
 import { formatCents } from '@/shared/money/money';
 import { SearchIcon } from '@/shared/ui/EnebaIcons';
 import { autocomplete, type Suggestion } from './api';
@@ -16,6 +17,7 @@ interface Held {
 /** Header search (US-2.2): debounced autocomplete; Enter opens the store results. */
 export function HeaderSearch() {
   const navigate = useNavigate();
+  const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
   const [held, setHeld] = useState<Held>({ q: '', suggestions: [] });
@@ -54,15 +56,15 @@ export function HeaderSearch() {
         <input
           value={query}
           maxLength={MAX_QUERY}
-          aria-label="Search"
+          aria-label={t('search.label')}
           onFocus={() => setFocused(true)}
           onBlur={() => window.setTimeout(() => setFocused(false), 180)}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search for games, top-ups and more"
+          placeholder={t('search.placeholder')}
           style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', color: 'var(--color-text)', fontFamily: 'var(--font-sans)', fontSize: 'var(--fs-16)', fontWeight: 600 }}
         />
         {query && (
-          <button type="button" aria-label="Clear search" onClick={() => setQuery('')} style={{ background: 'transparent', border: 'none', color: 'var(--color-text-muted)', fontSize: 16 }}>
+          <button type="button" aria-label={t('search.clear')} onClick={() => setQuery('')} style={{ background: 'transparent', border: 'none', color: 'var(--color-text-muted)', fontSize: 16 }}>
             ✕
           </button>
         )}
