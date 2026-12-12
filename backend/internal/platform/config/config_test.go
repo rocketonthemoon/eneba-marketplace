@@ -20,6 +20,11 @@ func validEnv() map[string]string {
 		"KEY_ENCRYPTION_SECRET":  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
 		"KEY_ENCRYPTION_VERSION": "1",
 		"KEY_HASH_SECRET":        "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+		// Google sign-in; the state secret is 32 bytes of 0x03.
+		"GOOGLE_CLIENT_ID":     "dev-client-id",
+		"GOOGLE_CLIENT_SECRET": "dev-client-secret",
+		"OAUTH_STATE_SECRET":   "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+		"OAUTH_CALLBACK_URL":   "http://localhost:5173/api/auth/google/callback",
 	}
 }
 
@@ -46,6 +51,10 @@ func TestLoad_Valid(t *testing.T) {
 		KeyEncryptionSecret:  repeat(1),
 		KeyEncryptionVersion: 1,
 		KeyHashSecret:        repeat(2),
+		GoogleClientID:       "dev-client-id",
+		GoogleClientSecret:   "dev-client-secret",
+		OAuthStateSecret:     repeat(3),
+		OAuthCallbackURL:     "http://localhost:5173/api/auth/google/callback",
 	}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Errorf("Load() = %+v, want %+v", cfg, want)
@@ -120,6 +129,24 @@ func TestLoad_Rejects(t *testing.T) {
 		{name: "version 256", change: map[string]string{"KEY_ENCRYPTION_VERSION": "256"}, wantErr: []string{"KEY_ENCRYPTION_VERSION"}},
 		{name: "previous secret at version 1", change: map[string]string{"KEY_ENCRYPTION_SECRET_PREVIOUS": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="}, wantErr: []string{"KEY_ENCRYPTION_SECRET_PREVIOUS"}},
 		{name: "previous secret too short", change: map[string]string{"KEY_ENCRYPTION_VERSION": "2", "KEY_ENCRYPTION_SECRET_PREVIOUS": "AQEBAQEBAQEBAQEBAQEBAQ=="}, wantErr: []string{"KEY_ENCRYPTION_SECRET_PREVIOUS"}},
+		// Google sign-in (api-conventions.md §4).
+		{name: "missing GOOGLE_CLIENT_ID", change: map[string]string{"GOOGLE_CLIENT_ID": ""}, wantErr: []string{"GOOGLE_CLIENT_ID"}},
+		{name: "missing GOOGLE_CLIENT_SECRET", change: map[string]string{"GOOGLE_CLIENT_SECRET": ""}, wantErr: []string{"GOOGLE_CLIENT_SECRET"}},
+		{name: "missing OAUTH_STATE_SECRET", change: map[string]string{"OAUTH_STATE_SECRET": ""}, wantErr: []string{"OAUTH_STATE_SECRET"}},
+		{name: "state secret too short", change: map[string]string{"OAUTH_STATE_SECRET": "AQEBAQEBAQEBAQEBAQEBAQ=="}, wantErr: []string{"OAUTH_STATE_SECRET", "32 bytes"}},
+		{name: "missing OAUTH_CALLBACK_URL", change: map[string]string{"OAUTH_CALLBACK_URL": ""}, wantErr: []string{"OAUTH_CALLBACK_URL"}},
+		{name: "relative OAUTH_CALLBACK_URL", change: map[string]string{"OAUTH_CALLBACK_URL": "/api/auth/google/callback"}, wantErr: []string{"OAUTH_CALLBACK_URL"}},
+		{
+			name: "plain-http callback in production",
+			change: map[string]string{"APP_ENV": "production", "PAYMENT_PROVIDER": "stripe", "DATABASE_URL": "postgres://u:p@db/x?sslmode=require",
+				"OAUTH_CALLBACK_URL": "http://eneba.example/api/auth/google/callback"},
+			wantErr: []string{"OAUTH_CALLBACK_URL", "https"},
+		},
+		{
+			name:    "the example state secret in production",
+			change:  map[string]string{"APP_ENV": "production", "PAYMENT_PROVIDER": "stripe", "DATABASE_URL": "postgres://u:p@db/x?sslmode=require"},
+			wantErr: []string{"OAUTH_STATE_SECRET", "example"},
+		},
 		// Production guards (edge case 6.3, operations.md §1).
 		{
 			name:    "mock payments in production",
@@ -177,6 +204,8 @@ func TestLoad_ProductionAccepted(t *testing.T) {
 		env["DATABASE_URL"] = "postgres://u:p@db/x?sslmode=" + mode
 		env["KEY_ENCRYPTION_SECRET"] = "q83vASNFZ4mrze8BI0VniavN7wEjRWeJq83vASNFZ4k=" // not one repeated byte
 		env["KEY_HASH_SECRET"] = "ESIzRFVmd4iZqrvM3e7/ABEiM0RVZneImaq7zN3u/wA="
+		env["OAUTH_STATE_SECRET"] = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+		env["OAUTH_CALLBACK_URL"] = "https://eneba.example/api/auth/google/callback"
 		if _, err := config.Load(getenv(env)); err != nil {
 			t.Errorf("sslmode=%s: Load() error = %v", mode, err)
 		}
@@ -192,8 +221,12 @@ func TestLoad_ErrorHidesSecrets(t *testing.T) {
 	env["DATABASE_URL"] = "postgres://u:supersecret@db/x?sslmode=disable"
 	env["KEY_ENCRYPTION_SECRET"] = "c3VwZXJzZWNyZXRrZXk=" // base64, but the wrong length
 	env["KEY_HASH_SECRET"] = "supersecret!"               // not base64
+	env["OAUTH_STATE_SECRET"] = "supersecret?"            // not base64
+	env["GOOGLE_CLIENT_SECRET"] = "googlesecret"          // valid, never echoed
+	env["OAUTH_CALLBACK_URL"] = "not a url"
 	_, err := config.Load(getenv(env))
-	if err == nil || strings.Contains(err.Error(), "supersecret") || strings.Contains(err.Error(), "c3VwZXJz") {
+	if err == nil || strings.Contains(err.Error(), "supersecret") || strings.Contains(err.Error(), "c3VwZXJz") ||
+		strings.Contains(err.Error(), "googlesecret") {
 		t.Fatalf("error = %v; want an error without the password", err)
 	}
 }

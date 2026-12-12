@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -37,6 +38,11 @@ type Config struct {
 	KeyEncryptionVersion        byte
 	KeyEncryptionSecretPrevious []byte
 	KeyHashSecret               []byte
+	// Google sign-in (api-conventions.md §4).
+	GoogleClientID     string
+	GoogleClientSecret string
+	OAuthStateSecret   []byte // signs the short-lived OAuth state cookie
+	OAuthCallbackURL   string // https://<frontend>/api/auth/google/callback
 }
 
 const keySecretSize = 32
@@ -87,12 +93,30 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg.KeyEncryptionSecretPrevious = keys.previous
 	cfg.KeyHashSecret = keys.hash
 
+	cfg.GoogleClientID = getenv("GOOGLE_CLIENT_ID")
+	c.required("GOOGLE_CLIENT_ID", cfg.GoogleClientID)
+	cfg.GoogleClientSecret = getenv("GOOGLE_CLIENT_SECRET")
+	c.required("GOOGLE_CLIENT_SECRET", cfg.GoogleClientSecret)
+	if c.required("OAUTH_STATE_SECRET", getenv("OAUTH_STATE_SECRET")) {
+		cfg.OAuthStateSecret = c.secret32(getenv, "OAUTH_STATE_SECRET")
+	}
+	cfg.OAuthCallbackURL = getenv("OAUTH_CALLBACK_URL")
+	if c.required("OAUTH_CALLBACK_URL", cfg.OAuthCallbackURL) && !isAbsoluteURL(cfg.OAuthCallbackURL) {
+		c.problem("OAUTH_CALLBACK_URL", "must be an absolute http(s) URL")
+	}
+
 	if cfg.AppEnv == EnvProduction {
 		// A mock provider would hand out keys for free.
 		if cfg.PaymentProvider == "mock" {
 			c.problem("PAYMENT_PROVIDER", "mock is not allowed in production")
 		}
 		c.productionBasics(cfg.DatabaseURL, keys)
+		if isRepeatedByte(cfg.OAuthStateSecret) {
+			c.problem("OAUTH_STATE_SECRET", "looks like the example value; generate a real one in production")
+		}
+		if isAbsoluteURL(cfg.OAuthCallbackURL) && !strings.HasPrefix(cfg.OAuthCallbackURL, "https://") {
+			c.problem("OAUTH_CALLBACK_URL", "must use https in production")
+		}
 	}
 
 	if err := c.err(); err != nil {
@@ -164,6 +188,11 @@ func oneOf(v string, allowed ...string) bool {
 	return false
 }
 
+func isAbsoluteURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.User == nil
+}
+
 func isOrigin(s string) bool {
 	u, err := url.Parse(s)
 	if err != nil {
@@ -188,6 +217,26 @@ func requiresTLS(dsn string) bool {
 	return true
 }
 
+// secret32 reads a base64 secret of exactly 32 bytes. An empty variable
+// gives nil; the caller decides whether it is required. Problems name the
+// variable, never its value.
+func (c *checker) secret32(getenv func(string) string, name string) []byte {
+	v := getenv(name)
+	if v == "" {
+		return nil
+	}
+	b, err := base64.StdEncoding.DecodeString(v)
+	switch {
+	case err != nil:
+		c.problem(name, "must be base64")
+		return nil
+	case len(b) != keySecretSize:
+		c.problem(name, "must be %d bytes (base64 of 32 random bytes)", keySecretSize)
+		return nil
+	}
+	return b
+}
+
 type keySecrets struct {
 	encryption, previous, hash []byte
 	version                    byte
@@ -196,22 +245,7 @@ type keySecrets struct {
 // keySecrets reads the key secrets (edge case 6.3: fail fast). Problems name
 // the variable, never its value.
 func (c *checker) keySecrets(getenv func(string) string) keySecrets {
-	secret := func(name string) []byte {
-		v := getenv(name)
-		if v == "" {
-			return nil
-		}
-		b, err := base64.StdEncoding.DecodeString(v)
-		switch {
-		case err != nil:
-			c.problem(name, "must be base64")
-			return nil
-		case len(b) != keySecretSize:
-			c.problem(name, "must be %d bytes (base64 of 32 random bytes)", keySecretSize)
-			return nil
-		}
-		return b
-	}
+	secret := func(name string) []byte { return c.secret32(getenv, name) }
 
 	var k keySecrets
 	if c.required("KEY_ENCRYPTION_SECRET", getenv("KEY_ENCRYPTION_SECRET")) {

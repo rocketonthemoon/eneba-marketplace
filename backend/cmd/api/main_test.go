@@ -85,6 +85,10 @@ func serveEnv(dsn, port string) map[string]string {
 		"KEY_ENCRYPTION_SECRET":  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
 		"KEY_ENCRYPTION_VERSION": "1",
 		"KEY_HASH_SECRET":        "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+		"GOOGLE_CLIENT_ID":       "test-client-id",
+		"GOOGLE_CLIENT_SECRET":   "test-client-secret",
+		"OAUTH_STATE_SECRET":     "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+		"OAUTH_CALLBACK_URL":     "http://localhost:5173/api/auth/google/callback",
 	}
 }
 
