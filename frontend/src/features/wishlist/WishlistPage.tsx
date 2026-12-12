@@ -1,329 +1,124 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { GENRES } from '../../shared/mocks/catalog';
-import { useApp } from '../../shared/state/AppContext';
-import { StoreHeader } from '../../shared/layout/Header';
-import { StoreFooterFull } from '../../shared/layout/Footer';
-import { ProductCard } from '@/features/catalog';
-import { GenreIcon, HeartIcon, SearchIcon, SettingsCogIcon } from '../../shared/ui/EnebaIcons';
+import { ApiError } from '@/shared/api/client';
+import { StoreFooterFull } from '@/shared/layout/Footer';
+import { StoreHeader } from '@/shared/layout/Header';
+import { discountPercent } from '@/shared/money/money';
+import { HeartIcon } from '@/shared/ui/EnebaIcons';
+import { ProductCard } from '@/shared/ui/ProductCard';
+import { getWishlist, type WishlistItem } from './api';
+import { WishlistHeart } from './WishlistHeart';
+import { useWishlist } from './WishlistProvider';
 
 type WishlistSort = 'recent' | 'price-asc' | 'price-desc' | 'discount';
 
+const SORTS: { id: WishlistSort; label: string }[] = [
+  { id: 'recent', label: 'Recently added' },
+  { id: 'price-asc', label: 'Price: Low → High' },
+  { id: 'price-desc', label: 'Price: High → Low' },
+  { id: 'discount', label: 'Biggest discount' },
+];
+
+type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; items: WishlistItem[] };
+
+/** Sorts the (at most 100) saved items on the page; the API returns newest first. */
+function sortItems(items: WishlistItem[], sort: WishlistSort): WishlistItem[] {
+  if (sort === 'recent') return items;
+  const discount = (i: WishlistItem) => discountPercent(i.product.priceCents, i.product.originalPriceCents) ?? 0;
+  return [...items].sort((a, b) => {
+    if (sort === 'price-asc') return a.product.priceCents - b.product.priceCents;
+    if (sort === 'price-desc') return b.product.priceCents - a.product.priceCents;
+    return discount(b) - discount(a);
+  });
+}
+
+/** /wishlist (US-3.3): saved products, deactivated ones already left out by the API. */
 export function WishlistPage() {
-  const { products, wishlistIds, clearWishlist } = useApp();
-  const [filterText, setFilterText] = useState('');
-  const [sortBy, setSortBy] = useState<WishlistSort>('recent');
-  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const { removed } = useWishlist();
+  const [load, setLoad] = useState<Load>({ status: 'loading' });
+  const [sort, setSort] = useState<WishlistSort>('recent');
+  const [attempt, setAttempt] = useState(0);
 
-  const items = useMemo(() => {
-    const base = products.filter(
-      (p) => wishlistIds.includes(p.id) && p.title.toLowerCase().includes(filterText.toLowerCase())
-    );
-    if (sortBy === 'recent') return base;
-    const copy = [...base];
-    copy.sort((a, b) => {
-      if (sortBy === 'price-asc') return a.price - b.price;
-      if (sortBy === 'price-desc') return b.price - a.price;
-      return (b.discountPct ?? 0) - (a.discountPct ?? 0);
-    });
-    return copy;
-  }, [products, wishlistIds, filterText, sortBy]);
+  useEffect(() => {
+    const controller = new AbortController();
+    getWishlist(controller.signal)
+      .then((items) => setLoad({ status: 'ready', items }))
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        if (!(err instanceof ApiError)) console.error(err);
+        setLoad({ status: 'error' });
+      });
+    return () => controller.abort();
+  }, [attempt]);
 
-  const filterCount = filterText.trim() ? 1 : 0;
+  // A heart clicked on this page removes the card at once (optimistic, US-3.2).
+  const items = useMemo(
+    // The page's own list, less anything removed since: it never waits on the provider's ids.
+    () => (load.status === 'ready' ? sortItems(load.items.filter((i) => !removed.has(i.product.id)), sort) : []),
+    [load, removed, sort],
+  );
 
   return (
     <div className="eneba-page" style={{ minHeight: '100vh' }}>
       <StoreHeader />
-
-      {/* Main Wishlist Section matching real Eneba / updated Weft layout */}
       <section className="eneba-section" style={{ paddingTop: 32, paddingBottom: 40, backgroundColor: 'var(--color-bg-primary)' }}>
         <div className="eneba-container" style={{ gap: 20 }}>
-          {/* Clean Page Title Row */}
-          <div style={{ display: 'flex', alignItems: 'center', width: '100%' }}>
-            <h1 style={{ fontSize: 'var(--fs-26)', fontWeight: 800, margin: 0, color: 'var(--color-text)' }}>
-              Wishlist
-            </h1>
-          </div>
-
-          {/* Mobile Action Bar: Notification Settings + Results / Sort & Filter */}
-          <div className="eneba-mobile-only" style={{ flexDirection: 'column', gap: 12, width: '100%' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-              <Link
-                to="/settings"
-                style={{
-                  height: 36,
-                  padding: '0 14px',
-                  border: '1px solid rgba(255,255,255,0.45)',
-                  backgroundColor: 'transparent',
-                  color: 'var(--color-text)',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  fontSize: 'var(--fs-13)',
-                  fontWeight: 800,
-                  textDecoration: 'none',
-                }}
-              >
-                <SettingsCogIcon size={16} />
-                <span>Notification settings</span>
-              </Link>
-              {wishlistIds.length > 0 && (
-                <button
-                  type="button"
-                  onClick={clearWishlist}
-                  style={{ background: 'transparent', border: '1px solid var(--color-border-subtle)', color: 'var(--color-text-secondary)', fontSize: 12, fontWeight: 800, padding: '6px 10px' }}
-                >
-                  Clear all
-                </button>
-              )}
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-              <span style={{ fontSize: 'var(--fs-13)', color: 'var(--color-text-secondary)' }}>
-                Results found: <strong style={{ color: 'var(--color-text)' }}>{items.length}</strong>
-              </span>
-              <button
-                type="button"
-                onClick={() => setMobileFilterOpen(true)}
-                style={{
-                  height: 44,
-                  padding: '0 var(--space-8)',
-                  border: 'none',
-                  borderRadius: 'var(--radius-pill)',
-                  backgroundColor: 'var(--color-bg-section-alt)',
-                  color: 'var(--color-text)',
-                  fontSize: 'var(--fs-12)',
-                  fontWeight: 800,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 'var(--space-4)',
-                }}
-              >
-                <svg fill="none" viewBox="0 0 24 24" style={{ width: 14, height: 14 }}>
-                  <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                  <circle cx="8" cy="7" r="2" fill="currentColor" />
-                  <circle cx="15" cy="12" r="2" fill="currentColor" />
-                  <circle cx="10" cy="17" r="2" fill="currentColor" />
-                </svg>
-                <span>Sort and filter{filterCount > 0 ? ` (${filterCount})` : ''}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Desktop 2-Column Body: 220px Left Filter Card + Main Right Column */}
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 24, width: '100%' }}>
-            <aside
-              className="eneba-desktop-only"
-              style={{
-                width: 220,
-                backgroundColor: 'var(--color-bg-tile)',
-                padding: 'var(--space-8)',
-                flexDirection: 'column',
-                gap: 'var(--space-6)',
-                flexShrink: 0,
-              }}
-            >
-              <span style={{ fontSize: 'var(--fs-13)', fontWeight: 800, color: 'var(--color-text)' }}>Product name</span>
-              <div
-                style={{
-                  height: 38,
-                  backgroundColor: 'var(--color-bg-primary)',
-                  border: '1px solid rgba(255,255,255,0.28)',
-                  padding: '0 var(--space-5)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 6,
-                }}
-              >
-                <input
-                  value={filterText}
-                  onChange={(e) => setFilterText(e.target.value)}
-                  placeholder="Search wishlist"
-                  style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', outline: 'none', color: '#fff', fontSize: 'var(--fs-12)' }}
-                />
-                <SearchIcon size={16} style={{ color: 'var(--color-text)', flexShrink: 0 }} />
-              </div>
-            </aside>
-
-            {/* Right Main Column */}
-            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 24 }}>
-              {/* Desktop Top Bar of Right Column: Notification settings + sort/clear controls */}
-              <div className="eneba-desktop-only" style={{ alignItems: 'center', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap', gap: 12 }}>
-                <Link
-                  to="/settings"
-                  style={{
-                    height: 36,
-                    padding: '0 14px',
-                    border: '1px solid rgba(255,255,255,0.45)',
-                    backgroundColor: 'transparent',
-                    color: 'var(--color-text)',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    fontSize: 'var(--fs-13)',
-                    fontWeight: 800,
-                    textDecoration: 'none',
-                  }}
-                >
-                  <SettingsCogIcon size={16} />
-                  <span>Notification settings</span>
-                </Link>
-
-                {items.length > 0 && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <span style={{ fontSize: 'var(--fs-13)', color: 'var(--color-text-secondary)' }}>
-                      Results found: <strong style={{ color: 'var(--color-text)' }}>{items.length}</strong>
-                    </span>
-                    <select
-                      aria-label="Sort wishlist"
-                      value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value as WishlistSort)}
-                      style={{ height: 34, padding: '0 10px', backgroundColor: 'var(--color-bg-card)', border: '1px solid var(--color-border-subtle)', color: '#fff', fontSize: 12, fontWeight: 700 }}
-                    >
-                      <option value="recent">Sort by: Recently added</option>
-                      <option value="price-asc">Sort by: Price Low to High</option>
-                      <option value="price-desc">Sort by: Price High to Low</option>
-                      <option value="discount">Sort by: Discount %</option>
-                    </select>
-                    <button
-                      type="button"
-                      onClick={clearWishlist}
-                      style={{ background: 'transparent', border: '1px solid var(--color-border-subtle)', color: 'var(--color-text-secondary)', fontSize: 12, fontWeight: 800, padding: '6px 10px' }}
-                    >
-                      Clear all
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {items.length === 0 ? (
-                <div style={{ flex: 1, padding: '36px 20px 52px 20px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 18 }}>
-                  <div
-                    style={{
-                      width: 66,
-                      height: 86,
-                      backgroundColor: 'var(--color-bg-tile)',
-                      clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      paddingBottom: 10,
-                      color: 'var(--color-text)',
-                    }}
-                  >
-                    <HeartIcon size={28} />
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, textAlign: 'center' }}>
-                    <span style={{ fontSize: 'var(--fs-14)', color: 'var(--color-text-secondary)' }}>
-                      You don’t have wishlisted products yet.
-                    </span>
-                    <span style={{ fontSize: 'var(--fs-15)', fontWeight: 800, color: 'var(--color-text)' }}>
-                      Add products to Wishlist and they will appear here.
-                    </span>
-                  </div>
-                </div>
-              ) : (
-                <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', width: '100%' }}>
-                  {items.map((p) => (
-                    <ProductCard key={p.id} product={p} />
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Categories Band matching real Eneba (same --color-bg-primary indigo canvas) */}
-      <section className="eneba-section" style={{ paddingTop: 12, paddingBottom: 48, backgroundColor: 'var(--color-bg-primary)' }}>
-        <div className="eneba-container">
-          <div className="eneba-section-title-row">
-            <h2 className="eneba-section-title" style={{ margin: 0 }}>Categories</h2>
-          </div>
-          <div style={{ display: 'flex', gap: 14, justifyContent: 'space-between', flexWrap: 'wrap' }}>
-            {GENRES.map((g) => (
-              <Link
-                key={g.id}
-                to={`/store?type=game&q=${encodeURIComponent(g.label)}`}
-                className="eneba-genre-tile"
-                style={{ justifyContent: 'center', gap: 14 }}
-              >
-                <GenreIcon id={g.id} size={42} />
-                <span style={{ fontSize: 13, fontWeight: 800, lineHeight: '14px' }}>{g.label}</span>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Mobile Wishlist Sort & Filter Slide-Out Drawer */}
-      {mobileFilterOpen && (
-        <div
-          onClick={() => setMobileFilterOpen(false)}
-          style={{ position: 'fixed', inset: 0, backgroundColor: 'var(--color-bg-overlay)', zIndex: 110, display: 'flex' }}
-        >
-          <aside
-            onClick={(e) => e.stopPropagation()}
-            style={{ width: 300, maxWidth: '100vw', height: '100%', backgroundColor: 'var(--color-bg-primary)', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}
-          >
-            <div style={{ height: 54, padding: '0 16px', borderBottom: '1px solid var(--color-border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: 15, fontWeight: 800 }}>Sort and filter</span>
-              <button type="button" onClick={() => setMobileFilterOpen(false)} style={{ background: 'transparent', border: 'none', color: '#fff', fontSize: 18 }}>
-                ✕
-              </button>
-            </div>
-            <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 800 }}>
-                Product name
-                <input
-                  value={filterText}
-                  onChange={(e) => setFilterText(e.target.value)}
-                  placeholder="Search wishlist"
-                  style={{ height: 38, backgroundColor: 'var(--color-bg-section-alt)', border: '1px solid var(--color-border-subtle)', padding: '0 10px', color: '#fff', fontSize: 13 }}
-                />
-              </label>
-
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 800 }}>
-                Sort by
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <h1 style={{ fontSize: 'var(--fs-26)', fontWeight: 800, margin: 0, color: 'var(--color-text)' }}>Wishlist</h1>
+            {load.status === 'ready' && items.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                  {items.length} {items.length === 1 ? 'product' : 'products'}
+                </span>
                 <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as WishlistSort)}
-                  style={{ height: 38, backgroundColor: 'var(--color-bg-section-alt)', border: '1px solid var(--color-border-subtle)', color: '#fff', padding: '0 8px', fontSize: 13 }}
+                  aria-label="Sort wishlist"
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as WishlistSort)}
+                  style={{ height: 40, padding: '0 10px', backgroundColor: 'var(--color-bg-card)', border: '1px solid var(--color-border-subtle)', color: '#fff', fontSize: 13, fontWeight: 800 }}
                 >
-                  <option value="recent">Recently added</option>
-                  <option value="price-asc">Price Low to High</option>
-                  <option value="price-desc">Price High to Low</option>
-                  <option value="discount">Discount %</option>
+                  {SORTS.map((s) => (
+                    <option key={s.id} value={s.id}>{s.label}</option>
+                  ))}
                 </select>
-              </label>
-
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFilterText('');
-                    setSortBy('recent');
-                  }}
-                  className="eneba-btn-outline"
-                  style={{ flex: 1, height: 42 }}
-                >
-                  Clear
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMobileFilterOpen(false)}
-                  className="eneba-btn-primary"
-                  style={{ flex: 1, height: 42 }}
-                >
-                  Apply ({items.length})
-                </button>
               </div>
-            </div>
-          </aside>
-        </div>
-      )}
+            )}
+          </div>
 
+          {load.status === 'loading' ? (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }} aria-busy="true">
+              {[1, 2, 3, 4, 5].map((i) => (
+                <div key={i} className="eneba-skeleton-card" />
+              ))}
+            </div>
+          ) : load.status === 'error' ? (
+            <div className="eneba-panel" style={{ alignItems: 'center', textAlign: 'center', padding: 36, gap: 12 }}>
+              <span style={{ fontSize: 18, fontWeight: 800 }}>We couldn't load your wishlist</span>
+              <button type="button" className="eneba-btn-primary" style={{ width: 160, height: 40 }} onClick={() => { setLoad({ status: 'loading' }); setAttempt((n) => n + 1); }}>
+                Try again
+              </button>
+            </div>
+          ) : items.length === 0 ? (
+            <div className="eneba-panel" style={{ alignItems: 'center', textAlign: 'center', padding: 48, gap: 12 }}>
+              <HeartIcon size={34} />
+              <span style={{ fontSize: 20, fontWeight: 800 }}>Your wishlist is empty</span>
+              <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Tap the heart on any product to save it here.</span>
+              <Link to="/store" className="eneba-btn-primary" style={{ width: 180, height: 40 }}>
+                Browse the store
+              </Link>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
+              {items.map(({ product }) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  heart={(layout) => <WishlistHeart productId={product.id} title={product.title} layout={layout} />}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
       <StoreFooterFull />
     </div>
   );

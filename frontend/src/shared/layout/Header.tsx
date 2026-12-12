@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { displayName, initials, useSession } from '../session/session';
 import { useApp } from '../state/AppContext';
 import { CategorySidePanel } from './CategorySidePanel';
+import { useHeaderSlots } from './headerSlots';
 import {
   CartIcon,
   CashbackPlusIcon,
@@ -20,11 +20,9 @@ import {
 export function StoreHeader() {
   const navigate = useNavigate();
   const {
-    products,
     user,
     profileCompletionPct,
     cart,
-    wishlistIds,
     topupBalance,
     bonusBalance,
     isHeaderLoading,
@@ -37,6 +35,7 @@ export function StoreHeader() {
     setLocaleModalOpen,
     removeFromCart,
   } = useApp();
+  const { Search } = useHeaderSlots();
   const { state: auth, signOut } = useSession();
   const me = auth.status === 'signedIn' ? auth.user : null;
   const handleSignOut = () => {
@@ -44,22 +43,9 @@ export function StoreHeader() {
     void signOut();
   };
 
-  const [query, setQuery] = useState('');
-  const [searchFocused, setSearchFocused] = useState(false);
-
   const totalWallet = topupBalance + bonusBalance;
   const cartCount = cart.reduce((sum, i) => sum + i.quantity, 0);
   const cartSubtotal = cart.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
-
-  const searchMatches = query.trim()
-    ? products.filter((p) => p.title.toLowerCase().includes(query.toLowerCase())).slice(0, 4)
-    : [];
-
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setSearchFocused(false);
-    navigate(`/store${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''}`);
-  };
 
   return (
     <>
@@ -70,109 +56,7 @@ export function StoreHeader() {
               <EnebaLogo width={155} height={48} />
             </Link>
 
-            <form onSubmit={handleSearchSubmit} style={{ position: 'relative', flex: 1, maxWidth: 550 }}>
-              <div
-                className={`eneba-search-box ${searchFocused ? 'eneba-search-box--focused' : ''}`}
-                style={{ width: '100%' }}
-              >
-                <SearchIcon size={20} style={{ color: 'var(--color-text)' }} />
-                <input
-                  value={query}
-                  onFocus={() => setSearchFocused(true)}
-                  onBlur={() => window.setTimeout(() => setSearchFocused(false), 180)}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search for games, top-ups and more"
-                  style={{
-                    flex: 1,
-                    background: 'transparent',
-                    border: 'none',
-                    outline: 'none',
-                    color: 'var(--color-text)',
-                    fontFamily: 'var(--font-sans)',
-                    fontSize: 'var(--fs-16)',
-                    fontWeight: 600,
-                  }}
-                />
-                {query && (
-                  <button
-                    type="button"
-                    onClick={() => setQuery('')}
-                    style={{ background: 'transparent', border: 'none', color: 'var(--color-text-muted)', fontSize: 16 }}
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-
-              {searchFocused && searchMatches.length > 0 && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: 59,
-                    left: 0,
-                    right: 0,
-                    backgroundColor: 'var(--color-bg-card)',
-                    border: '1px solid var(--color-yellow)',
-                    boxShadow: 'var(--shadow-dropdown)',
-                    zIndex: 60,
-                    display: 'flex',
-                    flexDirection: 'column',
-                  }}
-                >
-                  {searchMatches.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onMouseDown={() => {
-                        setSearchFocused(false);
-                        navigate(`/product/${p.slug}`);
-                      }}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 12,
-                        padding: '10px 14px',
-                        backgroundColor: 'transparent',
-                        border: 'none',
-                        borderBottom: '1px solid var(--color-border-subtle)',
-                        color: 'var(--color-text)',
-                        textAlign: 'left',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                        <img src={p.coverUrl} alt={p.title} style={{ width: 32, height: 42, objectFit: 'cover' }} />
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-                          <span style={{ fontSize: 13, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {p.title}
-                          </span>
-                          <span style={{ fontSize: 11, color: 'var(--color-teal)' }}>
-                            {p.region} · {p.platform}
-                          </span>
-                        </div>
-                      </div>
-                      <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--color-yellow)', flexShrink: 0 }}>
-                        €{p.price.toFixed(2)}
-                      </span>
-                    </button>
-                  ))}
-                  <button
-                    type="submit"
-                    style={{
-                      padding: '10px 14px',
-                      backgroundColor: 'var(--color-bg-section-alt)',
-                      border: 'none',
-                      color: 'var(--color-yellow)',
-                      fontSize: 12,
-                      fontWeight: 800,
-                      textAlign: 'center',
-                    }}
-                  >
-                    See all results for “{query}” →
-                  </button>
-                </div>
-              )}
-            </form>
+            {Search ? <Search /> : <div style={{ flex: 1, maxWidth: 550 }} />}
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', position: 'relative', minWidth: 160, justifyContent: 'flex-end' }}>
@@ -203,29 +87,7 @@ export function StoreHeader() {
                 </button>
 
             <Link to="/wishlist" aria-label="Wishlist" className="eneba-icon-btn" style={{ position: 'relative', width: 32, height: 32 }}>
-              <HeartIcon size={22} filled={wishlistIds.length > 0} style={{ color: wishlistIds.length > 0 ? 'var(--color-text)' : 'var(--color-text)' }} />
-              {wishlistIds.length > 0 && (
-                <span
-                  style={{
-                    position: 'absolute',
-                    top: -2,
-                    right: -4,
-                    minWidth: 16,
-                    height: 16,
-                    borderRadius: 999,
-                    backgroundColor: 'var(--color-danger)',
-                    color: '#fff',
-                    fontSize: 10,
-                    fontWeight: 800,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '0 4px',
-                  }}
-                >
-                  {wishlistIds.length}
-                </span>
-              )}
+              <HeartIcon size={22} />
             </Link>
 
             <div style={{ position: 'relative' }}>
@@ -561,7 +423,7 @@ export function StoreHeader() {
             <SearchIcon size={20} />
           </Link>
           <Link to="/wishlist" aria-label="Wishlist" style={{ width: 44, height: 44, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
-            <HeartIcon size={20} filled={wishlistIds.length > 0} />
+            <HeartIcon size={20} />
           </Link>
           <Link to="/cart" aria-label="Cart" style={{ width: 44, height: 44, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
             <CartIcon size={20} />

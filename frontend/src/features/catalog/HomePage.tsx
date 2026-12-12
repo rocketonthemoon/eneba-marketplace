@@ -1,24 +1,18 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { GENRES, HERO_SLIDES, QUICK_CATEGORIES } from '../../shared/mocks/catalog';
-import { useApp } from '../../shared/state/AppContext';
 import { StoreHeader } from '../../shared/layout/Header';
 import { StoreFooterFull } from '../../shared/layout/Footer';
-import { ProductCard } from './ProductCard';
-import { GenreIcon, InfoCircleIcon, QuickCategoryIcon } from '../../shared/ui/EnebaIcons';
+import { ProductRow } from './ProductRow';
+import { GenreIcon, QuickCategoryIcon } from '../../shared/ui/EnebaIcons';
 
 export function HomePage() {
   const navigate = useNavigate();
-  const { products, isCatalogLoading } = useApp();
   const [slideIdx, setSlideIdx] = useState(0);
   const qcatScrollRef = useRef<HTMLDivElement>(null);
 
   const activeSlide = HERO_SLIDES[slideIdx] ?? HERO_SLIDES[0];
   const sideSlides = HERO_SLIDES.map((s, idx) => ({ slide: s, idx })).filter((item) => item.idx !== slideIdx);
-
-  const recommended = products.slice(0, 6);
-  const topGames = products.filter((p) => p.productType === 'game').slice(0, 6);
-  const egiftProducts = products.filter((p) => p.productType === 'egift' || p.productType === 'giftcard').slice(0, 6);
 
   const scrollQuickCats = (delta: number) => {
     qcatScrollRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
@@ -128,10 +122,7 @@ export function HomePage() {
                 type="button"
                 className="eneba-qcat-item"
                 style={{ background: 'transparent', border: 'none', flexShrink: 0 }}
-                onClick={() => {
-                  if (cat.filterType) navigate(`/store?type=${cat.filterType}`);
-                  else if (cat.platform) navigate(`/store?platform=${encodeURIComponent(cat.platform)}`);
-                }}
+                onClick={() => navigate(cat.path)}
               >
                 <QuickCategoryIcon id={cat.id} size={28} />
                 <span>{cat.label}</span>
@@ -162,7 +153,7 @@ export function HomePage() {
           </h2>
           <div style={{ display: 'flex', gap: 10, width: '100%' }}>
             <Link
-              to="/store?platform=PSN"
+              to="/store?platform=PlayStation"
               style={{ flex: 1, height: 66, backgroundColor: '#0070d1', borderRadius: 'var(--radius-md)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, textDecoration: 'none', color: '#fff', padding: 6 }}
             >
               <img src="/assets/047b9b21.png" alt="PSN" style={{ width: 22, height: 22, objectFit: 'contain' }} />
@@ -176,7 +167,7 @@ export function HomePage() {
               <span style={{ fontSize: 'var(--fs-10)', fontWeight: 800 }}>STEAM</span>
             </Link>
             <Link
-              to="/store?platform=Xbox%20Live"
+              to="/store?platform=Xbox"
               style={{ flex: 1, height: 66, backgroundColor: '#107c10', borderRadius: 'var(--radius-md)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, textDecoration: 'none', color: '#fff', padding: 6 }}
             >
               <img src="/assets/04600acc.png" alt="Xbox Live" style={{ width: 22, height: 22, objectFit: 'contain' }} />
@@ -186,117 +177,9 @@ export function HomePage() {
         </section>
       </section>
 
-      {/* Recommended Section */}
-      <section className="eneba-section" style={{ paddingTop: 28 }}>
-        <div className="eneba-container">
-          {isCatalogLoading ? (
-            <>
-              <div style={{ marginBottom: 20 }}>
-                <div className="eneba-skeleton-bar" />
-              </div>
-              <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
-                {[1, 2, 3, 4, 5, 6].map((idx) => (
-                  <div key={idx} className="eneba-skeleton-card">
-                    <div className="eneba-spinner" />
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="eneba-section-title-row">
-                <h2 className="eneba-section-title" style={{ margin: 0 }}>Recommended for you</h2>
-                <InfoCircleIcon size={18} style={{ color: 'var(--color-text-muted)' }} />
-              </div>
-              {recommended.length === 0 ? (
-                <div className="eneba-panel" style={{ padding: 28, alignItems: 'flex-start' }}>
-                  <span style={{ fontSize: 16, fontWeight: 800 }}>No products listed yet</span>
-                  <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-                    Products loaded from your PostgreSQL catalog via the Go API will appear here.
-                  </span>
-                  <Link to="/store" className="eneba-btn-outline" style={{ width: 'auto', padding: '0 20px', height: 38, fontSize: 13 }}>
-                    Open Catalog
-                  </Link>
-                </div>
-              ) : (
-                <>
-                  <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
-                    {recommended.map((p) => (
-                      <ProductCard key={p.id} product={p} />
-                    ))}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'center', marginTop: 28 }}>
-                    <Link to="/store" className="eneba-btn-outline">See all</Link>
-                  </div>
-                </>
-              )}
-            </>
-          )}
-        </div>
-      </section>
-
-      {/* Top Games Section */}
-      <section className="eneba-section eneba-section--alt">
-        <div className="eneba-container">
-          {isCatalogLoading ? (
-            <>
-              <div style={{ marginBottom: 20 }}>
-                <div className="eneba-skeleton-bar" style={{ width: 180 }} />
-              </div>
-              <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
-                {[1, 2, 3, 4, 5, 6].map((idx) => (
-                  <div key={`top-sk-${idx}`} className="eneba-skeleton-card">
-                    <div className="eneba-spinner" />
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="eneba-section-title-row">
-                <h2 className="eneba-section-title" style={{ margin: 0 }}>Top games</h2>
-                <InfoCircleIcon size={18} style={{ color: 'var(--color-text-muted)' }} />
-              </div>
-              {topGames.length === 0 ? (
-                <div className="eneba-panel" style={{ padding: 28, alignItems: 'flex-start' }}>
-                  <span style={{ fontSize: 16, fontWeight: 800 }}>No game keys published yet</span>
-                  <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-                    Add games to your backend catalog to feature top digital keys here.
-                  </span>
-                </div>
-              ) : (
-                <>
-                  <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
-                    {topGames.map((p) => (
-                      <ProductCard key={`top-${p.id}`} product={p} />
-                    ))}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'center', marginTop: 28 }}>
-                    <Link to="/store?type=game" className="eneba-btn-outline">Show all</Link>
-                  </div>
-                </>
-              )}
-            </>
-          )}
-        </div>
-      </section>
-
-      {/* Gift Cards Section */}
-      {egiftProducts.length > 0 && (
-        <section className="eneba-section">
-          <div className="eneba-container">
-            <div className="eneba-section-title-row">
-              <h2 className="eneba-section-title" style={{ margin: 0 }}>Gift Cards</h2>
-              <InfoCircleIcon size={18} style={{ color: 'var(--color-text-muted)' }} />
-            </div>
-            <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
-              {egiftProducts.map((p) => (
-                <ProductCard key={`gift-${p.id}`} product={p} />
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
+      <ProductRow title="Popular right now" query="sort=popular" seeAll="/store?sort=popular" />
+      <ProductRow title="Top games" query="type=game&sort=popular" seeAll="/store?type=game&sort=popular" alt />
+      <ProductRow title="Gift Cards" query="type=giftcard,egift" seeAll="/store?type=giftcard,egift" />
 
       {/* Categories / Genres Grid (Desktop: 7x 154x140 tiles with 20px gap filling 1200px) */}
       <section className="eneba-section">
