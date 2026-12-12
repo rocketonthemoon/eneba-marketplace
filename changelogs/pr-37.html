@@ -66,6 +66,11 @@ flowchart LR
     <tr><td>Frontend port &amp; Compose file</td><td>Keep <code>compose.yaml</code>; bind <code>frontend</code> to <code>127.0.0.1:${FRONTEND_PORT:-5173}:8080</code></td></tr>
   </table>
 
+  <h2>Push 2</h2>
+  <ul>
+    <li><strong>Frontend image security patch upgrade (<code>frontend/Dockerfile</code>):</strong> Added <code>RUN apk upgrade --no-cache</code> (temporarily as <code>USER 0</code> before restoring <code>USER 101:101</code>) so <code>busybox</code>, <code>libcrypto3</code>, <code>libssl3</code>, <code>musl</code>, and <code>zlib</code> pick up Alpine 3.24 security fixes flagged by Trivy image scan.</li>
+  </ul>
+
   <h2>Checks</h2>
   <ul>
     <li><strong>End-to-end Podman Compose verification:</strong> <code>podman compose up -d --build</code> built both <code>backend/Dockerfile</code> and <code>frontend/Dockerfile</code> cleanly, confirmed <code>backend</code> has no host port binding, and verified <code>200 OK</code> responses from <code>http://127.0.0.1:5173/</code> (with CSP, HSTS, and <code>Cache-Control: no-cache</code>), <code>/en/store</code> (SPA fallback), and <code>/api/products</code> (proxied to internal <code>backend:8080</code> + migrated Postgres 19).</li>
