@@ -316,6 +316,8 @@ func TestValidation(t *testing.T) {
 		{"fullName newline", `{"fullName":"Ada\nBuyer"}`, []string{"fullName"}},
 		{"fullName tab", `{"fullName":"Ada\tBuyer"}`, []string{"fullName"}},
 		{"fullName null", `{"fullName":null}`, []string{"fullName"}},
+		{"fullName right-to-left override", `{"fullName":"Ada\u202eBuyer"}`, []string{"fullName"}},
+		{"fullName zero-width space", `{"fullName":"Ada\u200bBuyer"}`, []string{"fullName"}},
 		{"language other", `{"language":"de"}`, []string{"language"}},
 		{"language upper", `{"language":"LT"}`, []string{"language"}},
 		{"language null", `{"language":null}`, []string{"language"}},

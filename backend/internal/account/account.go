@@ -163,14 +163,16 @@ func text(raw json.RawMessage) (string, bool) {
 	return *v, true
 }
 
-// validFullName: 1–100 characters, no HTML (no < or >) and no control
-// characters such as newlines (US-6.2, edge case 7.1).
+// validFullName: 1–100 characters, no HTML (no < or >), no control
+// characters such as newlines, and no invisible format characters such as
+// a right-to-left override or a zero-width space, which can make one name
+// look like another (US-6.2, edge case 7.1).
 func validFullName(name string) bool {
 	if n := utf8.RuneCountInString(name); n < 1 || n > MaxFullNameLength {
 		return false
 	}
 	return !strings.ContainsFunc(name, func(r rune) bool {
-		return r == '<' || r == '>' || unicode.IsControl(r)
+		return r == '<' || r == '>' || unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
 	})
 }
 
