@@ -1,3 +1,5 @@
+// The category side menu: static links into the store (search.md parameters).
+
 export interface CategoryMenuNode {
   id: string;
   label: string;
@@ -37,10 +39,10 @@ export const CATEGORY_MENU_TREE: CategoryMenuNode[] = [
           { id: 'games-plat-windows', label: 'Windows Store', path: '/store?type=game&platform=Other' },
         ],
       },
-      { id: 'games-action', label: 'Action', path: '/store?type=game&q=Action' },
-      { id: 'games-adventure', label: 'Adventure', path: '/store?type=game&q=Adventure' },
-      { id: 'games-rpg', label: 'RPG', path: '/store?type=game&q=RPG' },
-      { id: 'games-strategy', label: 'Strategy', path: '/store?type=game&q=Strategy' },
+      { id: 'games-action', label: 'Action', path: '/store?type=game&genre=action' },
+      { id: 'games-adventure', label: 'Adventure', path: '/store?type=game&genre=adventure' },
+      { id: 'games-rpg', label: 'RPG', path: '/store?type=game&genre=rpg' },
+      { id: 'games-strategy', label: 'Strategy', path: '/store?type=game&genre=strategy' },
     ],
   },
   { id: 'steam-accounts', label: 'Steam Accounts', path: '/store?platform=Steam' },
