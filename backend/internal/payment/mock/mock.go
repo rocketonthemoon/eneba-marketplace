@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,6 +27,7 @@ type Provider struct {
 	requests    map[string]payment.CheckoutRequest // first request per order
 	next        int
 	unavailable bool
+	page        string // the dev mock payment page; empty: URL is the success URL
 }
 
 var _ payment.PaymentProvider = (*Provider)(nil)
@@ -43,6 +45,15 @@ func New(webhookSecret string) *Provider {
 
 // Name is the provider name stored on orders.
 func (m *Provider) Name() string { return "mock" }
+
+// SetCheckoutPage makes each new session's URL base + "/" + session id: the
+// dev mock payment page, where a buyer pays or cancels in the browser
+// (Payment-provider.md §4). Without it the URL is the success URL.
+func (m *Provider) SetCheckoutPage(base string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.page = strings.TrimSuffix(base, "/")
+}
 
 // SetUnavailable makes every call fail with payment.ErrUnavailable, like an
 // outage (edge case 5.12), until it is set back to false.
@@ -79,6 +90,9 @@ func (m *Provider) CreateCheckoutSession(_ context.Context, in payment.CheckoutR
 		Status:           payment.SessionOpen,
 		AmountTotalCents: total,
 		Currency:         "eur",
+	}
+	if m.page != "" {
+		s.URL = m.page + "/" + s.ID
 	}
 	m.sessions[s.ID] = s
 	m.byOrder[in.OrderID] = s.ID

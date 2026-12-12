@@ -224,7 +224,7 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 	var out bytes.Buffer
 	done := make(chan error, 1)
 	env := serveEnv(dsn, port)
-	env["RATE_LIMIT_PER_MINUTE"] = "9" // used up by /me, /wishlist, two order calls, checkout, two catalog and two diag calls (autocomplete has its own bucket)
+	env["RATE_LIMIT_PER_MINUTE"] = "10" // used up by /me, /wishlist, two order calls, the mock page, checkout, two catalog and two diag calls (autocomplete has its own bucket)
 	go func() { done <- run(ctx, []string{"-dir", repoMigrations}, getenvOf(env), &out) }()
 
 	base := "http://127.0.0.1:" + port
@@ -275,6 +275,16 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 		if resp.StatusCode != http.StatusUnauthorized {
 			t.Errorf("GET %s = %d, want 401", path, resp.StatusCode)
 		}
+	}
+
+	// The dev mock payment page is mounted with the mock provider (roadmap PR 15).
+	mp, err := http.Get(base + "/api/dev/mock-checkout/cs_mock_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = mp.Body.Close()
+	if mp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("GET /api/dev/mock-checkout/cs_mock_1 = %d, want 401", mp.StatusCode)
 	}
 
 	// Checkout is mounted behind auth (roadmap PR 12).
@@ -329,14 +339,14 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 			t.Errorf("GET %s = %d, want 200", path, resp.StatusCode)
 		}
 	}
-	// RATE_LIMIT_PER_MINUTE reaches the server: the tenth /api call is refused.
+	// RATE_LIMIT_PER_MINUTE reaches the server: the eleventh /api call is refused.
 	resp, err := http.Get(base + "/api/diag/forwarded")
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusTooManyRequests {
-		t.Errorf("tenth /api call = %d, want 429", resp.StatusCode)
+		t.Errorf("eleventh /api call = %d, want 429", resp.StatusCode)
 	}
 
 	cancel() // what SIGTERM does

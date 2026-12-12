@@ -113,7 +113,9 @@ func newEnvWith(t *testing.T, wrap func(*mock.Provider) payment.PaymentProvider)
 	}
 
 	rt := httpserver.NewRouter()
-	svc.Register(rt, func(h http.Handler) http.Handler { return authSvc.Authenticate(auth.RequireUser(h)) })
+	guard := func(h http.Handler) http.Handler { return authSvc.Authenticate(auth.RequireUser(h)) }
+	svc.Register(rt, guard)
+	svc.RegisterMockCheckout(rt, guard, provider, rt)
 	payment.RegisterWebhook(rt, payment.WebhookDeps{Pool: pool, Provider: provider, Fulfiller: svc, Logger: logger})
 	return &env{t: t, pool: pool, provider: provider, svc: svc, vault: vault, logs: logs, handler: httpserver.NewHandler(httpserver.Options{
 		FrontendOrigin: origin, RateLimitPerMinute: 100000, Logger: logger,

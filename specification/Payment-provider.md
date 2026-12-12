@@ -58,7 +58,25 @@ Use a generic `PaymentProvider` Go interface (`backend/internal/payment/`) with 
 | **`StripeTest`** | The MVP's real redirect + webhook flow (Stripe Test mode) |
 | **`Mock`** | Automated tests and local development without network access |
 
-Select one with `PAYMENT_PROVIDER` ([operations.md](./operations.md)). Order columns use provider-neutral names (`provider`, `provider_checkout_id`, `provider_payment_id`), so switching providers needs no schema change.
+Select one with `PAYMENT_PROVIDER` ([operations.md](./operations.md)).
+
+#### The dev mock payment page
+
+**Why:** with the `Mock` adapter there is no hosted payment page, so a buyer could not finish a purchase in the browser during local development.
+
+| | |
+|:--|:--|
+| Where | `GET /api/dev/mock-checkout/{sessionId}`. The mock checkout URL points here (`FRONTEND_ORIGIN/api/dev/mock-checkout/{sessionId}`) |
+| When | Only with `PAYMENT_PROVIDER=mock`, which config refuses in production. With `stripe` the routes don't exist |
+| Who | Signed in, and the session must belong to one of the caller's orders. Otherwise `404 ORDER_NOT_FOUND` |
+| **Pay** (`POST …/pay`) | Marks the mock session paid, sends the signed `checkout.session.completed` event through our own webhook handler (in-process, same signature check), then `303` to `/orders/:id/confirmation`. A session that is no longer open just redirects |
+| **Cancel** (`POST …/cancel`) | `303` to `/orders/:id/confirmation?cancelled=1`. The order stays `PENDING` until the sweeper expires it, as with a real provider |
+
+The page is plain HTML with two forms and no script. It shows the order number and the total.
+
+**Example:** the buyer clicks "Pay now", lands on `/api/dev/mock-checkout/cs_mock_1`, clicks **Pay €39.98**, and the confirmation page shows "Payment successful".
+
+Order columns use provider-neutral names (`provider`, `provider_checkout_id`, `provider_payment_id`), so switching providers needs no schema change.
 
 ### For a real launch (after the MVP, Lithuania / EUR)
 

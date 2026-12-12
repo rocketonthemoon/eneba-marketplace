@@ -52,7 +52,7 @@ Every edge case the MVP buying flow must handle. Organized by where in the journ
 |:--|:---------|:-----------------------------------|:-----------------|
 | 4.1 | **User adds more quantity than available keys** | Checkout will fail with an obscure stock error | Validate stock on add-to-cart (read `available_count`). Cap quantity at available stock. Show "Only X left" if they try to add more. |
 | 4.2 | **Stock drops between adding to cart and clicking checkout** (someone else bought the keys) | Cart shows items that can no longer be fulfilled | Re-validate stock at checkout time. If insufficient, return `409 OUT_OF_STOCK` with details of which items failed. Frontend shows which items need updating. |
-| 4.3 | **Cart stored in client state and user clears browser data** | Cart is lost | Acceptable for MVP — cart is client-side. Document this. Future: persist cart server-side. |
+| 4.3 | **Cart stored in client state and user clears browser data** | Cart is lost | Acceptable for MVP — cart is client-side, kept in the browser per signed-in user. Document this. Future: persist cart server-side. |
 | 4.4 | **User adds the same product twice from different pages** (product card + product detail page) | Duplicate cart entries | Frontend cart logic merges by `product_id` — increment quantity, don't add a second row. |
 | 4.5 | **Price changes between add-to-cart and checkout** | User charged a different amount than they expected | At checkout, re-fetch current prices from the DB. If the price differs from what the frontend sent, return `409 PRICE_CHANGED` with the new price. Never silently charge a different amount. |
 

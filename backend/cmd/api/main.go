@@ -180,6 +180,12 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	ordersService.Register(rt, signedIn)
 	// payment calls orders through the Fulfiller interface; only main knows both.
 	payment.RegisterWebhook(rt, payment.WebhookDeps{Pool: pool, Provider: provider, Fulfiller: ordersService, Logger: logger})
+	if m, ok := provider.(*mock.Provider); ok {
+		// Dev only: config refuses the mock provider in production
+		// (Payment-provider.md §4). Pay goes through the webhook on rt.
+		m.SetCheckoutPage(cfg.FrontendOrigin + "/api/dev/mock-checkout")
+		ordersService.RegisterMockCheckout(rt, signedIn, m, rt)
+	}
 	rt.HandleFunc("GET /healthz", health.Live)
 	rt.Handle("GET /readyz", health.Ready(pool))
 	diag.Register(rt) // temporary: removed after the live Render checks (with PR 19)
