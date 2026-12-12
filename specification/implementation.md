@@ -40,7 +40,7 @@ The PRs follow the four milestones in [scope.md](./scope.md#milestones).
 | 15 | Checkout | Frontend: cart, checkout, return page | US-4.1, 4.2, 4.6 |
 | 16 | Reveal + Account | Orders and key reveal backend | US-5.1–5.3 |
 | 17 | Reveal + Account | Account backend | US-6.1–6.3 |
-| 18 | Reveal + Account | Frontend: orders, reveal, account, settings | US-5.x, US-6.x |
+| 18 | Reveal + Account | Frontend: orders, reveal, account, settings (18a orders and reveal, 18b account, settings, language) | US-5.x, US-6.x |
 | 19 | Deploy | Deploy automation and Playwright end-to-end test | US-7.2 |
 | S | Stretch | Nightly backup | — |
 
@@ -74,10 +74,11 @@ flowchart LR
     P16 --> P15
     P13 --> P16[16 Orders + reveal]
     P6 --> P17[17 Account]
-    P15 --> P18[18 FE orders/account]
-    P16 --> P18
-    P17 --> P18
-    P18 --> P19[19 Deploy automation + e2e]
+    P15 --> P18a[18a FE orders/reveal]
+    P16 --> P18a
+    P17 --> P18b[18b FE account/settings/i18n]
+    P18a --> P18b
+    P18b --> P19[19 Deploy automation + e2e]
 ```
 
 ### Live services come last (decision of 2026-12-11)
@@ -323,14 +324,16 @@ PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result
 
 ### PR 18 — Frontend: orders, reveal, account, settings
 
-| | |
-|:--|:--|
-| **Goal** | Orders page, key reveal and copy, account and language settings on real data |
-| **Main files** | `frontend/src/features/{orders,account}`, `frontend/src/shared/i18n` |
-| **Covers** | US-5.x, US-6.x; edge cases 6.5, 7.3 |
-| **Review fixes** | `Order.status` covers every state from orders.md; branded order and product IDs |
-| **Depends on** | 15, 16, 17 |
-| **Done when** | No mock data is left in the app; screenshots taken |
+Shipped as two PRs (user's choice), each with its own screenshots:
+
+| | 18a — orders and reveal | 18b — account, settings, language |
+|:--|:--|:--|
+| **Goal** | Orders page, key reveal and copy on real data | Account and settings on real data; the en/lt switch across the MVP screens; home hero slides from the most-bought products (`sort=popular`) |
+| **Main files** | `frontend/src/features/orders` | `frontend/src/features/account`, `frontend/src/shared/i18n`, `features/catalog/HomePage.tsx` |
+| **Covers** | US-5.x; edge cases 6.4, 6.5, 7.3 | US-6.x; edge case 7.2 |
+| **Review fixes** | `Order.status` covers every state from orders.md; branded order and product IDs | — |
+| **Depends on** | 15, 16 | 17, 18a |
+| **Done when** | Orders and reveal work in the browser; screenshots taken | No mock data is left in the app; screenshots taken |
 
 ### PR 19 — Deploy automation and Playwright end-to-end test
 
@@ -340,7 +343,7 @@ PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result
 | **Main files** | `.github/workflows/deploy.yml`, `frontend/e2e/` |
 | **Covers** | US-7.2, [operations.md §3, §6](./operations.md) (deploy hooks, `/readyz` polling, uptime monitor, Sentry), [ci.md §3–4](./ci.md) (Playwright; Hadolint is already in PR 3) |
 | **Tests first** | Playwright: sign in → browse → checkout (mock) → reveal key, against Testcontainers Postgres |
-| **Depends on** | 18 |
+| **Depends on** | 18a, 18b |
 | **New dependencies** | `@playwright/test`, `testcontainers` (Node), Sentry SDKs — need approval in the PR plan |
 | **Done when** | `main` deploys through `deploy.yml` and the `e2e` CI job is green |
 
