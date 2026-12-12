@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #33 — Genre filter</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #33 — Genre filter</h1>
+  <p class="meta">2026-12-12 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/33">GitHub PR #33</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-33.md"><code>pr-plans/pr-33.md</code></a> · Roadmap PR 17b · <span class="pill">database</span> <span class="pill">backend</span> <span class="pill">frontend</span></p>
+
+  <h2>Why</h2>
+  <p>The home page shows genre tiles (Adventure, RPG, FPS / TPS…), but nothing in the catalogue knew about genres, so the tiles could only run a text search. The user chose a real genre filter over removing the tiles or faking it with search. It is added before 18b, which builds the rest of the home page.</p>
+
+  <h2>What changed</h2>
+  <table>
+    <tr><th>Area</th><th>Change</th></tr>
+    <tr><td>Database</td><td><code>003_genres.sql</code> adds <code>products.genres</code>, a list checked against seven values: <code>action</code>, <code>adventure</code>, <code>indie</code>, <code>rpg</code>, <code>shooter</code>, <code>simulation</code>, <code>strategy</code>. Anything else is refused</td></tr>
+    <tr><td>API</td><td><code>GET /api/products?genre=rpg,shooter</code> returns products with <strong>any</strong> of those genres. Unknown values are ignored. A "load more" cursor only works with the same genres</td></tr>
+    <tr><td>Product page</td><td><code>GET /api/products/:slug</code> returns <code>genres</code>, sorted, and <code>[]</code> for gift cards. List rows are unchanged</td></tr>
+    <tr><td>Seed</td><td>Every game and DLC has one to three genres; all seven are used; gift cards have none</td></tr>
+    <tr><td>Store page</td><td>A Genre filter group with chips, kept in the URL as <code>?genre=</code></td></tr>
+    <tr><td>Home page</td><td>The genre tiles open <code>/store?genre=…</code> ("FPS / TPS" opens <code>shooter</code>)</td></tr>
+    <tr><td>Specs</td><td>search.md, the database doc, api-contracts.md, US-2.3, edge case 2.4, implementation.md</td></tr>
+  </table>
+
+  <h2>How a genre filter is answered</h2>
+  <div class="mermaid">
+flowchart LR
+    U["/store?genre=strategy,simulation"] --> F[Frontend keeps known genres only]
+    F --> A["GET /api/products?genre=simulation,strategy"]
+    A --> P[API drops unknown genres, sorts the rest]
+    P --> H[Genres join the cursor's filter hash]
+    P --> Q["SQL: p.genres && $9 (shares any value)"]
+    Q --> R[Products with either genre]
+  </div>
+
+  <h2>Limits and the upgrade path</h2>
+  <table>
+    <tr><th>Limit today</th><th>When it matters</th><th>Switch to</th></tr>
+    <tr><td>No index on <code>genres</code></td><td>A genre filter on a large catalogue gets slow</td><td>A GIN index on <code>genres</code></td></tr>
+    <tr><td>The list is fixed by a CHECK</td><td>Genres must change without a deploy</td><td>A <code>genres</code> table and a <code>product_genres</code> join table</td></tr>
+    <tr><td>The seed never overwrites products</td><td>A database seeded before this PR</td><td>Reset the local database; production is set up fresh in PR 19</td></tr>
+  </table>
+
+  <h2>Screenshots</h2>
+  <p>A real browser run against a freshly migrated and seeded database.</p>
+  <figure class="shot"><img src="screenshots/pr-33/01-home-genre-tiles.png" alt="The home page genre tiles: each opens the store filtered to that genre"><figcaption>1. The home page genre tiles: each opens the store filtered to that genre</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-33/02-store-genre-from-tile.png" alt="Strategy tile: /store?genre=strategy, with a chip and the box ticked; only strategy products"><figcaption>2. Strategy tile: /store?genre=strategy, with a chip and the box ticked; only strategy products</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-33/03-store-two-genres.png" alt="Strategy and Simulation together: products with either genre"><figcaption>3. Strategy and Simulation together: products with either genre</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-33/04-product-genres.png" alt="A product page links its genres"><figcaption>4. A product page links its genres</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-33/05-store-genre-filter-group.png" alt="The new Genre group in the store filters"><figcaption>5. The new Genre group in the store filters</figcaption></figure>
+
+  <h2>Checks</h2>
+  <ul>
+    <li>Tests written first and seen failing:
+      <ul>
+        <li>the database refuses unlisted genres, a different case and NULL</li>
+        <li>the API's genre list matches the database's</li>
+        <li>one genre, several genres (any match), unknown genres ignored</li>
+        <li>a cursor from another genre filter is refused</li>
+        <li><code>EXPLAIN</code> still uses each sort's index with a genre filter</li>
+        <li>the product page returns sorted genres, <code>[]</code> for gift cards</li>
+        <li>the seed uses all seven genres</li>
+      </ul>
+    </li>
+    <li>Browser run: 9 of 9 checks pass.</li>
+    <li><code>go test -race ./...</code>, golangci-lint, frontend lint, <code>tsc</code> and build pass. Gitleaks, Trivy and Hadolint are clean.</li>
+    <li>Security reviews (built-in and Sentry): no findings. Its suggestion to URL-encode the tile link was applied.</li>
+    <li>Spec-compliance review: PASS. Its doc nit (genre in search.md's filter list) was applied.</li>
+  </ul>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>
