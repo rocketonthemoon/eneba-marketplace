@@ -2,9 +2,10 @@
 
 import { apiRequest } from '@/shared/api/client';
 import type { CartLine } from '@/shared/cart/cart';
+import type { OrderId, OrderStatus } from '@/shared/types';
 
 export interface CheckoutAnswer {
-  orderId: string;
+  orderId: OrderId;
   checkoutUrl: string;
 }
 
@@ -24,11 +25,9 @@ export function startCheckout(lines: readonly CartLine[], idempotencyKey: string
   });
 }
 
-export type OrderStatus = 'PENDING' | 'COMPLETED' | 'EXPIRED' | 'NEEDS_FULFILLMENT';
-
 /** The part of `Order` the confirmation page reads. */
 export interface OrderView {
-  id: string;
+  id: OrderId;
   orderNumber: string;
   status: OrderStatus;
   totalCents: number;
