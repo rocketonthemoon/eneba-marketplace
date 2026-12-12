@@ -34,6 +34,8 @@ export interface ProductDetail extends ProductSummary {
   releaseDate: string | null; // YYYY-MM-DD
   description: string | null;
   activationSteps: string[];
+  /** Genre ids from the API's fixed list, sorted; empty for gift cards. */
+  genres: string[];
 }
 
 export interface CartItem {

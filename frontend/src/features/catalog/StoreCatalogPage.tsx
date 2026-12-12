@@ -6,6 +6,8 @@ import { centsToEuroInput, eurosToCents } from '@/shared/money/money';
 import { ProductCard } from './ProductCard';
 import {
   activeFilterCount,
+  GENRES,
+  genreLabel,
   effectiveSort,
   MAX_QUERY,
   parseStoreParams,
@@ -120,6 +122,12 @@ export function StoreCatalogPage() {
         ))}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <span style={{ fontSize: 13, fontWeight: 800 }}>Genre</span>
+        {GENRES.map((g) => (
+          <Check key={g.id} checked={filters.genres.includes(g.id)} label={g.label} onClick={() => apply({ genres: toggle(filters.genres, g.id) })} />
+        ))}
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <span style={{ fontSize: 13, fontWeight: 800 }}>Region</span>
         {REGIONS.map((r) => (
           <Check key={r.id} checked={filters.regions.includes(r.id)} label={r.label} onClick={() => apply({ regions: toggle(filters.regions, r.id) })} />
@@ -132,6 +140,7 @@ export function StoreCatalogPage() {
     ...(filters.q ? [{ label: `“${filters.q}”`, remove: () => apply({ q: '', sort: filters.sort === 'relevance' ? null : filters.sort }) }] : []),
     ...filters.types.map((t) => ({ label: PRODUCT_TYPES.find((x) => x.id === t)?.label ?? t, remove: () => apply({ types: toggle(filters.types, t) }) })),
     ...filters.platforms.map((p) => ({ label: p, remove: () => apply({ platforms: toggle(filters.platforms, p) }) })),
+    ...filters.genres.map((g) => ({ label: genreLabel(g), remove: () => apply({ genres: toggle(filters.genres, g) }) })),
     ...filters.regions.map((r) => ({ label: REGIONS.find((x) => x.id === r)?.label ?? r, remove: () => apply({ regions: toggle(filters.regions, r) }) })),
     ...(filters.minCents !== null ? [{ label: `From €${centsToEuroInput(filters.minCents)}`, remove: () => apply({ minCents: null }) }] : []),
     ...(filters.maxCents !== null ? [{ label: `Up to €${centsToEuroInput(filters.maxCents)}`, remove: () => apply({ maxCents: null }) }] : []),

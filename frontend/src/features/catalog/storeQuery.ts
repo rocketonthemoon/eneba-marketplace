@@ -17,6 +17,23 @@ export const REGIONS = [
   { id: 'GLOBAL', label: 'Global' },
 ] as const;
 
+/** The API's genre list (search.md, the genre parameter); labels for the filter. */
+export const GENRES = [
+  { id: 'action', label: 'Action' },
+  { id: 'adventure', label: 'Adventure' },
+  { id: 'indie', label: 'Indie' },
+  { id: 'rpg', label: 'RPG' },
+  { id: 'shooter', label: 'FPS / TPS' },
+  { id: 'simulation', label: 'Simulation' },
+  { id: 'strategy', label: 'Strategy' },
+] as const;
+export type Genre = (typeof GENRES)[number]['id'];
+
+/** The label of a genre id from the API. */
+export function genreLabel(id: string): string {
+  return GENRES.find((g) => g.id === id)?.label ?? id;
+}
+
 export type Sort = 'relevance' | 'price_asc' | 'price_desc' | 'newest' | 'oldest' | 'popular' | 'alpha_asc' | 'alpha_desc';
 
 export const SORTS: { id: Sort; label: string }[] = [
@@ -37,6 +54,7 @@ export interface StoreFilters {
   types: ProductType[];
   platforms: string[];
   regions: string[];
+  genres: Genre[];
   minCents: number | null;
   maxCents: number | null;
   inStock: boolean;
@@ -64,6 +82,7 @@ export function parseStoreParams(params: URLSearchParams): StoreFilters {
     types: listParam(params, 'type', PRODUCT_TYPES.map((t) => t.id)),
     platforms: listParam(params, 'platform', PLATFORMS),
     regions: listParam(params, 'region', REGIONS.map((r) => r.id)),
+    genres: listParam(params, 'genre', GENRES.map((g) => g.id)),
     minCents: eurosToCents(params.get('min') ?? ''),
     maxCents: eurosToCents(params.get('max') ?? ''),
     inStock: params.get('in_stock') === 'true',
@@ -78,6 +97,7 @@ export function toStoreParams(f: StoreFilters): URLSearchParams {
   if (f.types.length) p.set('type', f.types.join(','));
   if (f.platforms.length) p.set('platform', f.platforms.join(','));
   if (f.regions.length) p.set('region', f.regions.join(','));
+  if (f.genres.length) p.set('genre', f.genres.join(','));
   if (f.minCents !== null) p.set('min', centsToEuroInput(f.minCents));
   if (f.maxCents !== null) p.set('max', centsToEuroInput(f.maxCents));
   if (f.inStock) p.set('in_stock', 'true');
@@ -92,6 +112,7 @@ export function toApiParams(f: StoreFilters, perPage = 24): URLSearchParams {
   if (f.types.length) p.set('type', f.types.join(','));
   if (f.platforms.length) p.set('platform', f.platforms.join(','));
   if (f.regions.length) p.set('region', f.regions.join(','));
+  if (f.genres.length) p.set('genre', f.genres.join(','));
   if (f.minCents !== null) p.set('min_price', String(f.minCents));
   if (f.maxCents !== null) p.set('max_price', String(f.maxCents));
   if (f.inStock) p.set('in_stock', 'true');
@@ -112,5 +133,5 @@ export function toggle<T>(list: T[], value: T): T[] {
 
 /** How many filters are on, for the mobile "Filters (n)" button. */
 export function activeFilterCount(f: StoreFilters): number {
-  return f.types.length + f.platforms.length + f.regions.length + (f.minCents !== null ? 1 : 0) + (f.maxCents !== null ? 1 : 0) + (f.inStock ? 1 : 0);
+  return f.types.length + f.platforms.length + f.regions.length + f.genres.length + (f.minCents !== null ? 1 : 0) + (f.maxCents !== null ? 1 : 0) + (f.inStock ? 1 : 0);
 }

@@ -78,10 +78,13 @@ The user stories and UML diagrams used to name fields in different ways (`produc
     "priceCents": 1999, "originalPriceCents": 3999, "availableCount": 12,
     "publisher": "CD PROJEKT RED", "developer": "CD PROJEKT RED",
     "releaseDate": "2015-05-19", "description": "…",
-    "activationSteps": ["Open Steam", "Games → Activate a Product", "Enter the key"]
+    "activationSteps": ["Open Steam", "Games → Activate a Product", "Enter the key"],
+    "genres": ["adventure", "rpg"]
   }
 }
 ```
+
+`genres` is sorted and is `[]` for a product without any (gift cards). List rows do not carry genres.
 
 ---
 

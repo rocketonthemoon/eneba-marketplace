@@ -30,7 +30,7 @@ Every edge case the MVP buying flow must handle. Organized by where in the journ
 | 2.1 | **Search query returns zero results** | User sees an empty page and thinks the site is broken | Show a "No products found" message with suggestions: clear filters, try different keywords, browse categories. |
 | 2.2 | **Search with special characters or SQL-ish input** (`'; DROP TABLE--`) | SQL injection if input isn't parameterized | All queries use `pgx` parameterized queries (`$1`, `$2`). Never interpolate user input into SQL strings. |
 | 2.3 | **Product page loaded but product was deactivated since** (stale cache / deep link) | 404 or confusing "not available" state | Return 404 from API with `{ "error": { "code": "PRODUCT_NOT_FOUND" } }`. Frontend shows a friendly "This product is no longer available" page with a link back to the store. |
-| 2.4 | **Very long search query or filter abuse** (thousands of characters) | Potential performance hit or unexpected Postgres behavior | Truncate search input to 200 characters. Validate filter values against allowed enums (platform, region, product_type). |
+| 2.4 | **Very long search query or filter abuse** (thousands of characters) | Potential performance hit or unexpected Postgres behavior | Truncate search input to 200 characters. Validate filter values against allowed enums (platform, region, product_type, genre). |
 | 2.5 | **User navigates to a product slug that never existed** | Unhandled 404 | Same as 2.3 — the API returns 404, the frontend shows a not-found page. |
 | 2.6 | **Product has zero available keys** | User sees a price but can't buy | Show "Out of stock" badge on the product card and disable the "Add to Cart" button. Display live `available_count` on the detail page. |
 

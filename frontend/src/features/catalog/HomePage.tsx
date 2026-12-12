@@ -194,7 +194,7 @@ export function HomePage() {
                 type="button"
                 className="eneba-genre-tile"
                 style={{ border: 'none', justifyContent: 'center', gap: 14 }}
-                onClick={() => navigate(`/store?type=game&q=${encodeURIComponent(genre.label)}`)}
+                onClick={() => navigate(`/store?genre=${genre.genre}`)}
               >
                 <GenreIcon id={genre.id} size={42} />
                 <span style={{ fontSize: 13, fontWeight: 800, lineHeight: '14px' }}>{genre.label}</span>

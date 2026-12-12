@@ -12,6 +12,7 @@ import { CartIcon, InfoCircleIcon } from '@/shared/ui/EnebaIcons';
 import { PageSkeleton } from '@/shared/ui/PageSkeleton';
 import { SignInPrompt } from '@/shared/ui/SignInPrompt';
 import { getProduct } from './api';
+import { genreLabel } from './storeQuery';
 
 type Load = { status: 'loading' } | { status: 'notFound' } | { status: 'error' } | { status: 'ready'; product: ProductDetail };
 
@@ -137,6 +138,20 @@ function ProductView({ product }: { product: ProductDetail }) {
                     <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Digital key</span>
                   </div>
                 </div>
+                {product.genres.length > 0 && (
+                  <div data-testid="genres" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Genres:</span>
+                    {product.genres.map((g) => (
+                      <Link
+                        key={g}
+                        to={`/store?genre=${encodeURIComponent(g)}`}
+                        style={{ fontSize: 12, fontWeight: 800, color: '#fff', border: '1px solid var(--color-border-subtle)', padding: '4px 10px', textDecoration: 'none' }}
+                      >
+                        {genreLabel(g)}
+                      </Link>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 

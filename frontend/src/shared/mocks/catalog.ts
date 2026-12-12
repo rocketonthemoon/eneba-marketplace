@@ -38,13 +38,14 @@ export const QUICK_CATEGORIES = [
   { id: 'cat-xbox', label: 'Xbox', path: '/store?platform=Xbox' },
 ];
 
+// `genre` is the API's genre id: each tile opens /store?genre=… (search.md).
 export const GENRES = [
-  { id: 'genre-adventure', label: 'Adventure' },
-  { id: 'genre-indie', label: 'Indie' },
-  { id: 'genre-sim', label: 'Simulation' },
-  { id: 'genre-strategy', label: 'Strategy' },
-  { id: 'genre-action', label: 'Action' },
-  { id: 'genre-rpg', label: 'RPG' },
-  { id: 'genre-fps', label: 'FPS / TPS' },
+  { id: 'genre-adventure', genre: 'adventure', label: 'Adventure' },
+  { id: 'genre-indie', genre: 'indie', label: 'Indie' },
+  { id: 'genre-sim', genre: 'simulation', label: 'Simulation' },
+  { id: 'genre-strategy', genre: 'strategy', label: 'Strategy' },
+  { id: 'genre-action', genre: 'action', label: 'Action' },
+  { id: 'genre-rpg', genre: 'rpg', label: 'RPG' },
+  { id: 'genre-fps', genre: 'shooter', label: 'FPS / TPS' },
 ];
 
