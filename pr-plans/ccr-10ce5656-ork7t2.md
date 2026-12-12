@@ -25,8 +25,9 @@ Buyers need to browse, search and open products (US-2.1–2.6); every later fron
 | What counts as malformed (400)? | A price that is not a whole number 0 or more, `per_page` that is not a whole number 1 or more, more than 50 `ids` or an id that is not a UUID, a cursor that doesn't decode or whose sort or filter hash doesn't match. Everything else (unknown enum values, unknown `sort`, odd `in_stock`) is ignored. `per_page` above 100 is lowered to 100 |
 | Filter hash | First 8 bytes of SHA-256 over the normalised `q` and filters, hex. `per_page` is not part of it |
 | Cursor | base64url JSON `{s, f, v, id}` as search.md says |
-| `EXPLAIN` test on 12 seeded rows | The test turns off sequential scans for that connection, so the planner shows which index it would use at real sizes |
-| `R2_PUBLIC_BASE_URL` | Required (operations.md §1 says "Yes") |
+| `EXPLAIN` test | The test fills 5,000 generated products and turns off sequential scans for its connection, so the planner shows which index it would use at real sizes |
+| `R2_PUBLIC_BASE_URL` | Required (operations.md §1 says "Yes"), no query, https in production. `.env.example` gets a placeholder so the API starts locally |
+| Typo fallback finds fewer rows than full text | Keep the full-text rows: the fallback page replaces them only when it finds more (search.md now says so) |
 
 ## Steps
 - [ ] Save this plan
@@ -37,3 +38,4 @@ Buyers need to browse, search and open products (US-2.1–2.6); every later fron
 
 ## Approval
 - 2026-12-12: plan covered by the standing approval ("continue PRs one by one, then commit, watch and merge"). No new dependency and no spec divergence.
+- 2026-12-12: added while working: the fallback rule above, UML catalog diagrams show the 400 paths, and the server test's rate-limit count changed because the catalog calls use the same bucket.
