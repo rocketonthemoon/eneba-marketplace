@@ -120,9 +120,10 @@ func (s *Service) sweepOrder(ctx context.Context, conn *pgxpool.Conn, o expiredO
 		return s.expireInTx(ctx, conn, o.id) // no session was ever saved
 	}
 	if o.pastGrace {
-		// The provider session has ended on its own; it never answered for
-		// this order in time, so a person should know.
-		s.logger.ErrorContext(ctx, "expiring an order the provider did not answer for", "alert", true,
+		// The provider session has ended on its own. The sweeper did not get
+		// to this order in time (provider unreachable, or the instance
+		// asleep), so a person should know (operations.md §6).
+		s.logger.ErrorContext(ctx, "order past expires_at + 32 min expired without asking the provider", "alert", true,
 			"order_id", o.id, "provider_checkout_id", *o.checkoutID)
 		return s.expireInTx(ctx, conn, o.id)
 	}
