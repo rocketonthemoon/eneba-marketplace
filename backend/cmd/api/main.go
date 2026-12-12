@@ -155,11 +155,15 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	authService.Register(rt)
 	catalogService.Register(rt)
 	wishlist.New(pool, catalogService, logger).Register(rt, signedIn)
-	orders.New(pool, orders.Config{
-		Provider:       newPaymentProvider(cfg),
+	provider := newPaymentProvider(cfg)
+	ordersService := orders.New(pool, orders.Config{
+		Provider:       provider,
 		FrontendOrigin: cfg.FrontendOrigin,
 		Logger:         logger,
-	}).Register(rt, signedIn)
+	})
+	ordersService.Register(rt, signedIn)
+	// payment calls orders through the Fulfiller interface; only main knows both.
+	payment.RegisterWebhook(rt, payment.WebhookDeps{Pool: pool, Provider: provider, Fulfiller: ordersService, Logger: logger})
 	rt.HandleFunc("GET /healthz", health.Live)
 	rt.Handle("GET /readyz", health.Ready(pool))
 	diag.Register(rt) // temporary: removed after the live Render checks (with PR 19)
