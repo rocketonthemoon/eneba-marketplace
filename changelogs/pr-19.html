@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #19 — R2 client and seed CLI</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #19 — R2 client and seed CLI</h1>
+  <p class="meta">2026-12-12 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/19">GitHub PR #19</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-19.md"><code>pr-plans/pr-19.md</code></a> · Roadmap PR 5, part 2 · <span class="pill">backend</span> <span class="pill">data</span></p>
+
+  <h2>Why</h2>
+  <p>US-7.3: one command should fill a database with realistic, encrypted test data, so features can be built and tested without hand-written rows. Running it again must change nothing. After the free Postgres is recreated, the same command rebuilds production (operations.md §4).</p>
+
+  <h2>What changed</h2>
+  <h3>One run of <code>go run ./cmd/seed</code></h3>
+  <div class="mermaid">
+flowchart TD
+  C["LoadSeed<br/>APP_ENV · DATABASE_URL · KEY_* · R2_*"] --> R{"R2 configured?"}
+  R -- yes --> U["For each product: HEAD covers/slug.png<br/>PUT it only if missing"]
+  R -- "no (dev/test only)" --> L["Log: covers not uploaded"]
+  U --> T
+  L --> T
+  subgraph T["One transaction"]
+    P["Insert 12 products<br/>fixed ids, skip existing"] --> O["Insert seed buyer + 1 completed mock order"]
+    O --> K["Insert 6 encrypted keys per product<br/>skip existing id or hash"]
+    K --> F["available_count repair statement"]
+  end
+  </div>
+
+  <h3>The pieces</h3>
+  <table>
+    <tr><th>Piece</th><th>What it does</th></tr>
+    <tr><td><code>internal/platform/storage</code></td><td>R2 client with <code>Exists</code> (HEAD) and <code>Put</code> (PUT). Standard library only, with its own SigV4 signer, which matches the published AWS test vector. Errors never carry the secret, the signature or R2's error body</td></tr>
+    <tr><td><code>config.LoadSeed</code></td><td>The same rules and production guards as the API, now in shared helpers. The four <code>R2_*</code> variables: all or none; required in production; the account id (part of the host name) must be 32 hex characters</td></tr>
+    <tr><td>Catalog</td><td>12 products: game, dlc, giftcard and egift; Steam, PlayStation, Xbox, Nintendo and Other; both regions; 4 discounted. Game titles are made up</td></tr>
+    <tr><td>Covers</td><td>Gradient PNGs drawn in code from the slug, so the repository ships no third-party artwork</td></tr>
+    <tr><td>Keys</td><td>Encrypted with keyvault (AAD = key id and product id). Each product has AVAILABLE keys and one REVOKED key; two products have a SOLD key on the seed order, as the key state rule requires</td></tr>
+    <tr><td>Idempotent</td><td>Every id is a UUID made from a name and every code is made from the slug, so <code>ON CONFLICT DO NOTHING</code> skips everything on a second run</td></tr>
+  </table>
+
+  <h3>Example output</h3>
+  <table>
+    <tr><th>Run</th><th>Logged result</th></tr>
+    <tr><td>First</td><td><code>{"products":12,"keys":72,"covers":12}</code></td></tr>
+    <tr><td>Second</td><td><code>{"products":0,"keys":0,"covers":0}</code></td></tr>
+  </table>
+
+  <h3>Docs</h3>
+  <p>operations.md §1, §4 and §5; R2 joins implementation.md's "Live services come last" table (the bucket is created later, in roadmap PR 19); US-7.3, the UML seed diagrams, project-structure.md and <code>.env.example</code>.</p>
+
+  <h2>Checks</h2>
+  <table>
+    <tr><th>Check</th><th>Result</th></tr>
+    <tr><td><code>go test -race ./...</code></td><td>All packages pass. Tests were written first: the SigV4 vector, a fake R2 that checks signatures, <code>LoadSeed</code> rules, a second run adds nothing, <code>available_count</code> is exact (also after simulated drift), every key decrypts and matches its hash, a deterministic PNG</td></tr>
+    <tr><td>gofmt · go vet · golangci-lint · go mod tidy</td><td>Clean · clean · 0 issues · tidy (no new dependency)</td></tr>
+    <tr><td>Frontend lint · tsc</td><td>Clean</td></tr>
+    <tr><td>Gitleaks · Trivy fs · actionlint · Hadolint</td><td>No leaks · clean · clean · clean</td></tr>
+    <tr><td><code>/security-review</code> · <code>/sentry-security-review</code></td><td>No findings</td></tr>
+    <tr><td>Spec-compliance subagent</td><td>No must-fix. Its documentation nits (upsert wording, R2 skip in US-7.3 and the UML, file tree, re-seed note) are fixed in the last commit</td></tr>
+    <tr><td>Screenshots</td><td>Not applicable (no UI change)</td></tr>
+  </table>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>
