@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useI18n } from '@/shared/i18n/i18n';
 import { groupCode } from './display';
 import type { Reveal } from './types';
 
@@ -11,6 +12,7 @@ const COPIED_MS = 2000;
  * this component's props: nothing is stored.
  */
 export function RevealedKeys({ reveal }: { reveal: Reveal }) {
+  const { t } = useI18n();
   return (
     <div data-testid="revealed-keys" style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
       {reveal.codes.map((code, i) => (
@@ -38,7 +40,7 @@ export function RevealedKeys({ reveal }: { reveal: Reveal }) {
       ))}
       {reveal.activationSteps.length > 0 && (
         <div>
-          <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--color-portal-text)', marginBottom: 4 }}>How to activate</div>
+          <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--color-portal-text)', marginBottom: 4 }}>{t('orders.howToActivate')}</div>
           <ol style={{ margin: 0, paddingLeft: 20, fontSize: 13, color: 'var(--color-portal-muted)' }}>
             {reveal.activationSteps.map((step, i) => (
               <li key={i}>{step}</li>
@@ -53,6 +55,7 @@ export function RevealedKeys({ reveal }: { reveal: Reveal }) {
 /** Copies the raw code; says "Copied!" for 2 s (US-5.3). */
 function CopyButton({ code }: { code: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const { t } = useI18n();
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -75,7 +78,7 @@ function CopyButton({ code }: { code: string }) {
       aria-live="polite"
       style={{ minWidth: 96, height: 34, fontSize: 13, fontWeight: 800, border: 'none', cursor: 'pointer', backgroundColor: state === 'copied' ? '#10B981' : '#4618AC', color: '#fff' }}
     >
-      {state === 'copied' ? 'Copied!' : state === 'failed' ? 'Select to copy' : 'Copy'}
+      {t(state === 'copied' ? 'orders.copied' : state === 'failed' ? 'orders.selectToCopy' : 'orders.copy')}
     </button>
   );
 }

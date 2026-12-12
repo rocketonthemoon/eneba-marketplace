@@ -1,5 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import type { MessageKey } from '@/shared/i18n/en';
+import { useI18n } from '@/shared/i18n/i18n';
+import { isLang, LANGS } from '@/shared/i18n/translate';
+import { useChangeLanguage } from '@/shared/i18n/useChangeLanguage';
 import { useSession, type User } from '@/shared/session/session';
 import { useApp } from '@/shared/state/AppContext';
 import { PortalLayout } from '@/shared/layout/PortalLayout';
@@ -11,11 +15,11 @@ import { changedFields, formFromUser, saveErrors, usernameInput, type ProfileErr
 import { useAccount } from './useAccount';
 
 const SETTINGS_TABS = [
-  { id: 'details', label: 'My Details' },
-  { id: 'linked', label: 'Linked Accounts' },
-  { id: 'security', label: 'Security & 2FA' },
-  { id: 'notifications', label: 'Notifications' },
-] as const;
+  { id: 'details', label: 'settings.tab.details' },
+  { id: 'linked', label: 'settings.tab.linked' },
+  { id: 'security', label: 'settings.tab.security' },
+  { id: 'notifications', label: 'settings.tab.notifications' },
+] as const satisfies readonly { id: string; label: MessageKey }[];
 
 type SettingsTab = (typeof SETTINGS_TABS)[number]['id'];
 
@@ -38,9 +42,10 @@ function inputStyle(invalid: boolean) {
 export function SettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = tabFrom(searchParams);
+  const { t } = useI18n();
 
   return (
-    <PortalLayout breadcrumb="Settings">
+    <PortalLayout breadcrumb={t('portal.settings')}>
       <div role="tablist" style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
         {SETTINGS_TABS.map((item) => (
           <button
@@ -59,7 +64,7 @@ export function SettingsPage() {
               fontWeight: 800,
             }}
           >
-            {item.label}
+            {t(item.label)}
           </button>
         ))}
       </div>
@@ -77,12 +82,46 @@ function DetailsTab() {
   if (account.kind === 'loading') return <AccountLoading />;
   if (account.kind === 'error') return <AccountError onRetry={retry} />;
   // Keyed by the saved user, so the form starts again from what the server returned.
-  return <DetailsForm key={`${account.user.fullName}|${account.user.username}`} user={account.user} onSaved={setUser} />;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <DetailsForm key={`${account.user.fullName}|${account.user.username}`} user={account.user} onSaved={setUser} />
+      <LanguageCard />
+    </div>
+  );
+}
+
+/** The language (US-6.3): it switches at once and is saved on the account, apart from the details form. */
+function LanguageCard() {
+  const { lang, t } = useI18n();
+  const changeLanguage = useChangeLanguage();
+  return (
+    <div className="eneba-portal-card" style={{ ...card, display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <label style={fieldLabel}>
+        {t('settings.language')}
+        <select
+          name="language"
+          value={lang}
+          onChange={(e) => {
+            if (isLang(e.target.value)) void changeLanguage(e.target.value);
+          }}
+          style={{ ...inputStyle(false), maxWidth: 240, backgroundColor: '#fff', color: 'var(--color-portal-text)' }}
+        >
+          {LANGS.map((code) => (
+            <option key={code} value={code}>
+              {t(code === 'lt' ? 'language.lt' : 'language.en')}
+            </option>
+          ))}
+        </select>
+      </label>
+      <span style={portalMuted}>{t('settings.languageHint')}</span>
+    </div>
+  );
 }
 
 function DetailsForm({ user, onSaved }: { user: User; onSaved: (user: User) => void }) {
   const { updateUser } = useSession();
   const { showToast } = useApp();
+  const { t } = useI18n();
   const [form, setForm] = useState<ProfileForm>(() => formFromUser(user));
   const [errors, setErrors] = useState<ProfileErrors>({});
   const [saving, setSaving] = useState(false);
@@ -99,7 +138,7 @@ function DetailsForm({ user, onSaved }: { user: User; onSaved: (user: User) => v
       const saved = await saveAccount(patch);
       updateUser(saved);
       onSaved(saved);
-      showToast('Your details were saved');
+      showToast(t('settings.saved'));
     } catch (err) {
       setErrors(saveErrors(err));
     } finally {
@@ -109,10 +148,10 @@ function DetailsForm({ user, onSaved }: { user: User; onSaved: (user: User) => v
 
   return (
     <form onSubmit={submit} noValidate className="eneba-portal-card" style={{ ...card, display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <h2 style={heading}>My Account Details</h2>
+      <h2 style={heading}>{t('settings.title')}</h2>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
         <label style={fieldLabel}>
-          Full name
+          {t('settings.fullName')}
           <input
             name="fullName"
             value={form.fullName}
@@ -125,10 +164,10 @@ function DetailsForm({ user, onSaved }: { user: User; onSaved: (user: User) => v
             }}
             style={inputStyle(Boolean(errors.fullName))}
           />
-          {errors.fullName && <span role="alert" style={errorText}>{errors.fullName}</span>}
+          {errors.fullName && <span role="alert" style={errorText}>{t(errors.fullName)}</span>}
         </label>
         <label style={fieldLabel}>
-          Username
+          {t('settings.username')}
           <input
             name="username"
             value={form.username}
@@ -136,7 +175,7 @@ function DetailsForm({ user, onSaved }: { user: User; onSaved: (user: User) => v
             autoComplete="username"
             autoCapitalize="none"
             spellCheck={false}
-            placeholder="Set a username"
+            placeholder={t('settings.usernamePlaceholder')}
             aria-invalid={errors.username ? true : undefined}
             onChange={(e) => {
               setForm({ ...form, username: usernameInput(e.target.value) });
@@ -144,18 +183,18 @@ function DetailsForm({ user, onSaved }: { user: User; onSaved: (user: User) => v
             }}
             style={inputStyle(Boolean(errors.username))}
           />
-          {errors.username && <span role="alert" style={errorText}>{errors.username}</span>}
+          {errors.username && <span role="alert" style={errorText}>{t(errors.username)}</span>}
         </label>
         <label style={fieldLabel}>
-          Email
-          <input name="email" value={user.email} readOnly title="Comes from your Google account" style={{ ...inputStyle(false), color: 'var(--color-portal-muted)' }} />
-          <span style={portalMuted}>Comes from your Google account and can't be changed here.</span>
+          {t('settings.email')}
+          <input name="email" value={user.email} readOnly title={t('settings.emailFromGoogle')} style={{ ...inputStyle(false), color: 'var(--color-portal-muted)' }} />
+          <span style={portalMuted}>{t('settings.emailHint')}</span>
         </label>
       </div>
-      {errors.form && <span role="alert" style={errorText}>{errors.form}</span>}
+      {errors.form && <span role="alert" style={errorText}>{t(errors.form)}</span>}
       <div style={{ marginTop: 6 }}>
         <button type="submit" className="eneba-btn-primary" disabled={!dirty || saving} style={{ width: 'auto', padding: '0 24px', opacity: !dirty || saving ? 0.6 : 1 }}>
-          {saving ? 'Saving…' : 'Save details'}
+          {t(saving ? 'settings.saving' : 'settings.save')}
         </button>
       </div>
     </form>

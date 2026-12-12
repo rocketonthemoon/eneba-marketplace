@@ -30,13 +30,13 @@ export function Providers({ children }: { children: ReactNode }) {
     <BrowserRouter>
       <AppProvider>
         <I18nProvider>
-        <AuthProvider>
-          <WishlistProvider>
-            <CartProvider>
-              <HeaderSlotsContext.Provider value={headerSlots}>{children}</HeaderSlotsContext.Provider>
-            </CartProvider>
-          </WishlistProvider>
-        </AuthProvider>
+          <AuthProvider>
+            <WishlistProvider>
+              <CartProvider>
+                <HeaderSlotsContext.Provider value={headerSlots}>{children}</HeaderSlotsContext.Provider>
+              </CartProvider>
+            </WishlistProvider>
+          </AuthProvider>
         </I18nProvider>
       </AppProvider>
     </BrowserRouter>

@@ -1,15 +1,18 @@
 import { useSyncExternalStore } from 'react';
+import type { MessageKey } from '../i18n/en';
+import { useI18n } from '../i18n/i18n';
 import { getColdStartPhase, retryNow, subscribeColdStart } from '../api/coldStart';
 
 const MESSAGES = {
-  retrying: 'Retrying…',
-  slow: 'Retrying…',
-  stopped: "We couldn't reach the server.",
-} as const;
+  retrying: 'coldStart.retrying',
+  slow: 'coldStart.retrying',
+  stopped: 'coldStart.stopped',
+} as const satisfies Record<string, MessageKey>;
 
 /** The cold-start banner of api-conventions.md §7, shown above every page. */
 export function ColdStartBanner() {
   const phase = useSyncExternalStore(subscribeColdStart, getColdStartPhase);
+  const { t } = useI18n();
   if (phase === 'idle') return null;
 
   return (
@@ -35,10 +38,10 @@ export function ColdStartBanner() {
       }}
     >
       {phase !== 'stopped' && <div className="eneba-spinner-ring" style={{ width: 16, height: 16, borderWidth: 3 }} />}
-      <span>{MESSAGES[phase]}</span>
+      <span>{t(MESSAGES[phase])}</span>
       {phase !== 'retrying' && (
         <button type="button" className="eneba-btn-primary" style={{ width: 'auto', height: 30, padding: '0 14px', fontSize: 12 }} onClick={retryNow}>
-          Retry Connection
+          {t('coldStart.retry')}
         </button>
       )}
     </div>

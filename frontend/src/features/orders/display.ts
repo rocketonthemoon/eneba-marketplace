@@ -2,21 +2,22 @@
 // functions, so the rules can be read and checked without a browser.
 
 import { ApiError, NETWORK_ERROR, TIMEOUT } from '@/shared/api/client';
+import type { MessageKey } from '@/shared/i18n/en';
 import type { OrderStatus } from '@/shared/types';
 
 export type BadgeTone = 'green' | 'yellow' | 'grey' | 'orange';
 
-/** The colored status badge of US-5.1. */
-export function statusBadge(status: OrderStatus): { label: string; tone: BadgeTone } {
+/** The colored status badge of US-5.1: its dictionary key and color. */
+export function statusBadge(status: OrderStatus): { label: MessageKey; tone: BadgeTone } {
   switch (status) {
     case 'COMPLETED':
-      return { label: 'Completed', tone: 'green' };
+      return { label: 'orders.status.COMPLETED', tone: 'green' };
     case 'PENDING':
-      return { label: 'Pending', tone: 'yellow' };
+      return { label: 'orders.status.PENDING', tone: 'yellow' };
     case 'EXPIRED':
-      return { label: 'Expired', tone: 'grey' };
+      return { label: 'orders.status.EXPIRED', tone: 'grey' };
     case 'NEEDS_FULFILLMENT':
-      return { label: 'Needs Fulfillment', tone: 'orange' };
+      return { label: 'orders.status.NEEDS_FULFILLMENT', tone: 'orange' };
     default: {
       const unknown: never = status;
       throw new Error(`unhandled order status: ${String(unknown)}`);
@@ -25,19 +26,17 @@ export function statusBadge(status: OrderStatus): { label: string; tone: BadgeTo
 }
 
 /**
- * Why an order has no Reveal Key button (edge case 6.4), or null when it
- * has one. The server refuses a reveal on these orders too.
+ * Why an order has no Reveal Key button (edge case 6.4), as a dictionary key,
+ * or null when it has one. The server refuses a reveal on these orders too.
  */
-export function noKeysReason(status: OrderStatus): string | null {
+export function noKeysReason(status: OrderStatus): MessageKey | null {
   switch (status) {
     case 'COMPLETED':
       return null;
     case 'PENDING':
-      return 'Waiting for your payment to be confirmed. Your keys appear here once it is.';
     case 'EXPIRED':
-      return 'This payment was not completed, so no keys were delivered.';
     case 'NEEDS_FULFILLMENT':
-      return "Payment received — we're preparing your keys by hand. They will appear here.";
+      return `orders.noKeys.${status}`;
     default: {
       const unknown: never = status;
       throw new Error(`unhandled order status: ${String(unknown)}`);
@@ -55,27 +54,20 @@ export function groupCode(code: string): string {
   return code.match(/.{1,5}/g)?.join('-') ?? code;
 }
 
-/** What to tell the buyer when a reveal fails. */
-export function revealErrorMessage(err: unknown): string {
+/** What to tell the buyer when a reveal fails: a dictionary key. */
+export function revealErrorMessage(err: unknown): MessageKey {
   if (err instanceof ApiError) {
     switch (err.code) {
       case 'ORDER_NOT_COMPLETED':
-        return "This order isn't completed yet, so its keys can't be shown.";
+        return 'orders.reveal.notCompleted';
       case 'ORDER_NOT_FOUND':
-        return "We couldn't find this order on your account.";
+        return 'orders.reveal.notFound';
       case 'RATE_LIMITED':
-        return "You've revealed a lot of keys in a short time. Wait a minute, then try again.";
+        return 'orders.reveal.rateLimited';
       case NETWORK_ERROR:
       case TIMEOUT:
-        return "We couldn't reach the server. Check your connection and try again.";
+        return 'orders.reveal.network';
     }
   }
-  return 'Something went wrong while revealing your key. Please try again.';
-}
-
-/** The order date as the list shows it, e.g. "12 Dec 2026". */
-export function orderDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return 'orders.reveal.failed';
 }

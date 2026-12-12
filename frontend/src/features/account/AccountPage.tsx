@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
+import { useI18n } from '@/shared/i18n/i18n';
 import { Link } from '@/shared/i18n/router';
+import { formatDate } from '@/shared/i18n/translate';
 import { displayName, initials, type User } from '@/shared/session/session';
 import { useApp } from '@/shared/state/AppContext';
 import { PortalLayout } from '@/shared/layout/PortalLayout';
 import { MaintenanceZone } from '@/shared/ui/MaintenanceZone';
 import { AccountError, AccountLoading, portalMuted } from './AccountStatus';
-import { joinedOn } from './profile';
 import { useAccount } from './useAccount';
 
 const cardHeader = { padding: '18px 24px', borderBottom: '1px solid var(--color-portal-divider)' } as const;
@@ -15,10 +16,11 @@ const textLink = { fontSize: 13, fontWeight: 800, color: '#4618AC', textDecorati
 /** /account (US-6.1): the buyer's profile at a glance, from GET /api/account. */
 export function AccountOverviewPage() {
   const { account, retry } = useAccount();
+  const { t } = useI18n();
 
   return (
-    <PortalLayout breadcrumb="My account › Overview">
-      <h1 className="eneba-portal-h1">OVERVIEW</h1>
+    <PortalLayout breadcrumb={t('account.breadcrumb')}>
+      <h1 className="eneba-portal-h1">{t('account.overview')}</h1>
       {account.kind === 'loading' && <AccountLoading />}
       {account.kind === 'error' && <AccountError onRetry={retry} />}
       {account.kind === 'ready' && (
@@ -30,11 +32,11 @@ export function AccountOverviewPage() {
           <div className="eneba-sidebar-col" style={{ width: 360, flexShrink: 0 }}>
             <div className="eneba-portal-card">
               <div style={cardHeader}>
-                <span style={cardTitle}>ORDERS</span>
+                <span style={cardTitle}>{t('account.orders')}</span>
               </div>
               <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <span style={portalMuted}>Your purchases and their keys, newest first.</span>
-                <Link to="/orders" style={textLink}>View my orders &rarr;</Link>
+                <span style={portalMuted}>{t('account.ordersHint')}</span>
+                <Link to="/orders" style={textLink}>{t('account.viewOrders')}</Link>
               </div>
             </div>
           </div>
@@ -79,11 +81,12 @@ function ProfileRow({ label, children }: { label: string; children: ReactNode })
 }
 
 function ProfileCard({ user }: { user: User }) {
-  const joined = joinedOn(user.createdAt);
+  const { lang, t } = useI18n();
+  const joined = formatDate(user.createdAt, lang);
   return (
     <div className="eneba-portal-card" data-testid="profile-card">
       <div style={cardHeader}>
-        <span style={cardTitle}>PROFILE</span>
+        <span style={cardTitle}>{t('account.profile')}</span>
       </div>
       <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--color-portal-divider)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
@@ -92,13 +95,13 @@ function ProfileCard({ user }: { user: User }) {
             {user.fullName || displayName(user)}
           </span>
         </div>
-        <Link to="/settings?tab=details" style={textLink}>Edit details</Link>
+        <Link to="/settings?tab=details" style={textLink}>{t('account.editDetails')}</Link>
       </div>
-      <ProfileRow label="Username">
-        {user.username ?? <Link to="/settings?tab=details" style={textLink}>Set a username</Link>}
+      <ProfileRow label={t('account.username')}>
+        {user.username ?? <Link to="/settings?tab=details" style={textLink}>{t('account.setUsername')}</Link>}
       </ProfileRow>
-      <ProfileRow label="Email">{user.email}</ProfileRow>
-      {joined && <ProfileRow label="Member since">{joined}</ProfileRow>}
+      <ProfileRow label={t('account.email')}>{user.email}</ProfileRow>
+      {joined && <ProfileRow label={t('account.memberSince')}>{joined}</ProfileRow>}
     </div>
   );
 }

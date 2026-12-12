@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@/shared/i18n/router';
+import { useI18n } from '@/shared/i18n/i18n';
+import { formatDate, pluralForm } from '@/shared/i18n/translate';
 import { PortalLayout } from '@/shared/layout/PortalLayout';
 import { formatCents } from '@/shared/money/money';
 import type { OrderStatus } from '@/shared/types';
 import { getOrderDetail, listOrders, revealKeys } from './api';
-import { noKeysReason, orderDate, revealErrorMessage, statusBadge, type BadgeTone } from './display';
+import type { MessageKey } from '@/shared/i18n/en';
+import { noKeysReason, revealErrorMessage, statusBadge, type BadgeTone } from './display';
 import { RevealedKeys } from './RevealedKeys';
 import type { OrderDetail, OrderLine, OrderSummary, Reveal } from './types';
 
@@ -35,6 +38,7 @@ const outlineButton = {
 /** The /orders page (US-5.1): the buyer's orders, newest first. */
 export function OrdersPage() {
   const [list, setList] = useState<ListState>({ kind: 'loading' });
+  const { t } = useI18n();
   const [reload, setReload] = useState(0);
   const moreController = useRef<AbortController | null>(null);
 
@@ -76,30 +80,30 @@ export function OrdersPage() {
   };
 
   return (
-    <PortalLayout breadcrumb="Orders">
+    <PortalLayout breadcrumb={t('portal.orders')}>
       <div className="eneba-portal-card" style={{ padding: 20, marginBottom: 18 }}>
-        <h1 style={{ fontSize: 20, fontWeight: 800, color: 'var(--color-portal-text)', margin: 0 }}>Orders &amp; keys</h1>
-        <div style={muted}>Your purchases, newest first. Open an order to reveal its keys.</div>
+        <h1 style={{ fontSize: 20, fontWeight: 800, color: 'var(--color-portal-text)', margin: 0 }}>{t('orders.title')}</h1>
+        <div style={muted}>{t('orders.hint')}</div>
       </div>
 
       {list.kind === 'loading' && (
         <div className="eneba-portal-card" style={{ padding: 20 }} aria-busy="true">
-          <span style={muted}>Loading your orders…</span>
+          <span style={muted}>{t('orders.loading')}</span>
         </div>
       )}
 
       {list.kind === 'error' && (
         <div className="eneba-portal-card" role="alert" style={{ padding: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <span style={{ fontSize: 14, color: 'var(--color-portal-text)' }}>We couldn't load your orders.</span>
-          <button type="button" style={outlineButton} onClick={retry}>Try again</button>
+          <span style={{ fontSize: 14, color: 'var(--color-portal-text)' }}>{t('orders.loadFailed')}</span>
+          <button type="button" style={outlineButton} onClick={retry}>{t('common.tryAgain')}</button>
         </div>
       )}
 
       {list.kind === 'ready' && list.orders.length === 0 && (
         <div className="eneba-portal-card" style={{ padding: 28, textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center' }}>
-          <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--color-portal-text)' }}>No orders yet</span>
-          <span style={muted}>Keys you buy will show up here.</span>
-          <Link to="/store" className="eneba-btn-primary" style={{ width: 180, height: 40 }}>Browse the store</Link>
+          <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--color-portal-text)' }}>{t('orders.empty')}</span>
+          <span style={muted}>{t('orders.emptyHint')}</span>
+          <Link to="/store" className="eneba-btn-primary" style={{ width: 180, height: 40 }}>{t('wishlist.browse')}</Link>
         </div>
       )}
 
@@ -111,9 +115,9 @@ export function OrdersPage() {
           {list.hasMore && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
               <button type="button" style={outlineButton} disabled={list.more === 'loading'} onClick={loadMore}>
-                {list.more === 'loading' ? 'Loading…' : 'Load more orders'}
+                {t(list.more === 'loading' ? 'common.loading' : 'orders.loadMore')}
               </button>
-              {list.more === 'error' && <span role="alert" style={muted}>We couldn't load more orders. Try again.</span>}
+              {list.more === 'error' && <span role="alert" style={muted}>{t('orders.loadMoreFailed')}</span>}
             </div>
           )}
         </div>
@@ -123,11 +127,12 @@ export function OrdersPage() {
 }
 
 function StatusBadge({ status }: { status: OrderStatus }) {
+  const { t } = useI18n();
   const { label, tone } = statusBadge(status);
   const colors = BADGE_COLORS[tone];
   return (
     <span data-testid="status-badge" style={{ backgroundColor: colors.bg, color: colors.fg, fontSize: 11, fontWeight: 800, padding: '4px 10px' }}>
-      {label}
+      {t(label)}
     </span>
   );
 }
@@ -137,6 +142,7 @@ type DetailState = { kind: 'closed' } | { kind: 'loading' } | { kind: 'error' } 
 /** One order; opening it loads its lines (US-5.1). */
 function OrderCard({ order }: { order: OrderSummary }) {
   const [open, setOpen] = useState(false);
+  const { lang, t } = useI18n();
   const [detail, setDetail] = useState<DetailState>({ kind: 'closed' });
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
@@ -160,7 +166,7 @@ function OrderCard({ order }: { order: OrderSummary }) {
     if (next && (detail.kind === 'closed' || detail.kind === 'error')) load();
   };
 
-  const keys = order.itemCount === 1 ? '1 key' : `${order.itemCount} keys`;
+  const keys = t(`orders.keys.${pluralForm(lang, order.itemCount)}` as const, { count: order.itemCount });
   return (
     <div className="eneba-portal-card" data-testid="order-card" style={{ padding: 18 }}>
       <button
@@ -170,9 +176,9 @@ function OrderCard({ order }: { order: OrderSummary }) {
         style={{ all: 'unset', cursor: 'pointer', display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}
       >
         <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--color-portal-text)' }}>Order {order.orderNumber}</span>
+          <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--color-portal-text)' }}>{t('orders.order', { number: order.orderNumber })}</span>
           <span style={muted}>
-            {orderDate(order.createdAt)} · {keys}
+            {formatDate(order.createdAt, lang)} · {keys}
           </span>
         </span>
         <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -184,11 +190,11 @@ function OrderCard({ order }: { order: OrderSummary }) {
 
       {open && (
         <div style={{ borderTop: '1px solid var(--color-portal-border)', marginTop: 14, paddingTop: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {detail.kind === 'loading' && <span style={muted}>Loading the order…</span>}
+          {detail.kind === 'loading' && <span style={muted}>{t('orders.loadingOrder')}</span>}
           {detail.kind === 'error' && (
             <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <span style={{ fontSize: 13, color: 'var(--color-portal-text)' }}>We couldn't load this order.</span>
-              <button type="button" style={outlineButton} onClick={load}>Try again</button>
+              <span style={{ fontSize: 13, color: 'var(--color-portal-text)' }}>{t('orders.orderFailed')}</span>
+              <button type="button" style={outlineButton} onClick={load}>{t('common.tryAgain')}</button>
             </div>
           )}
           {detail.kind === 'ready' && <OrderLines order={detail.order} />}
@@ -199,12 +205,13 @@ function OrderCard({ order }: { order: OrderSummary }) {
 }
 
 function OrderLines({ order }: { order: OrderDetail }) {
+  const { t } = useI18n();
   const reason = noKeysReason(order.status);
   return (
     <>
       {reason && (
         <div data-testid="no-keys-reason" style={{ fontSize: 13, color: 'var(--color-portal-text)', backgroundColor: '#F9FAFB', border: '1px solid var(--color-portal-border)', padding: '10px 14px' }}>
-          {reason}
+          {t(reason)}
         </div>
       )}
       {order.items.map((line) => (
@@ -214,7 +221,7 @@ function OrderLines({ order }: { order: OrderDetail }) {
   );
 }
 
-type RevealState = { kind: 'hidden' } | { kind: 'revealing' } | { kind: 'shown'; reveal: Reveal } | { kind: 'error'; message: string };
+type RevealState = { kind: 'hidden' } | { kind: 'revealing' } | { kind: 'shown'; reveal: Reveal } | { kind: 'error'; message: MessageKey };
 
 /**
  * One line, with its Reveal Key button on a completed order (US-5.2). The
@@ -222,6 +229,7 @@ type RevealState = { kind: 'hidden' } | { kind: 'revealing' } | { kind: 'shown';
  */
 function LineRow({ order, line, canReveal }: { order: OrderDetail; line: OrderLine; canReveal: boolean }) {
   const [reveal, setReveal] = useState<RevealState>({ kind: 'hidden' });
+  const { t } = useI18n();
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -262,13 +270,13 @@ function LineRow({ order, line, canReveal }: { order: OrderDetail; line: OrderLi
             disabled={reveal.kind === 'revealing'}
             onClick={doReveal}
           >
-            {reveal.kind === 'revealing' ? 'Revealing…' : 'Reveal Key'}
+            {t(reveal.kind === 'revealing' ? 'orders.revealing' : 'orders.reveal')}
           </button>
         )}
       </div>
       {reveal.kind === 'error' && (
         <span role="alert" style={{ marginTop: 8, fontSize: 13, fontWeight: 700, color: '#B91C1C' }}>
-          {reveal.message}
+          {t(reveal.message)}
         </span>
       )}
       {reveal.kind === 'shown' && <RevealedKeys reveal={reveal.reveal} />}

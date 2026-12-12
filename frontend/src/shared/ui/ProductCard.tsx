@@ -92,7 +92,7 @@ export function ProductCard({ product, large = false, heart }: { product: Produc
               {outOfStock ? t('card.outOfStock') : t('card.addToCart')}
             </button>
             <button type="button" className="eneba-btn-outline eneba-btn-outline--full" style={{ height: 36, fontSize: 14 }} onClick={open}>
-              View product
+              {t('card.view')}
             </button>
           </div>
         </div>
