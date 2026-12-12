@@ -11,6 +11,7 @@
   - Replays: different body → `422 IDEMPOTENCY_KEY_REUSED`; same body → `200` with the same URL, a provider retry when the URL is missing, `409 ORDER_ALREADY_FINALIZED { orderId, status }` when finished or past `expires_at` (expired on the spot); parallel first requests → one order, never 500 (`23505` is caught and replayed).
 - `payment`: `CheckoutRequest.ExpiresAt` is set by orders to `expires_at + 31 min`, so every attempt for one order sends Stripe the same request. The fake Stripe server now refuses a reused idempotency key with different parameters, as Stripe does.
 - Config: `PAYMENT_WEBHOOK_SECRET` (required) and `STRIPE_SECRET_KEY` (required with `stripe`, must be a test-mode key) ([operations.md §1](../specification/operations.md)); `.env.example` and `render.yaml` list them. `cmd/api` builds the provider and mounts checkout.
+- `httpserver`: checkout's request deadline is 25 s instead of 15 s ([api-conventions.md §8](../specification/api-conventions.md)); checkout is limited to 10 / minute / user (§5).
 - Spec: [orders.md](../specification/orders.md) §2 and §4, and every file that repeats the sweeper rule, for the session end below.
 
 ## Why
@@ -26,14 +27,16 @@ Buyers can start paying: keys are reserved for 15 minutes and the browser gets a
 | Request hash | SHA-256 of the parsed request re-encoded as JSON, so whitespace or key order don't count as a different cart |
 | Non-retryable provider error (for example 400) | Same compensating step as an outage, then `500 INTERNAL` with an alert log |
 | Waiver version | `eu-digital-waiver-v1` |
+| Provider call after a disconnect | Runs to the end with `context.WithoutCancel` (10 s provider timeout, 5 s for the database writes after it), so a closed browser never leaves keys reserved without a URL |
+| Product renamed between a crash and the retry | The provider refuses the changed request; the order is released and the buyer gets `500` (rare: needs a crash and a rename inside 15 min) |
 | Test-mode Stripe key | `STRIPE_SECRET_KEY` must start with `sk_test_` or `rk_test_` (operations.md: test-mode only in the MVP) |
 
 ## Steps
 - [x] Save this plan
-- [ ] `payment`: `ExpiresAt` on the request; fake Stripe refuses a changed replay (tests first)
-- [ ] Config: the two payment variables (tests first)
-- [ ] Checkout tests first (race for the last key, replays, parallel first requests, 422, 400s, 404, 409s, 51 lines, provider down), then the code
-- [ ] Wire `cmd/api`; spec updates for the session end
+- [x] `payment`: `ExpiresAt` on the request; fake Stripe refuses a changed replay (tests first)
+- [x] Config: the two payment variables (tests first)
+- [x] Checkout tests first (race for the last key, replays, parallel first requests, 422, 400s, 404, 409s, 51 lines, provider down), then the code
+- [x] Wire `cmd/api`; spec updates for the session end
 - [ ] Checks, security reviews, spec-compliance review
 - [ ] Push, open the PR, changelog, watch CI, merge
 

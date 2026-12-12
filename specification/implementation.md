@@ -277,7 +277,7 @@ PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result
 | **Goal** | Release abandoned reservations and catch payments whose webhook never came |
 | **Main files** | `backend/internal/orders` (sweeper), `backend/cmd/api` (start-up wiring) |
 | **Covers** | US-4.5, [orders.md §2, §4](./orders.md) (provider check, one transaction per order, startup run, advisory lock, session and webhook cleanup); edge cases 5.3, 5.7d |
-| **Tests first** | Expired order with an open session → session expired at the provider, keys released; paid session with no webhook → `COMPLETED`; provider down → skipped, then expired after `expires_at + 17 min`; two sweepers at once → one runs; old sessions and webhook rows deleted |
+| **Tests first** | Expired order with an open session → session expired at the provider, keys released; paid session with no webhook → `COMPLETED`; provider down → skipped, then expired after `expires_at + 32 min`; two sweepers at once → one runs; old sessions and webhook rows deleted |
 | **Depends on** | 13 |
 | **Done when** | An abandoned mock checkout frees its keys within a minute of expiry, including right after a restart |
 
