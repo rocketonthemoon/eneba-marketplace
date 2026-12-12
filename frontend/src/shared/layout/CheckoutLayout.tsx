@@ -1,14 +1,16 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/shared/i18n/router';
 import { useApp } from '../state/AppContext';
+import { useI18n } from '../i18n/i18n';
 import { EnebaLogo, EnebaMark } from '../ui/EnebaIcons';
 
 export function CheckoutLayout({ step, children }: { step: 1 | 2 | 3; children: React.ReactNode }) {
-  const { user, setLocaleModalOpen } = useApp();
+  const { setLocaleModalOpen } = useApp();
+  const { lang, t } = useI18n();
   const steps = [
-    { num: 1, label: 'Cart' },
-    { num: 2, label: 'Payment' },
-    { num: 3, label: 'Get your product' },
+    { num: 1, label: t('checkout.step.cart') },
+    { num: 2, label: t('checkout.step.payment') },
+    { num: 3, label: t('checkout.step.product') },
   ];
 
   return (
@@ -42,7 +44,7 @@ export function CheckoutLayout({ step, children }: { step: 1 | 2 | 3; children: 
           </div>
 
           <span className="eneba-mobile-only" style={{ fontSize: 12, fontWeight: 800, color: 'var(--color-teal-bright)' }}>
-            Step {step} of 3
+            {t('checkout.stepOf', { step })}
           </span>
 
           <button
@@ -52,7 +54,7 @@ export function CheckoutLayout({ step, children }: { step: 1 | 2 | 3; children: 
             style={{ alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, background: 'transparent', border: 'none', color: '#fff' }}
           >
             <img src="/assets/0d979506.svg" alt="LT" style={{ width: 16, height: 12, borderRadius: 999 }} />
-            <span>{user.language} | {user.currency}</span>
+            <span>{t('header.localeShort', { language: t(lang === 'lt' ? 'language.lt' : 'language.en') })}</span>
           </button>
         </div>
       </header>
@@ -60,8 +62,8 @@ export function CheckoutLayout({ step, children }: { step: 1 | 2 | 3; children: 
       <main style={{ flex: 1, width: '100%' }}>{children}</main>
 
       <footer className="eneba-footer" style={{ padding: '24px 20px', textAlign: 'center', gap: 6 }}>
-        <span style={{ fontSize: 13, fontWeight: 800 }}>Shopping on Eneba is risk-free &amp; easy!</span>
-        <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Copyright © 2026 Eneba. All Rights Reserved.</span>
+        <span style={{ fontSize: 13, fontWeight: 800 }}>{t('checkout.riskFree')}</span>
+        <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>{t('checkout.copyright', { year: new Date().getFullYear() })}</span>
       </footer>
     </div>
   );

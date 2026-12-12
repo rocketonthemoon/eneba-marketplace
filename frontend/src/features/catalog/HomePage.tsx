@@ -1,5 +1,7 @@
 import { useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from '@/shared/i18n/router';
+import { useI18n } from '@/shared/i18n/i18n';
+import { nameOf } from '@/shared/i18n/named';
 import { GENRES, QUICK_CATEGORIES } from './navigation';
 import { HeroStrip } from './HeroStrip';
 import { StoreHeader } from '../../shared/layout/Header';
@@ -9,6 +11,7 @@ import { GenreIcon, QuickCategoryIcon } from '../../shared/ui/EnebaIcons';
 
 export function HomePage() {
   const navigate = useNavigate();
+  const { t } = useI18n();
   const qcatScrollRef = useRef<HTMLDivElement>(null);
 
   const scrollQuickCats = (delta: number) => {
@@ -39,7 +42,7 @@ export function HomePage() {
         >
           <button
             type="button"
-            aria-label="Scroll categories left"
+            aria-label={t('home.scrollLeft')}
             onClick={() => scrollQuickCats(-220)}
             className="eneba-icon-btn"
             style={{ width: 28, height: 28, color: 'var(--color-text-muted)', flexShrink: 0 }}
@@ -62,14 +65,14 @@ export function HomePage() {
                 onClick={() => navigate(cat.path)}
               >
                 <QuickCategoryIcon id={cat.id} size={28} />
-                <span>{cat.label}</span>
+                <span>{nameOf(cat, t)}</span>
               </button>
             ))}
           </div>
 
           <button
             type="button"
-            aria-label="Scroll categories right"
+            aria-label={t('home.scrollRight')}
             onClick={() => scrollQuickCats(220)}
             className="eneba-icon-btn"
             style={{ width: 28, height: 28, color: 'var(--color-text)', flexShrink: 0 }}
@@ -86,7 +89,7 @@ export function HomePage() {
           style={{ width: '100%', padding: '16px 20px 20px 20px', flexDirection: 'column', gap: 12, backgroundColor: 'var(--color-bg-primary)' }}
         >
           <h2 style={{ fontSize: 'var(--fs-22)', fontWeight: 800, lineHeight: '26px', margin: 0, color: 'var(--color-text)' }}>
-            Popular gift cards
+            {t('home.popularGiftCards')}
           </h2>
           <div style={{ display: 'flex', gap: 10, width: '100%' }}>
             <Link
@@ -114,15 +117,15 @@ export function HomePage() {
         </section>
       </section>
 
-      <ProductRow title="Popular right now" query="sort=popular" seeAll="/store?sort=popular" />
-      <ProductRow title="Top games" query="type=game&sort=popular" seeAll="/store?type=game&sort=popular" alt />
-      <ProductRow title="Gift Cards" query="type=giftcard,egift" seeAll="/store?type=giftcard,egift" />
+      <ProductRow title="home.popularNow" query="sort=popular" seeAll="/store?sort=popular" />
+      <ProductRow title="home.topGames" query="type=game&sort=popular" seeAll="/store?type=game&sort=popular" alt />
+      <ProductRow title="home.giftCards" query="type=giftcard,egift" seeAll="/store?type=giftcard,egift" />
 
       {/* Categories / Genres Grid (Desktop: 7x 154x140 tiles with 20px gap filling 1200px) */}
       <section className="eneba-section">
         <div className="eneba-container">
           <div className="eneba-section-title-row">
-            <h2 className="eneba-section-title" style={{ margin: 0 }}>Categories</h2>
+            <h2 className="eneba-section-title" style={{ margin: 0 }}>{t('home.categories')}</h2>
           </div>
           <div style={{ display: 'flex', gap: 14, justifyContent: 'space-between', flexWrap: 'wrap' }}>
             {GENRES.map((genre) => (
@@ -134,7 +137,7 @@ export function HomePage() {
                 onClick={() => navigate(`/store?genre=${encodeURIComponent(genre.genre)}`)}
               >
                 <GenreIcon id={genre.id} size={42} />
-                <span style={{ fontSize: 13, fontWeight: 800, lineHeight: '14px' }}>{genre.label}</span>
+                <span style={{ fontSize: 13, fontWeight: 800, lineHeight: '14px' }}>{t(genre.label)}</span>
               </button>
             ))}
           </div>

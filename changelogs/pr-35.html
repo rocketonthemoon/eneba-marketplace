@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #35 — English and Lithuanian, with the language in the URL</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #35 — English and Lithuanian, with the language in the URL</h1>
+  <p class="meta">2026-12-12 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/35">GitHub PR #35</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-35.md"><code>pr-plans/pr-35.md</code></a> · Roadmap PR 18c · <span class="pill">frontend</span> <span class="pill">docs</span></p>
+
+  <h2>Why</h2>
+  <p>US-6.3 and edge case 7.2: a buyer can use the whole MVP in Lithuanian, the choice is saved on the account, and messages chosen from API error codes show in the buyer's language. The user also asked for the language to be in the URL, so a shared link opens in the language it was seen in.</p>
+
+  <h2>What changed</h2>
+  <ul>
+    <li><strong>The language is in the URL:</strong> every page lives under <code>/en/…</code> or <code>/lt/…</code>.
+      <ul>
+        <li>A path with no prefix (an old bookmark, the Google sign-in return, the payment page's return) gets one: the account's language if signed in, else this browser's last choice, else English.</li>
+        <li>Switching swaps the prefix in place (<code>/en/cart</code> → <code>/lt/cart</code>), keeping the query string, with no reload.</li>
+        <li>Small wrappers around the router's <code>Link</code>, <code>Navigate</code>, <code>useNavigate</code> and <code>useLocation</code> add and strip the prefix, so pages still link to plain app paths.</li>
+      </ul>
+    </li>
+    <li><strong>Dictionaries:</strong> <code>shared/i18n/en.ts</code> and <code>lt.ts</code>, about 400 keys. The compiler refuses a missing or extra key, and <code>t(key, params)</code> fills <code>{name}</code> placeholders. No new dependency.</li>
+    <li><strong>Where to switch:</strong> the header's language menu (now real) and a new Language selector in Settings › My Details. Signed in, the choice is saved with <code>PATCH /api/account</code>; if that fails, a toast says so and the page keeps the new language.</li>
+    <li><strong>Error codes to text:</strong> the pure functions that pick a message from an API code now return a dictionary key: login errors, checkout outcomes, cart and wishlist toasts, reveal errors, order statuses and My Details field errors.</li>
+    <li><strong>Every MVP screen translated:</strong> header, footer, menus, search, product cards, home, store and filters, product page, wishlist, cart, checkout, confirmation, orders and keys, account, settings, login, the modals and banners.</li>
+    <li><strong>Dates and plurals:</strong> dates follow the language ("5 March 2026" / "2026 m. kovo 5 d."); counts use <code>Intl.PluralRules</code> (1 raktas, 2 raktai, 10 raktų). <code>&lt;html lang&gt;</code> follows the language.</li>
+    <li><strong>AppContext:</strong> the prototype language state (<code>user</code>, <code>updateUserProfile</code>, <code>triggerBriefReload</code>) is gone.</li>
+    <li><strong>Specs:</strong> US-6.3 (the language in the URL), api-conventions §6, the account diagrams, project-structure and implementation.md.</li>
+  </ul>
+
+  <h2>Opening a page</h2>
+  <div class="mermaid">
+flowchart TD
+    open([Buyer opens a link]) --> has{Path starts with /en or /lt?}
+    has -- yes --> show[Show the page in that language<br/>and remember it in this browser]
+    has -- no --> signed{Signed in?}
+    signed -- yes --> acct[Use the account's language]
+    signed -- no --> pref[Use this browser's last language,<br/>else English]
+    acct --> redirect[Replace the URL with /lang + path]
+    pref --> redirect
+    redirect --> show
+  </div>
+
+  <h2>Switching language</h2>
+  <div class="mermaid">
+sequenceDiagram
+    actor Buyer
+    participant SPA as React SPA
+    participant API as Go API
+    Buyer->>SPA: Picks Lietuvių
+    SPA->>SPA: /en/cart → /lt/cart (replace, no reload)
+    alt signed in
+      SPA->>API: PATCH /api/account { language: "lt" }
+      API-->>SPA: 200 user
+      Note over SPA: on failure: toast, the page stays in Lithuanian
+    end
+  </div>
+
+  <h2>Choices</h2>
+  <table>
+    <tr><th>Question</th><th>Decision</th></tr>
+    <tr><td>i18n library</td><td>None: a typed dictionary and <code>t()</code></td></tr>
+    <tr><td>Where the language lives</td><td>The URL prefix <code>/en</code> or <code>/lt</code> (user's choice)</td></tr>
+    <tr><td>Signed out</td><td>Kept in this browser; after sign-in a path without a prefix uses the account's language</td></tr>
+    <tr><td>Money</td><td>Unchanged (<code>€39.99</code>) in both languages</td></tr>
+    <tr><td>Product text</td><td>Not translated: catalogue data in one language</td></tr>
+    <tr><td>Deferred pages (wallet, Enebium) and the view-only Settings tabs</td><td>Stay English</td></tr>
+  </table>
+
+  <h2>Limits and the upgrade path</h2>
+  <ul>
+    <li>The dictionaries ship in the main bundle (both languages, a few KB gzipped). With many more languages, load each dictionary on demand.</li>
+    <li>Product titles and descriptions are in one language. If they need translating, the scalable path is a translation table: one row per product and language, falling back to English. That is a schema change and needs its own approval.</li>
+    <li>The Lithuanian text was written here; a native speaker should review <code>lt.ts</code> before launch.</li>
+  </ul>
+
+  <h2>Screenshots</h2>
+  <figure class="shot"><img src="screenshots/pr-35/01-home-en.png" alt="A fresh browser opens / as /en: English"><figcaption>1. A fresh browser opens / as /en: English</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-35/02-language-modal.png" alt="The header language menu: Lithuania and EUR are fixed, the language is a choice"><figcaption>2. The header language menu: Lithuania and EUR are fixed, the language is a choice</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-35/03-home-lt.png" alt="After Save: the same page at /lt, in Lithuanian, with no reload"><figcaption>3. After Save: the same page at /lt, in Lithuanian, with no reload</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-35/04-store-lt.png" alt="An old link /store?type=game opens /lt/store?type=game: this browser last used Lithuanian"><figcaption>4. An old link /store?type=game opens /lt/store?type=game: this browser last used Lithuanian</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-35/05-product-lt.png" alt="Links keep the language: the product page at /lt/product/…"><figcaption>5. Links keep the language: the product page at /lt/product/…</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-35/06-sign-in-prompt-lt.png" alt="Signed out, Buy now asks to sign in, in Lithuanian"><figcaption>6. Signed out, Buy now asks to sign in, in Lithuanian</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-35/07-login-error-lt.png" alt="The login error code oauth_failed shown in Lithuanian (edge case 7.2)"><figcaption>7. The login error code oauth_failed shown in Lithuanian (edge case 7.2)</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-35/08-home-lt-mobile.png" alt="Phone, Lithuanian"><figcaption>8. Phone, Lithuanian</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-35/09-settings-language-lt.png" alt="Settings › My Details has a Language selector: it switches at once and saves users.language"><figcaption>9. Settings › My Details has a Language selector: it switches at once and saves users.language</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-35/10-settings-error-lt.png" alt="409 USERNAME_TAKEN shown in Lithuanian under the field"><figcaption>10. 409 USERNAME_TAKEN shown in Lithuanian under the field</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-35/11-account-lt.png" alt="The account page opens in the account language; the join date reads &quot;2026 m. kovo 5 d.&quot;"><figcaption>11. The account page opens in the account language; the join date reads &quot;2026 m. kovo 5 d.&quot;</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-35/12-language-save-failed.png" alt="The save fails: the page keeps the new language and a toast says it was not saved"><figcaption>12. The save fails: the page keeps the new language and a toast says it was not saved</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-35/13-cart-lt.png" alt="Cart in Lithuanian"><figcaption>13. Cart in Lithuanian</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-35/14-checkout-lt.png" alt="Checkout in Lithuanian at /lt/checkout, including the withdrawal waiver"><figcaption>14. Checkout in Lithuanian at /lt/checkout, including the withdrawal waiver</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-35/15-orders-lt.png" alt="Orders and keys in Lithuanian: status, date, plural forms, Reveal and Copy. Activation steps are catalogue data and stay as stored"><figcaption>15. Orders and keys in Lithuanian: status, date, plural forms, Reveal and Copy. Activation steps are catalogue data and stay as stored</figcaption></figure>
+
+  <h2>Checks</h2>
+  <ul>
+    <li>Pure functions tested first, seen failing, then passing (22 of 22): placeholders, the key fallback, the starting language, dates, Lithuanian plural forms, the URL prefix helpers, and the My Details error keys.</li>
+    <li>Browser run: 26 of 26 checks pass. They cover the /en and /lt redirects, switching from the header and from Settings, the saved account language, the failed save, links and guarded pages keeping the language, and every main screen in Lithuanian.</li>
+    <li>Frontend lint, <code>tsc</code> and build; golangci-lint; <code>go test -race ./...</code>; Gitleaks, Trivy and Hadolint: all clean.</li>
+    <li>Security reviews (built-in and Sentry): no findings.</li>
+    <li>Spec-compliance review: PASS. Its follow-ups were applied: US-6.3 and the account flow show the failed save and the unknown-prefix case, the <code>shared/state</code> note says what stays, and the mobile menu says "Sign out" as US-1.x does.</li>
+  </ul>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>

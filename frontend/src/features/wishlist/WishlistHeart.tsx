@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useI18n } from '@/shared/i18n/i18n';
 import { useSession } from '@/shared/session/session';
 import { HeartIcon } from '@/shared/ui/EnebaIcons';
 import { SignInPrompt } from '@/shared/ui/SignInPrompt';
@@ -15,6 +16,7 @@ export function WishlistHeart({ productId, title, layout }: { productId: string;
   const { state } = useSession();
   const { ids, toggle } = useWishlist();
   const [prompt, setPrompt] = useState(false);
+  const { t } = useI18n();
   const saved = ids.has(productId);
   const label = saved ? `Remove ${title} from wishlist` : `Save ${title} to wishlist`;
 
@@ -55,8 +57,8 @@ export function WishlistHeart({ productId, title, layout }: { productId: string;
       </button>
       {prompt && (
         <SignInPrompt
-          title="Sign in to save your wishlist"
-          message="Your wishlist is kept with your account. Sign in and you'll come straight back here."
+          title={t('wishlist.signInTitle')}
+          message={t('wishlist.signInMessage')}
           onClose={() => setPrompt(false)}
         />
       )}

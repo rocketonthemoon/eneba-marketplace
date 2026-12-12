@@ -1,5 +1,7 @@
 // Where to send the buyer after sign-in (US-1.4). Pure functions.
 
+import type { MessageKey } from '@/shared/i18n/en';
+
 /**
  * Keeps only a same-site path, like the backend's safeReturnPath: it must
  * start with one "/", not "//" or "/\", and hold no control characters or
@@ -17,19 +19,21 @@ export function safeReturnPath(path: string | null | undefined): string {
 /** The login page that comes back to `from` after sign-in. */
 export function loginPath(from: string): string {
   const back = safeReturnPath(from);
-  if (back === '/' || back.startsWith('/login')) return '/login';
+  // Coming back to the home page or the login page itself needs no return_to.
+  const inApp = back.replace(/^\/(en|lt)(?=\/|\?|#|$)/, '') || '/';
+  if (inApp === '/' || inApp.startsWith('/login')) return '/login';
   return `/login?return_to=${encodeURIComponent(back)}`;
 }
 
-/** Codes the backend puts in /login?error= (US-1.1 edge cases). */
-export const LOGIN_ERRORS: Record<string, string> = {
-  try_again: 'Your sign-in took too long or was started in another tab. Please try again.',
-  oauth_failed: "We couldn't sign you in with Google. Please try again.",
-  account_suspended: 'This account is suspended. Contact support if you think this is a mistake.',
-};
+/** Codes the backend puts in /login?error= (US-1.1 edge cases), and the message key for each. */
+export const LOGIN_ERRORS = {
+  try_again: 'login.error.try_again',
+  oauth_failed: 'login.error.oauth_failed',
+  account_suspended: 'login.error.account_suspended',
+} as const satisfies Record<string, MessageKey>;
 
-/** The message for an error code, or null for no or unknown code. */
-export function loginErrorMessage(code: string | null): string | null {
+/** The message key for an error code, or null for no or unknown code. */
+export function loginErrorKey(code: string | null): MessageKey | null {
   if (!code || !Object.hasOwn(LOGIN_ERRORS, code)) return null;
-  return LOGIN_ERRORS[code];
+  return LOGIN_ERRORS[code as keyof typeof LOGIN_ERRORS];
 }

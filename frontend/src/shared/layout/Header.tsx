@@ -1,6 +1,7 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from '@/shared/i18n/router';
 import { useCart } from '../cart/cart';
 import { formatCents } from '../money/money';
+import { useI18n } from '../i18n/i18n';
 import { displayName, initials, useSession } from '../session/session';
 import { useApp } from '../state/AppContext';
 import { CategorySidePanel } from './CategorySidePanel';
@@ -23,7 +24,6 @@ import {
 export function StoreHeader() {
   const navigate = useNavigate();
   const {
-    user,
     topupBalance,
     bonusBalance,
     isHeaderLoading,
@@ -38,6 +38,7 @@ export function StoreHeader() {
   const { lines: cart, count: cartCount, remove: removeFromCart } = useCart();
   const { Search } = useHeaderSlots();
   const { state: auth, signOut } = useSession();
+  const { lang, t } = useI18n();
   const me = auth.status === 'signedIn' ? auth.user : null;
   const handleSignOut = () => {
     setAvatarMenuOpen(false);
@@ -52,7 +53,7 @@ export function StoreHeader() {
       <header className="eneba-header eneba-desktop-only" style={{ position: 'relative', zIndex: 40 }}>
         <div className="eneba-header-top">
           <div style={{ display: 'flex', alignItems: 'center', gap: 28, flex: 1 }}>
-            <Link to="/" aria-label="Eneba Home" style={{ display: 'flex', alignItems: 'center', textDecoration: 'none', flexShrink: 0 }}>
+            <Link to="/" aria-label={t('header.home')} style={{ display: 'flex', alignItems: 'center', textDecoration: 'none', flexShrink: 0 }}>
               <EnebaLogo width={155} height={48} />
             </Link>
 
@@ -62,14 +63,14 @@ export function StoreHeader() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', position: 'relative', minWidth: 160, justifyContent: 'flex-end' }}>
             {isHeaderLoading ? (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 34, width: 34 }}>
-                <div className="eneba-spinner" aria-label="Loading account menu" />
+                <div className="eneba-spinner" aria-label={t('header.loadingAccount')} />
               </div>
             ) : (
               <>
                 <button
                   type="button"
                   onClick={() => setLocaleModalOpen(true)}
-                  aria-label="Region, Language and Currency"
+                  aria-label={t('header.locale')}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -83,17 +84,17 @@ export function StoreHeader() {
                   }}
                 >
                   <img src="/assets/0d979506.svg" alt="LT" style={{ width: 18, height: 14, borderRadius: 999, objectFit: 'cover' }} />
-                  <span>{user.language} | {user.currency}</span>
+                  <span>{t('header.localeShort', { language: t(lang === 'lt' ? 'language.lt' : 'language.en') })}</span>
                 </button>
 
-            <Link to="/wishlist" aria-label="Wishlist" className="eneba-icon-btn" style={{ position: 'relative', width: 32, height: 32 }}>
+            <Link to="/wishlist" aria-label={t('header.wishlist')} className="eneba-icon-btn" style={{ position: 'relative', width: 32, height: 32 }}>
               <HeartIcon size={22} />
             </Link>
 
             <div style={{ position: 'relative' }}>
               <button
                 type="button"
-                aria-label="Cart"
+                aria-label={t('header.cart')}
                 onClick={() => {
                   setCartPopoverOpen(!cartPopoverOpen);
                   setAvatarMenuOpen(false);
@@ -144,10 +145,11 @@ export function StoreHeader() {
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 'var(--fs-14)', fontWeight: 800 }}>My shopping cart ({cartCount})</span>
+                    <span style={{ fontSize: 'var(--fs-14)', fontWeight: 800 }}>{t('header.cartTitle', { count: cartCount })}</span>
                     <button
                       type="button"
                       onClick={() => setCartPopoverOpen(false)}
+                      aria-label={t('common.close')}
                       style={{ background: 'transparent', border: 'none', color: 'var(--color-text)', fontWeight: 800 }}
                     >
                       ✕
@@ -155,7 +157,7 @@ export function StoreHeader() {
                   </div>
                   {cart.length === 0 ? (
                     <span style={{ fontSize: 12, color: 'var(--color-text-muted)', textAlign: 'center', padding: '12px 0' }}>
-                      Your shopping cart is empty
+                      {t('header.cartEmpty')}
                     </span>
                   ) : (
                     <>
@@ -171,13 +173,14 @@ export function StoreHeader() {
                                 {item.title}
                               </span>
                               <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>
-                                {item.region} · Qty {item.quantity}
+                                {t('header.qty', { region: item.region, quantity: item.quantity })}
                               </span>
                             </div>
                             <span style={{ fontSize: 13, fontWeight: 800 }}>{formatCents(item.unitPriceCents * item.quantity)}</span>
                             <button
                               type="button"
                               onClick={() => removeFromCart(item.productId)}
+                              aria-label={t('header.removeItem', { title: item.title })}
                               style={{ background: 'transparent', border: 'none', color: 'var(--color-danger-bright)', fontSize: 12 }}
                             >
                               ✕
@@ -186,7 +189,7 @@ export function StoreHeader() {
                         ))}
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6, borderTop: '1px solid var(--color-border-subtle)' }}>
-                        <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Subtotal</span>
+                        <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{t('header.subtotal')}</span>
                         <span style={{ fontSize: 18, fontWeight: 800 }}>{formatCents(cartSubtotalCents)}</span>
                       </div>
                       <div style={{ display: 'flex', gap: 8 }}>
@@ -199,7 +202,7 @@ export function StoreHeader() {
                             navigate('/cart');
                           }}
                         >
-                          View cart
+                          {t('header.viewCart')}
                         </button>
                         <button
                           type="button"
@@ -210,7 +213,7 @@ export function StoreHeader() {
                             navigate('/checkout');
                           }}
                         >
-                          Checkout
+                          {t('header.checkout')}
                         </button>
                       </div>
                     </>
@@ -224,12 +227,13 @@ export function StoreHeader() {
             ) : !me ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--fs-13)', fontWeight: 800 }}>
                 <UserIcon size={18} />
-                <Link to="/login" style={{ color: 'var(--color-text)', textDecoration: 'none' }}>Log in</Link>
+                <Link to="/login" style={{ color: 'var(--color-text)', textDecoration: 'none' }}>{t('header.login')}</Link>
               </div>
             ) : (
               <div style={{ position: 'relative' }}>
                 <button
                   type="button"
+                  aria-label={t('header.accountMenu')}
                   onClick={() => {
                     setAvatarMenuOpen(!avatarMenuOpen);
                     setCartPopoverOpen(false);
@@ -277,17 +281,17 @@ export function StoreHeader() {
                     </div>
 
                     {[
-                      { label: 'Wishlist', path: '/wishlist', icon: <HeartIcon size={18} /> },
-                      { label: 'My account', path: '/account', icon: <UserIcon size={18} /> },
-                      { label: 'Settings', path: '/settings', icon: <SettingsCogIcon size={18} /> },
-                      { label: 'Balance', path: '/wallet', icon: <WalletIcon size={18} />, badge: `€${totalWallet.toFixed(2)}` },
-                      { label: 'Enebium', path: '/enebium', icon: <GemIcon size={18} /> },
-                      { label: 'Cashback', path: '/wallet', icon: <CashbackPlusIcon size={18} /> },
-                      { label: 'Orders', path: '/orders', icon: <CartIcon size={18} /> },
-                      { label: 'Keys library', path: '/orders', icon: <GamepadIcon size={18} /> },
+                      { id: 'wishlist', label: t('header.menu.wishlist'), path: '/wishlist', icon: <HeartIcon size={18} /> },
+                      { id: 'account', label: t('header.menu.account'), path: '/account', icon: <UserIcon size={18} /> },
+                      { id: 'settings', label: t('header.menu.settings'), path: '/settings', icon: <SettingsCogIcon size={18} /> },
+                      { id: 'balance', label: t('header.menu.balance'), path: '/wallet', icon: <WalletIcon size={18} />, badge: `€${totalWallet.toFixed(2)}` },
+                      { id: 'enebium', label: t('header.menu.enebium'), path: '/enebium', icon: <GemIcon size={18} /> },
+                      { id: 'cashback', label: t('header.menu.cashback'), path: '/wallet', icon: <CashbackPlusIcon size={18} /> },
+                      { id: 'orders', label: t('header.menu.orders'), path: '/orders', icon: <CartIcon size={18} /> },
+                      { id: 'keys', label: t('header.menu.keys'), path: '/orders', icon: <GamepadIcon size={18} /> },
                     ].map((row) => (
                       <button
-                        key={row.label}
+                        key={row.id}
                         type="button"
                         onClick={() => {
                           setAvatarMenuOpen(false);
@@ -298,7 +302,7 @@ export function StoreHeader() {
                           padding: '0 20px',
                           background: 'transparent',
                           border: 'none',
-                          borderBottom: row.label === 'Wishlist' ? '1px solid var(--color-border-subtle)' : 'none',
+                          borderBottom: row.id === 'wishlist' ? '1px solid var(--color-border-subtle)' : 'none',
                           color: '#fff',
                           fontSize: 14,
                           fontWeight: 600,
@@ -332,7 +336,7 @@ export function StoreHeader() {
                       }}
                     >
                       <LogoutIcon size={18} />
-                      <span>Log out</span>
+                      <span>{t('header.logout')}</span>
                     </button>
                   </div>
                 )}
@@ -352,13 +356,13 @@ export function StoreHeader() {
               style={{ background: categoriesDrawerOpen ? 'var(--color-bg-card)' : 'transparent', border: 'none' }}
             >
               <MenuIcon size={18} />
-              <span>Categories</span>
+              <span>{t('header.categories')}</span>
             </button>
-            <Link to="/store" className="eneba-nav-link">All Products</Link>
-            <Link to="/store?type=game" className="eneba-nav-link">Games</Link>
-            <Link to="/store?type=giftcard" className="eneba-nav-link">Gift Cards</Link>
-            <Link to="/enebium" className="eneba-nav-link">Enebium Club</Link>
-            <Link to="/wallet" className="eneba-nav-link">Wallet &amp; Cashback</Link>
+            <Link to="/store" className="eneba-nav-link">{t('header.nav.all')}</Link>
+            <Link to="/store?type=game" className="eneba-nav-link">{t('header.nav.games')}</Link>
+            <Link to="/store?type=giftcard" className="eneba-nav-link">{t('header.nav.giftCards')}</Link>
+            <Link to="/enebium" className="eneba-nav-link">{t('header.nav.enebium')}</Link>
+            <Link to="/wallet" className="eneba-nav-link">{t('header.nav.wallet')}</Link>
           </div>
         </nav>
       </header>
@@ -381,24 +385,24 @@ export function StoreHeader() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <button
             type="button"
-            aria-label="Categories Menu"
+            aria-label={t('header.categoriesMenu')}
             onClick={() => setCategoriesDrawerOpen(true)}
             style={{ width: 44, height: 44, background: 'transparent', border: 'none', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           >
             <MenuIcon size={22} />
           </button>
-          <Link to="/" style={{ display: 'flex', alignItems: 'center' }}>
+          <Link to="/" aria-label={t('header.home')} style={{ display: 'flex', alignItems: 'center' }}>
             <EnebaLogo width={102} height={32} />
           </Link>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <Link to="/store" aria-label="Search" style={{ width: 44, height: 44, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <Link to="/store" aria-label={t('header.search')} style={{ width: 44, height: 44, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <SearchIcon size={20} />
           </Link>
-          <Link to="/wishlist" aria-label="Wishlist" style={{ width: 44, height: 44, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+          <Link to="/wishlist" aria-label={t('header.wishlist')} style={{ width: 44, height: 44, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
             <HeartIcon size={20} />
           </Link>
-          <Link to="/cart" aria-label="Cart" style={{ width: 44, height: 44, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+          <Link to="/cart" aria-label={t('header.cart')} style={{ width: 44, height: 44, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
             <CartIcon size={20} />
             {cartCount > 0 && (
               <span style={{ position: 'absolute', top: 6, right: 4, minWidth: 16, height: 16, borderRadius: 999, backgroundColor: 'var(--color-yellow)', color: '#000', fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -408,7 +412,7 @@ export function StoreHeader() {
           </Link>
           <button
             type="button"
-            aria-label="Account Menu"
+            aria-label={t('header.accountMenu')}
             onClick={() => (me ? setAvatarMenuOpen(true) : navigate('/login'))}
             style={{ width: 44, height: 44, background: 'transparent', border: 'none', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           >
@@ -434,7 +438,7 @@ export function StoreHeader() {
         >
           <div style={{ height: 60, padding: '0 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--color-border-subtle)' }}>
             <EnebaLogo width={100} height={31} />
-            <button type="button" onClick={() => setAvatarMenuOpen(false)} style={{ width: 44, height: 44, background: 'transparent', border: 'none', color: '#fff', fontSize: 18, fontWeight: 800 }}>
+            <button type="button" aria-label={t('common.close')} onClick={() => setAvatarMenuOpen(false)} style={{ width: 44, height: 44, background: 'transparent', border: 'none', color: '#fff', fontSize: 18, fontWeight: 800 }}>
               ✕
             </button>
           </div>
@@ -448,16 +452,16 @@ export function StoreHeader() {
             </div>
           </div>
           {[
-            { label: 'Favorites', path: '/wishlist' },
-            { label: 'My account', path: '/account' },
-            { label: 'Balance', path: '/wallet', badge: `€${totalWallet.toFixed(2)}` },
-            { label: 'Enebium', path: '/enebium' },
-            { label: 'Orders', path: '/orders' },
-            { label: 'Keys library', path: '/orders' },
-            { label: 'Settings', path: '/settings' },
+            { id: 'wishlist', label: t('header.menu.wishlist'), path: '/wishlist' },
+            { id: 'account', label: t('header.menu.account'), path: '/account' },
+            { id: 'balance', label: t('header.menu.balance'), path: '/wallet', badge: `€${totalWallet.toFixed(2)}` },
+            { id: 'enebium', label: t('header.menu.enebium'), path: '/enebium' },
+            { id: 'orders', label: t('header.menu.orders'), path: '/orders' },
+            { id: 'keys', label: t('header.menu.keys'), path: '/orders' },
+            { id: 'settings', label: t('header.menu.settings'), path: '/settings' },
           ].map((row) => (
             <button
-              key={row.label}
+              key={row.id}
               type="button"
               onClick={() => {
                 setAvatarMenuOpen(false);
@@ -486,7 +490,7 @@ export function StoreHeader() {
             onClick={handleSignOut}
             style={{ height: 54, padding: '0 20px', background: 'transparent', border: 'none', color: 'var(--color-danger-bright)', fontSize: 15, fontWeight: 800, textAlign: 'left' }}
           >
-            Logout
+            {t('header.logout')}
           </button>
         </div>
       )}

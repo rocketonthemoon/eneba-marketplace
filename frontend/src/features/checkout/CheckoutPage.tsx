@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from '@/shared/i18n/router';
 import { StatusBadge, statusesOf, totalCents, useCartEditor, useLatest } from '@/features/cart';
+import type { MessageKey } from '@/shared/i18n/en';
+import { useI18n } from '@/shared/i18n/i18n';
 import { CheckoutLayout } from '@/shared/layout/CheckoutLayout';
 import { formatCents } from '@/shared/money/money';
 import { startCheckout } from './api';
@@ -8,11 +10,7 @@ import { cartSignature, forgetKey, keyFor } from './idempotency';
 import { rememberPendingOrder } from './pendingOrder';
 import { failureOutcome, GENERIC_FAILURE, needsNewKey, safeCheckoutUrl, type Outcome } from './outcome';
 
-/** The EU 14-day withdrawal waiver for digital content (US-4.3). */
-export const WAIVER_TEXT =
-  'I want my digital keys delivered right away. I understand that once I reveal a key, I lose my 14-day right of withdrawal (EU) for that key.';
-
-type Notice = { text: string; link?: 'orders' } | null;
+type Notice = { key: MessageKey; link?: 'orders' } | null;
 
 /**
  * The /checkout page (US-4.3): summary, the mandatory waiver, and "Pay now",
@@ -20,6 +18,7 @@ type Notice = { text: string; link?: 'orders' } | null;
  */
 export function CheckoutPage() {
   const navigate = useNavigate();
+  const { t } = useI18n();
   const { lines, applyPrices, removeMany } = useCartEditor();
   const [reload, setReload] = useState(0);
   const latest = useLatest(reload);
@@ -44,23 +43,23 @@ export function CheckoutPage() {
         return;
       case 'prices':
         applyPrices(outcome.prices);
-        setNotice({ text: 'Some prices changed. Check the new total, then press Pay now again.' });
+        setNotice({ key: 'checkout.pricesChanged' });
         break;
       case 'stock':
         setShort(outcome.available);
         setReload((n) => n + 1);
-        setNotice({ text: 'Some keys sold out while you were checking out. Update your cart to continue.' });
+        setNotice({ key: 'checkout.soldOut' });
         break;
       case 'gone':
         removeMany(outcome.productIds);
-        setNotice({ text: 'Some products are no longer available and were removed from your cart.' });
+        setNotice({ key: 'checkout.removed' });
         break;
       case 'open':
         rememberPendingOrder(outcome.orderId);
         navigate(`/orders/${encodeURIComponent(outcome.orderId)}/confirmation`);
         return;
       case 'message':
-        setNotice({ text: outcome.text, link: outcome.link });
+        setNotice({ key: outcome.key, link: outcome.link });
         break;
     }
     setSubmitting(false);
@@ -74,7 +73,7 @@ export function CheckoutPage() {
     startCheckout(lines, keyFor(cartSignature(lines)))
       .then((answer) => {
         const url = safeCheckoutUrl(answer.checkoutUrl);
-        apply(url ? { kind: 'redirect', url, orderId: answer.orderId } : { kind: 'message', text: GENERIC_FAILURE });
+        apply(url ? { kind: 'redirect', url, orderId: answer.orderId } : { kind: 'message', key: GENERIC_FAILURE });
       })
       .catch((err: unknown) => {
         if (needsNewKey(err)) forgetKey();
@@ -85,29 +84,29 @@ export function CheckoutPage() {
   return (
     <CheckoutLayout step={2}>
       <div className="eneba-container" style={{ paddingTop: 28, paddingBottom: 48, gap: 20 }}>
-        <h1 style={{ fontSize: 26, fontWeight: 800, margin: 0 }}>Checkout</h1>
+        <h1 style={{ fontSize: 26, fontWeight: 800, margin: 0 }}>{t('checkout.title')}</h1>
 
         <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 300, display: 'flex', flexDirection: 'column', gap: 12 }}>
             {notice && (
               <div className="eneba-panel" role="alert" style={{ borderColor: 'var(--color-yellow)', gap: 6 }}>
-                <span style={{ fontSize: 14, fontWeight: 800 }}>{notice.text}</span>
+                <span style={{ fontSize: 14, fontWeight: 800 }}>{t(notice.key)}</span>
                 {notice.link === 'orders' && (
-                  <Link to="/orders" style={{ color: 'var(--color-teal-bright)', fontWeight: 800, fontSize: 13 }}>Go to your orders</Link>
+                  <Link to="/orders" style={{ color: 'var(--color-teal-bright)', fontWeight: 800, fontSize: 13 }}>{t('checkout.goToOrders')}</Link>
                 )}
               </div>
             )}
             {latest.status === 'error' && (
               <div className="eneba-panel" role="alert" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                <span style={{ fontSize: 13 }}>We couldn't check the latest prices and stock.</span>
+                <span style={{ fontSize: 13 }}>{t('cart.checkFailed')}</span>
                 <button type="button" className="eneba-btn-outline" style={{ width: 110, height: 36 }} onClick={() => setReload((n) => n + 1)}>
-                  Try again
+                  {t('common.tryAgain')}
                 </button>
               </div>
             )}
 
             <div className="eneba-panel" style={{ gap: 10 }}>
-              <span style={{ fontSize: 15, fontWeight: 800 }}>Your order</span>
+              <span style={{ fontSize: 15, fontWeight: 800 }}>{t('checkout.yourOrder')}</span>
               {lines.map((line) => {
                 const status = statuses?.get(line.productId) ?? { kind: 'ok' };
                 const left = short.get(line.productId);
@@ -120,7 +119,7 @@ export function CheckoutPage() {
                         {line.platform} · {line.quantity} × {formatCents(line.unitPriceCents)}
                       </span>
                       {left !== undefined && status.kind === 'ok' ? (
-                        <span role="status" style={{ fontSize: 12, fontWeight: 800, color: 'var(--color-danger-bright)' }}>Only {left} available</span>
+                        <span role="status" style={{ fontSize: 12, fontWeight: 800, color: 'var(--color-danger-bright)' }}>{t('cart.onlyAvailable', { count: left })}</span>
                       ) : (
                         <StatusBadge status={status} />
                       )}
@@ -130,7 +129,7 @@ export function CheckoutPage() {
                 );
               })}
               {statuses && blocked && (
-                <Link to="/cart" style={{ color: 'var(--color-teal-bright)', fontWeight: 800, fontSize: 13 }}>Back to cart to fix the marked lines</Link>
+                <Link to="/cart" style={{ color: 'var(--color-teal-bright)', fontWeight: 800, fontSize: 13 }}>{t('checkout.backToCart')}</Link>
               )}
             </div>
 
@@ -143,23 +142,23 @@ export function CheckoutPage() {
                 data-testid="waiver"
               />
               <span style={{ fontSize: 13, lineHeight: 1.5 }}>
-                <strong>EU 14-day withdrawal waiver.</strong> {WAIVER_TEXT}
+                <strong>{t('checkout.waiverTitle')}</strong> {t('checkout.waiver')}
               </span>
             </label>
           </div>
 
           <aside className="eneba-sidebar-col" style={{ width: 350, flexShrink: 0, backgroundColor: 'var(--color-bg-tile)', padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>Payment summary</h2>
+            <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>{t('checkout.paySummary')}</h2>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: '1px solid var(--color-border-subtle)', paddingTop: 12 }}>
-              <span style={{ fontSize: 15, fontWeight: 800 }}>Total</span>
+              <span style={{ fontSize: 15, fontWeight: 800 }}>{t('cart.total')}</span>
               <span style={{ fontSize: 24, fontWeight: 800 }}>{formatCents(total)}</span>
             </div>
             <button type="button" className="eneba-btn-primary" style={{ height: 44 }} disabled={submitting || !waiver || blocked} onClick={pay}>
-              {submitting ? 'Taking you to payment…' : `Pay now ${formatCents(total)}`}
+              {submitting ? t('checkout.redirecting') : t('checkout.payNow', { total: formatCents(total) })}
             </button>
-            {!waiver && <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Accept the withdrawal waiver to pay.</span>}
+            {!waiver && <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{t('checkout.acceptWaiver')}</span>}
             <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
-              You pay on the secure payment page. Your keys are held for 15 minutes.
+              {t('checkout.payNote')}
             </span>
           </aside>
         </div>

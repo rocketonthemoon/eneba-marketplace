@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/shared/i18n/router';
 import { useApp } from '../state/AppContext';
 import { StoreHeader } from '../layout/Header';
 import { StoreFooterFull } from '../layout/Footer';

@@ -2,6 +2,7 @@
 // Pure, so every error code's handling can be read in one place.
 
 import { ApiError } from '@/shared/api/client';
+import type { MessageKey } from '@/shared/i18n/en';
 
 export type Outcome =
   /** 201/200: go to the payment page. */
@@ -15,7 +16,7 @@ export type Outcome =
   /** 409 ORDER_ALREADY_FINALIZED (not EXPIRED): open that order. */
   | { kind: 'open'; orderId: string }
   /** Anything else: a message, and whether the key must change. */
-  | { kind: 'message'; text: string; link?: 'orders' };
+  | { kind: 'message'; key: MessageKey; link?: 'orders' };
 
 interface Item {
   productId?: unknown;
@@ -39,11 +40,11 @@ export function safeCheckoutUrl(url: unknown): string | null {
   }
 }
 
-export const GENERIC_FAILURE = 'Something went wrong and nothing was charged. Please try again.';
+export const GENERIC_FAILURE: MessageKey = 'checkout.error.generic';
 
 /** The outcome of a failed checkout call. */
 export function failureOutcome(err: unknown): Outcome {
-  if (!(err instanceof ApiError)) return { kind: 'message', text: GENERIC_FAILURE };
+  if (!(err instanceof ApiError)) return { kind: 'message', key: GENERIC_FAILURE };
   switch (err.code) {
     case 'PRICE_CHANGED': {
       const prices = new Map<string, number>();
@@ -64,21 +65,21 @@ export function failureOutcome(err: unknown): Outcome {
     case 'ORDER_ALREADY_FINALIZED': {
       const d = err.details as { orderId?: unknown; status?: unknown } | undefined;
       if (d?.status !== 'EXPIRED' && typeof d?.orderId === 'string') return { kind: 'open', orderId: d.orderId };
-      return { kind: 'message', text: "That checkout didn't go through and nothing was charged. Press Pay now to start again." };
+      return { kind: 'message', key: 'checkout.error.finalized' };
     }
     case 'PENDING_ORDER_LIMIT':
-      return { kind: 'message', text: 'You already have 2 unpaid orders. Finish one, or wait for it to expire (15 minutes), then try again.', link: 'orders' };
+      return { kind: 'message', key: 'checkout.error.pendingLimit', link: 'orders' };
     case 'WAIVER_REQUIRED':
-      return { kind: 'message', text: 'Please accept the withdrawal waiver to continue.' };
+      return { kind: 'message', key: 'checkout.error.waiver' };
     case 'SERVICE_UNAVAILABLE':
-      return { kind: 'message', text: 'Payment service temporarily unavailable. Nothing was charged; please try again in a minute.' };
+      return { kind: 'message', key: 'checkout.error.unavailable' };
     case 'RATE_LIMITED':
-      return { kind: 'message', text: 'Too many attempts. Please wait a minute and try again.' };
+      return { kind: 'message', key: 'checkout.error.rateLimited' };
     case 'NETWORK_ERROR':
     case 'TIMEOUT':
-      return { kind: 'message', text: "We couldn't reach the server. Check your orders before trying again.", link: 'orders' };
+      return { kind: 'message', key: 'checkout.error.network', link: 'orders' };
     default:
-      return { kind: 'message', text: GENERIC_FAILURE };
+      return { kind: 'message', key: GENERIC_FAILURE };
   }
 }
 

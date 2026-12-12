@@ -1,5 +1,7 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
+import { AddLang, LangGate } from '@/shared/i18n/LangGate';
+import { Navigate } from '@/shared/i18n/router';
 import { LoginPage, RequireAuth } from '@/features/auth';
 // The cart provider is in the main bundle already (providers.tsx), so its page is imported directly.
 import { CartPage } from '@/features/cart';
@@ -24,34 +26,38 @@ const EnebiumPage = lazy(() => import('@/deferred/EnebiumPage').then((m) => ({ d
 const LoadingErrorPage = lazy(() => import('@/shared/ui/LoadingErrorPage').then((m) => ({ default: m.LoadingErrorPage })));
 
 /**
- * Every page. The guarded ones (US-1.4, api-conventions.md §6) sit under
- * RequireAuth, the exact list of api-conventions.md §6.
+ * Every page, under its language: /en/... or /lt/... (LangGate). A path with
+ * no language is sent to the buyer's (AddLang). The guarded ones (US-1.4,
+ * api-conventions.md §6) sit under RequireAuth, the exact list of §6.
  */
 export function AppRoutes() {
   return (
     <Suspense fallback={<PageSkeleton />}>
       <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/store" element={<StoreCatalogPage />} />
-        <Route path="/store/filter" element={<StoreCatalogPage />} />
-        <Route path="/product" element={<Navigate to="/store" replace />} />
-        <Route path="/product/:slug" element={<ProductDetailPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<Navigate to="/login" replace />} />
-        <Route path="/key-reveal" element={<Navigate to="/orders" replace />} />
-        <Route path="/enebium" element={<EnebiumPage />} />
-        <Route path="/wallet" element={<WalletPage />} />
-        <Route path="/loading-errors" element={<LoadingErrorPage />} />
-        <Route element={<RequireAuth />}>
-          <Route path="/wishlist" element={<WishlistPage />} />
-          <Route path="/cart" element={<CartPage />} />
-          <Route path="/checkout" element={<CheckoutPage />} />
-          <Route path="/orders" element={<OrdersPage />} />
-          <Route path="/orders/:id/confirmation" element={<ConfirmationPage />} />
-          <Route path="/account" element={<AccountOverviewPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/:lang" element={<LangGate />}>
+          <Route index element={<HomePage />} />
+          <Route path="store" element={<StoreCatalogPage />} />
+          <Route path="store/filter" element={<StoreCatalogPage />} />
+          <Route path="product" element={<Navigate to="/store" replace />} />
+          <Route path="product/:slug" element={<ProductDetailPage />} />
+          <Route path="login" element={<LoginPage />} />
+          <Route path="register" element={<Navigate to="/login" replace />} />
+          <Route path="key-reveal" element={<Navigate to="/orders" replace />} />
+          <Route path="enebium" element={<EnebiumPage />} />
+          <Route path="wallet" element={<WalletPage />} />
+          <Route path="loading-errors" element={<LoadingErrorPage />} />
+          <Route element={<RequireAuth />}>
+            <Route path="wishlist" element={<WishlistPage />} />
+            <Route path="cart" element={<CartPage />} />
+            <Route path="checkout" element={<CheckoutPage />} />
+            <Route path="orders" element={<OrdersPage />} />
+            <Route path="orders/:id/confirmation" element={<ConfirmationPage />} />
+            <Route path="account" element={<AccountOverviewPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+          </Route>
+          <Route path="*" element={<HomePage />} />
         </Route>
-        <Route path="*" element={<HomePage />} />
+        <Route path="*" element={<AddLang />} />
       </Routes>
     </Suspense>
   );

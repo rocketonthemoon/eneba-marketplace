@@ -1,42 +1,32 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useApp } from '../state/AppContext';
+import { useI18n } from './i18n';
+import { isLang, LANGS, type Lang } from './translate';
+import { useChangeLanguage } from './useChangeLanguage';
 
+/** The header's region, language and currency selector (US-6.3). Region and currency are fixed. */
 export function LocaleModal() {
-  const { user, localeModalOpen, setLocaleModalOpen, updateUserProfile, triggerBriefReload } = useApp();
-  const [language, setLanguage] = useState<'English' | 'Lithuanian'>(
-    user.language === 'Lithuanian' ? 'Lithuanian' : 'English'
-  );
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (localeModalOpen) {
-      setLanguage(user.language === 'Lithuanian' ? 'Lithuanian' : 'English');
-      setSaving(false);
-    }
-  }, [localeModalOpen, user.language]);
-
+  const { localeModalOpen } = useApp();
   if (!localeModalOpen) return null;
+  return <LocaleDialog />;
+}
 
-  const isLt = language === 'Lithuanian';
+function LocaleDialog() {
+  const { setLocaleModalOpen } = useApp();
+  const { lang, t } = useI18n();
+  const changeLanguage = useChangeLanguage();
+  // Mounted fresh on each open, so the choice starts at the current language.
+  const [language, setLanguage] = useState<Lang>(lang);
+  const close = () => setLocaleModalOpen(false);
 
   const handleSave = () => {
-    if (saving) return;
-    setSaving(true);
-    window.setTimeout(() => {
-      updateUserProfile({
-        country: 'Lithuania',
-        currency: 'EUR',
-        language,
-      });
-      setSaving(false);
-      setLocaleModalOpen(false);
-      triggerBriefReload();
-    }, 450);
+    close();
+    void changeLanguage(language);
   };
 
   return (
     <div
-      onClick={() => !saving && setLocaleModalOpen(false)}
+      onClick={close}
       style={{
         position: 'fixed',
         inset: 0,
@@ -50,7 +40,7 @@ export function LocaleModal() {
     >
       <div
         role="dialog"
-        aria-label="Region, Language and Currency"
+        aria-label={t('header.locale')}
         onClick={(e) => e.stopPropagation()}
         style={{
           width: 440,
@@ -68,9 +58,8 @@ export function LocaleModal() {
       >
         <button
           type="button"
-          aria-label="Close selector"
-          disabled={saving}
-          onClick={() => setLocaleModalOpen(false)}
+          aria-label={t('locale.close')}
+          onClick={close}
           style={{
             position: 'absolute',
             top: 16,
@@ -89,18 +78,16 @@ export function LocaleModal() {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingRight: 28 }}>
           <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>
-            {isLt ? 'Atnaujink nustatymus' : 'Update your settings'}
+            {t('locale.title')}
           </h2>
           <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.82)', lineHeight: '18px' }}>
-            {isLt
-              ? 'Nustatyk pageidaujamą regioną, kalbą ir valiutą.'
-              : 'Set your preferred region, language and currency.'}
+            {t('locale.subtitle')}
           </span>
         </div>
 
         {/* Region (Single: Lithuania) */}
         <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 800 }}>
-          {isLt ? 'Regionas' : 'Region'}
+          {t('locale.region')}
           <div
             style={{
               height: 44,
@@ -115,8 +102,8 @@ export function LocaleModal() {
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <img src="/assets/0d979506.svg" alt="Lithuania" style={{ width: 20, height: 14, borderRadius: 2, objectFit: 'cover' }} />
-              <span>{isLt ? 'Lietuva' : 'Lithuania'}</span>
+              <img src="/assets/0d979506.svg" alt={t('locale.lithuania')} style={{ width: 20, height: 14, borderRadius: 2, objectFit: 'cover' }} />
+              <span>{t('locale.lithuania')}</span>
             </div>
             <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.65)' }}>▾</span>
           </div>
@@ -124,12 +111,13 @@ export function LocaleModal() {
 
         {/* Language (English or Lithuanian) */}
         <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 800 }}>
-          {isLt ? 'Kalba' : 'Language'}
+          {t('locale.language')}
           <select
-            aria-label="Language"
+            aria-label={t('locale.language')}
             value={language}
-            disabled={saving}
-            onChange={(e) => setLanguage(e.target.value === 'Lithuanian' ? 'Lithuanian' : 'English')}
+            onChange={(e) => {
+              if (isLang(e.target.value)) setLanguage(e.target.value);
+            }}
             style={{
               height: 44,
               padding: '0 12px',
@@ -141,16 +129,19 @@ export function LocaleModal() {
               outline: 'none',
             }}
           >
-            <option value="English" style={{ backgroundColor: '#290e67', color: '#fff' }}>English</option>
-            <option value="Lithuanian" style={{ backgroundColor: '#290e67', color: '#fff' }}>Lithuanian</option>
+            {LANGS.map((code) => (
+              <option key={code} value={code} style={{ backgroundColor: '#290e67', color: '#fff' }}>
+                {t(code === 'lt' ? 'language.lt' : 'language.en')}
+              </option>
+            ))}
           </select>
         </label>
 
         {/* Currency (Single: EUR) */}
         <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 800 }}>
-          {isLt ? 'Valiuta' : 'Currency'}
+          {t('locale.currency')}
           <select
-            aria-label="Currency"
+            aria-label={t('locale.currency')}
             value="EUR"
             disabled
             style={{
@@ -164,36 +155,31 @@ export function LocaleModal() {
               outline: 'none',
             }}
           >
-            <option value="EUR">{isLt ? 'Euras (€)' : 'Euro (€)'}</option>
+            <option value="EUR">{t('locale.euro')}</option>
           </select>
         </label>
 
-        {/* Bottom Buttons (Cancel + Save with in-button dark spinner while saving) */}
+        {/* Cancel + Save */}
         <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginTop: 6 }}>
           <button
             type="button"
-            disabled={saving}
-            onClick={() => setLocaleModalOpen(false)}
+            onClick={close}
             className="eneba-btn-outline"
             style={{ width: 130, height: 42, fontSize: 14 }}
           >
-            {isLt ? 'Atšaukti' : 'Cancel'}
+            {t('locale.cancel')}
           </button>
           <button
             type="button"
-            disabled={saving}
             onClick={handleSave}
             className="eneba-btn-primary"
             style={{
               width: 140,
               height: 42,
               fontSize: 14,
-              gap: 8,
-              backgroundColor: saving ? '#c7a742' : 'var(--color-yellow)',
             }}
           >
-            {saving && <span className="eneba-spinner eneba-spinner--sm eneba-spinner--dark" />}
-            <span>{isLt ? 'Išsaugoti' : 'Save'}</span>
+            {t('locale.save')}
           </button>
         </div>
       </div>

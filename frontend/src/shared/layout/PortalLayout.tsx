@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from '@/shared/i18n/router';
+import { useI18n } from '@/shared/i18n/i18n';
 import { initials, useSession } from '../session/session';
 import { CartIcon, EnebaLogo, GamepadIcon, SettingsCogIcon, UserIcon, WalletIcon } from '../ui/EnebaIcons';
 
@@ -32,6 +33,7 @@ export function PortalLayout({ breadcrumb, children }: { breadcrumb: string; chi
   const me = auth.status === 'signedIn' ? auth.user : null;
   const location = useLocation();
   const navigate = useNavigate();
+  const { t } = useI18n();
 
   const [openGroups, setOpenGroups] = useState<Record<PortalGroupKey, boolean>>({
     account: location.pathname === '/account',
@@ -55,11 +57,11 @@ export function PortalLayout({ breadcrumb, children }: { breadcrumb: string; chi
   const currentTab = currentSearch.get('tab');
 
   const mobileNavItems = [
-    { path: '/account', label: 'Overview', icon: <UserIcon size={18} /> },
-    { path: '/wallet', label: 'Balance', icon: <WalletIcon size={18} /> },
-    { path: '/orders', label: 'Orders', icon: <CartIcon size={18} /> },
-    { path: '/orders', label: 'Keys library', icon: <GamepadIcon size={18} /> },
-    { path: '/settings', label: 'Settings', icon: <SettingsCogIcon size={18} /> },
+    { id: 'overview', path: '/account', label: t('portal.overview'), icon: <UserIcon size={18} /> },
+    { id: 'balance', path: '/wallet', label: t('portal.balance'), icon: <WalletIcon size={18} /> },
+    { id: 'orders', path: '/orders', label: t('portal.orders'), icon: <CartIcon size={18} /> },
+    { id: 'keys', path: '/orders', label: t('portal.keys'), icon: <GamepadIcon size={18} /> },
+    { id: 'settings', path: '/settings', label: t('portal.settings'), icon: <SettingsCogIcon size={18} /> },
   ];
 
   return (
@@ -99,7 +101,7 @@ export function PortalLayout({ breadcrumb, children }: { breadcrumb: string; chi
               className="eneba-btn-primary"
               style={{ width: 'auto', height: 36, padding: '0 14px', fontSize: 12 }}
             >
-              Sign in with Google
+              {t('signIn.google')}
             </button>
           )}
         </div>
@@ -117,10 +119,10 @@ export function PortalLayout({ breadcrumb, children }: { breadcrumb: string; chi
         }}
       >
         {mobileNavItems.map((item) => {
-          const active = location.pathname === item.path && item.label !== 'Keys library';
+          const active = location.pathname === item.path && item.id !== 'keys';
           return (
             <button
-              key={item.label}
+              key={item.id}
               type="button"
               onClick={() => navigate(item.path)}
               style={{
@@ -155,7 +157,7 @@ export function PortalLayout({ breadcrumb, children }: { breadcrumb: string; chi
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <UserIcon size={18} />
-                <span>My account</span>
+                <span>{t('portal.myAccount')}</span>
               </div>
               <AccordionChevron expanded={openGroups.account} />
             </button>
@@ -165,13 +167,13 @@ export function PortalLayout({ breadcrumb, children }: { breadcrumb: string; chi
                   to="/account"
                   className={`eneba-portal-subnav-item ${location.pathname === '/account' ? 'eneba-portal-subnav-item--active' : ''}`}
                 >
-                  Overview
+                  {t('portal.overview')}
                 </Link>
                 <Link
                   to="/settings?tab=security"
                   className={`eneba-portal-subnav-item ${location.pathname === '/settings' && currentTab === 'security' ? 'eneba-portal-subnav-item--active' : ''}`}
                 >
-                  Login history
+                  {t('portal.loginHistory')}
                 </Link>
               </div>
             )}
@@ -188,7 +190,7 @@ export function PortalLayout({ breadcrumb, children }: { breadcrumb: string; chi
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <WalletIcon size={18} />
-                <span>Balance</span>
+                <span>{t('portal.balance')}</span>
               </div>
               <AccordionChevron expanded={openGroups.balance} />
             </button>
@@ -198,25 +200,25 @@ export function PortalLayout({ breadcrumb, children }: { breadcrumb: string; chi
                   to="/wallet?tab=overview"
                   className={`eneba-portal-subnav-item ${location.pathname === '/wallet' && (!currentTab || currentTab === 'overview') ? 'eneba-portal-subnav-item--active' : ''}`}
                 >
-                  Wallet overview
+                  {t('portal.walletOverview')}
                 </Link>
                 <Link
                   to="/wallet?tab=transactions"
                   className={`eneba-portal-subnav-item ${location.pathname === '/wallet' && currentTab === 'transactions' ? 'eneba-portal-subnav-item--active' : ''}`}
                 >
-                  Transactions
+                  {t('portal.transactions')}
                 </Link>
                 <Link
                   to="/wallet?tab=cashback"
                   className={`eneba-portal-subnav-item ${location.pathname === '/wallet' && currentTab === 'cashback' ? 'eneba-portal-subnav-item--active' : ''}`}
                 >
-                  Cashback
+                  {t('portal.cashback')}
                 </Link>
                 <Link
                   to="/wallet?tab=giftcard"
                   className={`eneba-portal-subnav-item ${location.pathname === '/wallet' && currentTab === 'giftcard' ? 'eneba-portal-subnav-item--active' : ''}`}
                 >
-                  Redeem gift card
+                  {t('portal.redeemGiftCard')}
                 </Link>
               </div>
             )}
@@ -226,14 +228,14 @@ export function PortalLayout({ breadcrumb, children }: { breadcrumb: string; chi
           <Link to="/orders" className={`eneba-portal-nav-item ${location.pathname === '/orders' ? 'eneba-portal-nav-item--active' : ''}`}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <CartIcon size={18} />
-              <span>Orders</span>
+              <span>{t('portal.orders')}</span>
             </div>
           </Link>
 
           <Link to="/orders" className="eneba-portal-nav-item">
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <GamepadIcon size={18} />
-              <span>Keys library</span>
+              <span>{t('portal.keys')}</span>
             </div>
           </Link>
 
@@ -248,7 +250,7 @@ export function PortalLayout({ breadcrumb, children }: { breadcrumb: string; chi
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <SettingsCogIcon size={18} />
-                <span>Settings</span>
+                <span>{t('portal.settings')}</span>
               </div>
               <AccordionChevron expanded={openGroups.settings} />
             </button>
@@ -258,25 +260,25 @@ export function PortalLayout({ breadcrumb, children }: { breadcrumb: string; chi
                   to="/settings?tab=details"
                   className={`eneba-portal-subnav-item ${location.pathname === '/settings' && (!currentTab || currentTab === 'details') ? 'eneba-portal-subnav-item--active' : ''}`}
                 >
-                  My personal info
+                  {t('portal.personalInfo')}
                 </Link>
                 <Link
                   to="/settings?tab=linked"
                   className={`eneba-portal-subnav-item ${location.pathname === '/settings' && currentTab === 'linked' ? 'eneba-portal-subnav-item--active' : ''}`}
                 >
-                  Connected apps
+                  {t('portal.connectedApps')}
                 </Link>
                 <Link
                   to="/settings?tab=security"
                   className={`eneba-portal-subnav-item ${location.pathname === '/settings' && currentTab === 'security' ? 'eneba-portal-subnav-item--active' : ''}`}
                 >
-                  Multi factor authentication
+                  {t('portal.mfa')}
                 </Link>
                 <Link
                   to="/settings?tab=notifications"
                   className={`eneba-portal-subnav-item ${location.pathname === '/settings' && currentTab === 'notifications' ? 'eneba-portal-subnav-item--active' : ''}`}
                 >
-                  Notifications
+                  {t('portal.notifications')}
                 </Link>
               </div>
             )}
@@ -284,7 +286,7 @@ export function PortalLayout({ breadcrumb, children }: { breadcrumb: string; chi
 
           <div style={{ marginTop: 'auto', padding: '16px 20px' }}>
             <Link to="/" style={{ fontSize: 12, fontWeight: 800, color: 'var(--color-cashback)', textDecoration: 'none' }}>
-              &larr; Back to Marketplace
+              {t('portal.backToMarketplace')}
             </Link>
           </div>
         </aside>
@@ -297,7 +299,7 @@ export function PortalLayout({ breadcrumb, children }: { breadcrumb: string; chi
 
           <footer className="eneba-portal-footer">
             <span style={{ fontSize: 11, color: 'var(--color-portal-muted)' }}>
-              &copy; {new Date().getFullYear()} Eneba Marketplace. All rights reserved.
+              {t('footer.copyright', { year: new Date().getFullYear() })}
             </span>
           </footer>
         </div>

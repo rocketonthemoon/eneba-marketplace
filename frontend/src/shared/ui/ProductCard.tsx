@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from '@/shared/i18n/router';
+import { useI18n } from '@/shared/i18n/i18n';
 import { discountPercent, formatCents } from '../money/money';
 import { useSession } from '../session/session';
 import { useCart } from '../cart/cart';
@@ -16,6 +17,7 @@ export type HeartSlot = (layout: 'desktop' | 'mobile') => ReactNode;
  */
 export function ProductCard({ product, large = false, heart }: { product: ProductSummary; large?: boolean; heart?: HeartSlot }) {
   const navigate = useNavigate();
+  const { t } = useI18n();
   const { add: addToCart } = useCart();
   const { state } = useSession();
   const [prompt, setPrompt] = useState(false);
@@ -87,10 +89,10 @@ export function ProductCard({ product, large = false, heart }: { product: Produc
 
           <div className="eneba-card-hover-actions" onClick={(e) => e.stopPropagation()}>
             <button type="button" className="eneba-btn-primary" style={{ height: 36, fontSize: 14 }} onClick={add} disabled={outOfStock} aria-disabled={outOfStock}>
-              {outOfStock ? 'Out of stock' : 'Add to cart'}
+              {outOfStock ? t('card.outOfStock') : t('card.addToCart')}
             </button>
             <button type="button" className="eneba-btn-outline eneba-btn-outline--full" style={{ height: 36, fontSize: 14 }} onClick={open}>
-              View product
+              {t('card.view')}
             </button>
           </div>
         </div>
@@ -106,7 +108,7 @@ export function ProductCard({ product, large = false, heart }: { product: Produc
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span style={{ fontSize: 'var(--fs-12)', fontWeight: 800, lineHeight: '16px', color: 'var(--color-text)' }}>{product.title}</span>
             <span className="eneba-card-region">{product.platform} · {product.region}</span>
-            {outOfStock && <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--color-danger-bright)' }}>Out of stock</span>}
+            {outOfStock && <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--color-danger-bright)' }}>{t('card.outOfStock')}</span>}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             {discount !== null && product.originalPriceCents !== null && (
@@ -123,7 +125,7 @@ export function ProductCard({ product, large = false, heart }: { product: Produc
           {heart?.('mobile')}
           <button
             type="button"
-            aria-label="Add to cart"
+            aria-label={t('card.addToCart')}
             onClick={add}
             disabled={outOfStock}
             style={{ width: 48, height: 30, background: 'transparent', border: '1px solid var(--color-border-white)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: outOfStock ? 0.4 : 1 }}
@@ -133,7 +135,7 @@ export function ProductCard({ product, large = false, heart }: { product: Produc
         </div>
       </div>
 
-      {prompt && <SignInPrompt title="Sign in to add to your cart" message="Your cart is kept with your account. Sign in and you'll come straight back here." onClose={() => setPrompt(false)} />}
+      {prompt && <SignInPrompt title={t('card.signInTitle')} message={t('card.signInMessage')} onClose={() => setPrompt(false)} />}
     </>
   );
 }

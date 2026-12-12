@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/shared/i18n/router';
+import { useI18n } from '@/shared/i18n/i18n';
+import type { MessageKey } from '@/shared/i18n/en';
 import { InfoCircleIcon } from '@/shared/ui/EnebaIcons';
 import { ProductCard } from './ProductCard';
 import { useProductList } from './useProductList';
@@ -7,13 +9,14 @@ import { useProductList } from './useProductList';
 const ROW_SIZE = 6;
 
 /** One home-page row: the first six products for an API query, or a skeleton. */
-export function ProductRow({ title, query, seeAll, alt }: { title: string; query: string; seeAll: string; alt?: boolean }) {
+export function ProductRow({ title, query, seeAll, alt }: { title: MessageKey; query: string; seeAll: string; alt?: boolean }) {
   const apiQuery = useMemo(() => {
     const p = new URLSearchParams(query);
     p.set('per_page', String(ROW_SIZE));
     return p;
   }, [query]);
   const { state, retry } = useProductList(apiQuery);
+  const { t } = useI18n();
 
   // A row with nothing in it is left out, rather than shown empty.
   if (state.status === 'ready' && state.products.length === 0) return null;
@@ -35,14 +38,14 @@ export function ProductRow({ title, query, seeAll, alt }: { title: string; query
         ) : (
           <>
             <div className="eneba-section-title-row">
-              <h2 className="eneba-section-title" style={{ margin: 0 }}>{title}</h2>
+              <h2 className="eneba-section-title" style={{ margin: 0 }}>{t(title)}</h2>
               <InfoCircleIcon size={18} style={{ color: 'var(--color-text-muted)' }} />
             </div>
             {state.status === 'error' ? (
               <div className="eneba-panel" style={{ padding: 28, alignItems: 'flex-start' }}>
-                <span style={{ fontSize: 16, fontWeight: 800 }}>We couldn't load these products</span>
+                <span style={{ fontSize: 16, fontWeight: 800 }}>{t('row.loadFailed')}</span>
                 <button type="button" className="eneba-btn-outline" style={{ height: 38, fontSize: 13 }} onClick={retry}>
-                  Try again
+                  {t('common.tryAgain')}
                 </button>
               </div>
             ) : (
@@ -53,7 +56,7 @@ export function ProductRow({ title, query, seeAll, alt }: { title: string; query
                   ))}
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'center', marginTop: 28 }}>
-                  <Link to={seeAll} className="eneba-btn-outline">See all</Link>
+                  <Link to={seeAll} className="eneba-btn-outline">{t('common.seeAll')}</Link>
                 </div>
               </>
             )}

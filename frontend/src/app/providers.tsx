@@ -4,6 +4,7 @@ import { AuthProvider } from '@/features/auth';
 import { CartProvider } from '@/features/cart';
 import { WishlistProvider } from '@/features/wishlist';
 import { HeaderSlotsContext, type HeaderSlots } from '@/shared/layout/headerSlots';
+import { I18nProvider } from '@/shared/i18n/I18nProvider';
 import { AppProvider } from '@/shared/state/AppContext';
 
 // The search box comes with the catalog chunk, so it is loaded lazily too.
@@ -20,21 +21,23 @@ function LazyHeaderSearch() {
 const headerSlots: HeaderSlots = { Search: LazyHeaderSearch };
 
 /**
- * Everything every page needs. Order matters: auth navigates (router) and
- * shows toasts (app state); the wishlist and the cart follow the signed-in
- * user (auth).
+ * Everything every page needs. Order matters: i18n reads the language from
+ * the URL (router); auth navigates with that prefix and shows toasts (app
+ * state); the wishlist and the cart follow the signed-in user (auth).
  */
 export function Providers({ children }: { children: ReactNode }) {
   return (
     <BrowserRouter>
       <AppProvider>
-        <AuthProvider>
-          <WishlistProvider>
-            <CartProvider>
-              <HeaderSlotsContext.Provider value={headerSlots}>{children}</HeaderSlotsContext.Provider>
-            </CartProvider>
-          </WishlistProvider>
-        </AuthProvider>
+        <I18nProvider>
+          <AuthProvider>
+            <WishlistProvider>
+              <CartProvider>
+                <HeaderSlotsContext.Provider value={headerSlots}>{children}</HeaderSlotsContext.Provider>
+              </CartProvider>
+            </WishlistProvider>
+          </AuthProvider>
+        </I18nProvider>
       </AppProvider>
     </BrowserRouter>
   );

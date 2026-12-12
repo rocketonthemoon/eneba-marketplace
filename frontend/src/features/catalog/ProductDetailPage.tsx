@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { Link, useNavigate } from '@/shared/i18n/router';
+import { useI18n } from '@/shared/i18n/i18n';
 import { WishlistHeart } from '@/features/wishlist';
 import { ApiError } from '@/shared/api/client';
 import { StoreFooterFull } from '@/shared/layout/Footer';
@@ -23,6 +25,7 @@ export function ProductDetailPage() {
   const { slug = '' } = useParams();
   const [load, setLoad] = useState<{ slug: string; attempt: number; result: Load }>({ slug, attempt: 0, result: { status: 'loading' } });
   const [attempt, setAttempt] = useState(0);
+  const { t } = useI18n();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -51,18 +54,18 @@ export function ProductDetailPage() {
           <div className="eneba-container">
             <div className="eneba-panel" style={{ alignItems: 'center', textAlign: 'center', padding: 42, gap: 14 }}>
               <h1 style={{ fontSize: 24, fontWeight: 800, margin: 0 }}>
-                {result.status === 'notFound' ? 'This product is no longer available' : "We couldn't load this product"}
+                {t(result.status === 'notFound' ? 'product.gone' : 'product.loadFailed')}
               </h1>
               <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-                {result.status === 'notFound' ? 'It may have been sold out for good or taken down. Plenty more in the store.' : 'Please try again in a moment.'}
+                {t(result.status === 'notFound' ? 'product.goneHint' : 'common.tryLater')}
               </span>
               {result.status === 'error' ? (
                 <button type="button" className="eneba-btn-primary" style={{ width: 200, height: 42 }} onClick={() => setAttempt((n) => n + 1)}>
-                  Try again
+                  {t('common.tryAgain')}
                 </button>
               ) : (
                 <Link to="/store" className="eneba-btn-primary" style={{ width: 200, height: 42 }}>
-                  Back to the store
+                  {t('product.backToStore')}
                 </Link>
               )}
             </div>
@@ -88,6 +91,7 @@ function ProductView({ product }: { product: ProductDetail }) {
   const { add: addToCart } = useCart();
   const { state } = useSession();
   const [prompt, setPrompt] = useState(false);
+  const { t } = useI18n();
   const outOfStock = product.availableCount <= 0;
   const discount = discountPercent(product.priceCents, product.originalPriceCents);
 
@@ -104,7 +108,7 @@ function ProductView({ product }: { product: ProductDetail }) {
     <section className="eneba-section" style={{ paddingTop: 24, paddingBottom: 48 }}>
       <div className="eneba-container" style={{ gap: 22 }}>
         <div style={{ display: 'flex', gap: 6, fontSize: 12, color: 'var(--color-text-secondary)', flexWrap: 'wrap' }}>
-          <Link to="/store" style={{ color: 'var(--color-text-secondary)', textDecoration: 'none' }}>Store</Link>
+          <Link to="/store" style={{ color: 'var(--color-text-secondary)', textDecoration: 'none' }}>{t('product.store')}</Link>
           <span>›</span>
           <Link to={`/store?platform=${encodeURIComponent(product.platform)}`} style={{ color: 'var(--color-text-secondary)', textDecoration: 'none' }}>{product.platform}</Link>
           <span>›</span>
@@ -127,27 +131,27 @@ function ProductView({ product }: { product: ProductDetail }) {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, paddingTop: 8 }}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                     <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--color-teal)' }}>{product.region}</span>
-                    <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Region</span>
+                    <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{t('product.region')}</span>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                     <span style={{ fontSize: 13, fontWeight: 800 }}>{product.platform}</span>
-                    <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Platform</span>
+                    <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{t('product.platform')}</span>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    <span style={{ fontSize: 13, fontWeight: 800 }}>Instant delivery</span>
-                    <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Digital key</span>
+                    <span style={{ fontSize: 13, fontWeight: 800 }}>{t('product.instant')}</span>
+                    <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{t('product.digitalKey')}</span>
                   </div>
                 </div>
                 {product.genres.length > 0 && (
                   <div data-testid="genres" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Genres:</span>
+                    <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{t('product.genres')}</span>
                     {product.genres.map((g) => (
                       <Link
                         key={g}
                         to={`/store?genre=${encodeURIComponent(g)}`}
                         style={{ fontSize: 12, fontWeight: 800, color: '#fff', border: '1px solid var(--color-border-subtle)', padding: '4px 10px', textDecoration: 'none' }}
                       >
-                        {genreLabel(g)}
+                        {genreLabel(g, t)}
                       </Link>
                     ))}
                   </div>
@@ -158,19 +162,19 @@ function ProductView({ product }: { product: ProductDetail }) {
             <div style={{ backgroundColor: 'var(--color-bg-card)', border: '1px solid var(--color-yellow)', padding: '14px 18px', display: 'flex', gap: 12, alignItems: 'center' }}>
               <InfoCircleIcon size={20} style={{ color: 'var(--color-yellow)' }} />
               <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-                <strong style={{ color: '#fff' }}>Before you buy:</strong> this key activates on {product.platform}, region {product.region}.
+                <strong style={{ color: '#fff' }}>{t('product.beforeYouBuy')}</strong> {t('product.activatesOn', { platform: product.platform, region: product.region })}
               </span>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>Description</h2>
+              <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>{t('product.description')}</h2>
               <p style={{ margin: 0, fontSize: 14, lineHeight: '22px', color: 'var(--color-text-secondary)', whiteSpace: 'pre-line' }}>
                 {product.description ?? 'No description yet.'}
               </p>
               <div style={{ display: 'flex', gap: 32, flexWrap: 'wrap', paddingTop: 14, borderTop: '1px solid var(--color-border-subtle)' }}>
-                <Fact label="Release date" value={product.releaseDate} />
-                <Fact label="Publisher" value={product.publisher} />
-                <Fact label="Developer" value={product.developer} />
+                <Fact label={t('product.releaseDate')} value={product.releaseDate} />
+                <Fact label={t('product.publisher')} value={product.publisher} />
+                <Fact label={t('product.developer')} value={product.developer} />
               </div>
             </div>
 
@@ -201,16 +205,16 @@ function ProductView({ product }: { product: ProductDetail }) {
               </div>
               {outOfStock ? (
                 <button type="button" disabled className="eneba-btn-primary" style={{ height: 42 }}>
-                  Out of stock
+                  {t('card.outOfStock')}
                 </button>
               ) : (
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button type="button" className="eneba-btn-primary" style={{ flex: 1, height: 42 }} onClick={() => add(true)}>
-                    Buy now
+                    {t('product.buyNow')}
                   </button>
                   <button
                     type="button"
-                    aria-label="Add to cart"
+                    aria-label={t('card.addToCart')}
                     onClick={() => add(false)}
                     style={{ width: 46, height: 42, backgroundColor: 'var(--color-bg-card)', border: '1px solid #fff', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                   >
@@ -220,13 +224,13 @@ function ProductView({ product }: { product: ProductDetail }) {
               )}
             </div>
             <div className="eneba-panel" style={{ padding: 18 }}>
-              <span style={{ fontSize: 14, fontWeight: 800 }}>Safe checkout</span>
-              <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Card payment · Instant digital key</span>
+              <span style={{ fontSize: 14, fontWeight: 800 }}>{t('product.safeCheckout')}</span>
+              <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{t('product.safeCheckoutNote')}</span>
             </div>
           </aside>
         </div>
       </div>
-      {prompt && <SignInPrompt title="Sign in to buy" message="Your cart is kept with your account. Sign in and you'll come straight back here." onClose={() => setPrompt(false)} />}
+      {prompt && <SignInPrompt title={t('product.signInTitle')} message={t('card.signInMessage')} onClose={() => setPrompt(false)} />}
     </section>
   );
 }

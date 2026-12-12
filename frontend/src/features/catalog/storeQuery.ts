@@ -3,48 +3,50 @@
 // turn it into the API's query string.
 
 import { centsToEuroInput, eurosToCents } from '@/shared/money/money';
+import type { MessageKey } from '@/shared/i18n/en';
 import type { ProductType } from '@/shared/types';
 
-export const PRODUCT_TYPES: { id: ProductType; label: string }[] = [
-  { id: 'game', label: 'Games' },
-  { id: 'dlc', label: 'DLC' },
-  { id: 'giftcard', label: 'Gaming eCards' },
-  { id: 'egift', label: 'eGift Cards' },
+export const PRODUCT_TYPES: { id: ProductType; label: MessageKey }[] = [
+  { id: 'game', label: 'type.game' },
+  { id: 'dlc', label: 'type.dlc' },
+  { id: 'giftcard', label: 'type.giftcard' },
+  { id: 'egift', label: 'type.egift' },
 ];
 export const PLATFORMS = ['Steam', 'PlayStation', 'Xbox', 'Nintendo', 'Other'] as const;
 export const REGIONS = [
-  { id: 'LITHUANIA', label: 'Lithuania' },
-  { id: 'GLOBAL', label: 'Global' },
-] as const;
+  { id: 'LITHUANIA', label: 'region.LITHUANIA' },
+  { id: 'GLOBAL', label: 'region.GLOBAL' },
+] as const satisfies readonly { id: string; label: MessageKey }[];
 
-/** The API's genre list (search.md, the genre parameter); labels for the filter. */
+/** The API's genre list (search.md, the genre parameter); dictionary keys for the filter. */
 export const GENRES = [
-  { id: 'action', label: 'Action' },
-  { id: 'adventure', label: 'Adventure' },
-  { id: 'indie', label: 'Indie' },
-  { id: 'rpg', label: 'RPG' },
-  { id: 'shooter', label: 'FPS / TPS' },
-  { id: 'simulation', label: 'Simulation' },
-  { id: 'strategy', label: 'Strategy' },
-] as const;
+  { id: 'action', label: 'genre.action' },
+  { id: 'adventure', label: 'genre.adventure' },
+  { id: 'indie', label: 'genre.indie' },
+  { id: 'rpg', label: 'genre.rpg' },
+  { id: 'shooter', label: 'genre.shooter' },
+  { id: 'simulation', label: 'genre.simulation' },
+  { id: 'strategy', label: 'genre.strategy' },
+] as const satisfies readonly { id: string; label: MessageKey }[];
 export type Genre = (typeof GENRES)[number]['id'];
 
-/** The label of a genre id from the API. */
-export function genreLabel(id: string): string {
-  return GENRES.find((g) => g.id === id)?.label ?? id;
+/** The label of a genre id from the API, in the current language; an unknown id is shown as it is. */
+export function genreLabel(id: string, t: (key: MessageKey) => string): string {
+  const genre = GENRES.find((g) => g.id === id);
+  return genre ? t(genre.label) : id;
 }
 
 export type Sort = 'relevance' | 'price_asc' | 'price_desc' | 'newest' | 'oldest' | 'popular' | 'alpha_asc' | 'alpha_desc';
 
-export const SORTS: { id: Sort; label: string }[] = [
-  { id: 'relevance', label: 'Relevance' },
-  { id: 'price_asc', label: 'Price: Low → High' },
-  { id: 'price_desc', label: 'Price: High → Low' },
-  { id: 'newest', label: 'Newest' },
-  { id: 'oldest', label: 'Oldest' },
-  { id: 'alpha_asc', label: 'A → Z' },
-  { id: 'alpha_desc', label: 'Z → A' },
-  { id: 'popular', label: 'Most Popular' },
+export const SORTS: { id: Sort; label: MessageKey }[] = [
+  { id: 'relevance', label: 'sort.relevance' },
+  { id: 'price_asc', label: 'sort.price_asc' },
+  { id: 'price_desc', label: 'sort.price_desc' },
+  { id: 'newest', label: 'sort.newest' },
+  { id: 'oldest', label: 'sort.oldest' },
+  { id: 'alpha_asc', label: 'sort.alpha_asc' },
+  { id: 'alpha_desc', label: 'sort.alpha_desc' },
+  { id: 'popular', label: 'sort.popular' },
 ];
 
 export const MAX_QUERY = 200;

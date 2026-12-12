@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CartContext, type Cart, type CartLine } from '@/shared/cart/cart';
+import type { Message } from '@/shared/i18n/message';
+import { useI18n } from '@/shared/i18n/i18n';
 import { useSession } from '@/shared/session/session';
 import { useApp } from '@/shared/state/AppContext';
 import type { ProductSummary } from '@/shared/types';
@@ -20,16 +22,16 @@ export interface CartEditor extends Cart {
 
 const CartEditorContext = createContext<CartEditor | null>(null);
 
-function addMessage(outcome: AddOutcome, title: string): string {
+function addMessage(outcome: AddOutcome, title: string): Message {
   switch (outcome.kind) {
     case 'added':
-      return `Added ${title} to cart`;
+      return { key: 'cart.added', params: { title } };
     case 'capped':
-      return outcome.byStock ? `Only ${outcome.max} left of ${title}` : `You can buy at most ${outcome.max} of one product`;
+      return outcome.byStock ? { key: 'cart.onlyLeft', params: { max: outcome.max, title } } : { key: 'cart.atMost', params: { max: outcome.max } };
     case 'outOfStock':
-      return 'This item is currently out of stock';
+      return { key: 'cart.outOfStock' };
     case 'full':
-      return 'Your cart is full (50 products). Remove one to add another.';
+      return { key: 'cart.full' };
   }
 }
 
@@ -49,6 +51,7 @@ function load(userId: string | null): CartLine[] {
 export function CartProvider({ children }: { children: ReactNode }) {
   const { state } = useSession();
   const { showToast } = useApp();
+  const { t } = useI18n();
   const userId = state.status === 'signedIn' ? state.user.id : null;
   const [owner, setOwner] = useState<string | null>(userId);
   const [lines, setLines] = useState<readonly CartLine[]>(() => load(userId));
@@ -84,9 +87,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     (product: ProductSummary) => {
       const { lines: next, outcome } = addLine(linesRef.current, product);
       if (outcome.kind === 'added') commit(next);
-      showToast(addMessage(outcome, product.title));
+      const message = addMessage(outcome, product.title);
+      showToast(t(message.key, message.params));
     },
-    [commit, showToast],
+    [commit, showToast, t],
   );
 
   // Stable functions: pages put them in effect dependencies.

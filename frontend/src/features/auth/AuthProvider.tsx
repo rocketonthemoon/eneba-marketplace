@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from '@/shared/i18n/router';
 import { ApiError, setUnauthorizedHandler } from '@/shared/api/client';
+import type { MessageKey } from '@/shared/i18n/en';
+import { useI18n } from '@/shared/i18n/i18n';
 import { SessionContext, type AuthState, type Session, type User } from '@/shared/session/session';
 import { useApp } from '@/shared/state/AppContext';
 import { fetchMe, googleSignInUrl, logout } from './api';
 import { isAuthMessage, openAuthChannel, type AuthMessage } from './channel';
 import { loginPath } from './returnPath';
 
-export const SESSION_EXPIRED = 'Session expired — please sign in again';
+/** The toast when the session ends on its own (edge cases 1.3, 1.4): a dictionary key. */
+export const SESSION_EXPIRED = 'auth.sessionExpired' satisfies MessageKey;
 
 function currentPath(): string {
   return window.location.pathname + window.location.search;
@@ -23,6 +26,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const channelRef = useRef<BroadcastChannel | null>(null);
   const navigate = useNavigate();
   const { showToast } = useApp();
+  const { t } = useI18n();
 
   useEffect(() => {
     stateRef.current = state;
@@ -36,10 +40,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       stateRef.current = { status: 'signedOut' };
       setState(stateRef.current);
       if (tellOtherTabs) channelRef.current?.postMessage(message);
-      if (message.type === 'expired') showToast(SESSION_EXPIRED);
+      if (message.type === 'expired') showToast(t(SESSION_EXPIRED));
       navigate(loginPath(currentPath()), { replace: true });
     },
-    [navigate, showToast],
+    [navigate, showToast, t],
   );
 
   // Load the user once (US-1.3). A 401 here means "not signed in", quietly.
@@ -98,15 +102,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await logout();
     } catch (err) {
       // A 401 means the session was already gone: the 401 handler has done the rest.
-      if (!(err instanceof ApiError && err.status === 401)) showToast("Couldn't sign out. Please try again.");
+      if (!(err instanceof ApiError && err.status === 401)) showToast(t('auth.signOutFailed'));
       return;
     }
     stateRef.current = { status: 'signedOut' };
     setState(stateRef.current);
     channelRef.current?.postMessage({ type: 'signedOut' } satisfies AuthMessage);
-    showToast('Signed out');
+    showToast(t('auth.signedOut'));
     navigate('/', { replace: true });
-  }, [navigate, showToast]);
+  }, [navigate, showToast, t]);
 
   const updateUser = useCallback((user: User) => {
     if (stateRef.current.status !== 'signedIn') return; // signed out meanwhile: keep it that way

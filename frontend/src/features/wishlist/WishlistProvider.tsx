@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '@/shared/api/client';
+import { useI18n } from '@/shared/i18n/i18n';
 import { useSession } from '@/shared/session/session';
 import { useApp } from '@/shared/state/AppContext';
 import { addToWishlist, getWishlist, removeFromWishlist } from './api';
@@ -20,6 +21,7 @@ const WishlistContext = createContext<Wishlist | null>(null);
 export function WishlistProvider({ children }: { children: ReactNode }) {
   const { state } = useSession();
   const { showToast } = useApp();
+  const { t } = useI18n();
   const [ids, setIds] = useState<ReadonlySet<string>>(new Set());
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const idsRef = useRef(ids);
@@ -55,7 +57,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
       markRemoved(!adding);
       (adding ? addToWishlist(productId) : removeFromWishlist(productId))
         .then(() => {
-          showToast(adding ? `Saved "${title}" to your wishlist` : `Removed "${title}" from your wishlist`);
+          showToast(t(adding ? 'wishlist.saved' : 'wishlist.removed', { title }));
         })
         .catch((err: unknown) => {
           // Roll back only this product: other clicks may have happened since.
@@ -64,10 +66,13 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
             apply(flip(now, productId));
             markRemoved(adding);
           }
-          if (!(err instanceof ApiError && err.status === 401)) showToast(failureMessage(err, adding));
+          if (!(err instanceof ApiError && err.status === 401)) {
+            const message = failureMessage(err, adding);
+            showToast(t(message.key, message.params));
+          }
         });
     },
-    [apply, showToast],
+    [apply, showToast, t],
   );
 
   const value = useMemo<Wishlist>(() => ({ ids, toggle, removed }), [ids, toggle, removed]);

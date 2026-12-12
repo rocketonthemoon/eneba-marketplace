@@ -1,0 +1,26 @@
+import { Navigate, Outlet, useLocation, useParams } from 'react-router-dom';
+import { useSession } from '../session/session';
+import { PageSkeleton } from '../ui/PageSkeleton';
+import { useI18n } from './i18n';
+import { withLang } from './routing';
+import { isLang } from './translate';
+
+/** The parent route of every page, `/:lang`: a first segment that isn't a language gets one put in front. */
+export function LangGate() {
+  const { lang } = useParams();
+  return isLang(lang) ? <Outlet /> : <AddLang />;
+}
+
+/**
+ * Sends a path with no language (an old bookmark, the backend's sign-in and
+ * checkout redirects) to the same page in the buyer's language: the signed-in
+ * account's saved one, else this browser's last one, else English.
+ */
+export function AddLang() {
+  const location = useLocation();
+  const { state } = useSession();
+  const { preferred } = useI18n();
+  if (state.status === 'loading') return <PageSkeleton />;
+  const lang = state.status === 'signedIn' && isLang(state.user.language) ? state.user.language : preferred;
+  return <Navigate to={withLang(location.pathname + location.search + location.hash, lang)} replace />;
+}

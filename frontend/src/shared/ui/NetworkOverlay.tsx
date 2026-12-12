@@ -1,10 +1,12 @@
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from '@/shared/i18n/router';
+import { useI18n } from '@/shared/i18n/i18n';
 import { useApp } from '../state/AppContext';
 import { WifiOffIcon } from './EnebaIcons';
 import { StatusModal } from './StatusModal';
 
 export function GlobalFeedbackOverlay() {
   const navigate = useNavigate();
+  const { t } = useI18n();
   const { toastMessage, slowNetwork, simulateNetworkError, setSimulateNetworkError } = useApp();
 
   return (
@@ -35,13 +37,13 @@ export function GlobalFeedbackOverlay() {
       {simulateNetworkError && (
         <StatusModal
           icon={<WifiOffIcon size={30} />}
-          tag="NETWORK HICCUP · ERR_CONNECTION_TIMED_OUT"
-          title="Something went wrong while loading"
-          message="Your connection hiccuped or Eneba servers took too long to respond. Your cart and wallet balance are safe."
+          tag={t('network.tag')}
+          title={t('network.title')}
+          message={t('network.message')}
           actions={[
-            { label: 'Try again', onClick: () => setSimulateNetworkError(false) },
+            { label: t('common.tryAgain'), onClick: () => setSimulateNetworkError(false) },
             {
-              label: 'Go to Homepage',
+              label: t('common.goHome'),
               variant: 'outline',
               onClick: () => {
                 setSimulateNetworkError(false);

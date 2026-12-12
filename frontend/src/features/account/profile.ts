@@ -1,6 +1,7 @@
 // Rules for the My Details form (US-6.2, api-contracts.md "Account").
 // Pure functions, kept apart from the page so they are easy to test.
 
+import type { MessageKey } from '@/shared/i18n/en';
 import type { User } from '@/shared/session/session';
 
 export interface ProfileForm {
@@ -11,14 +12,15 @@ export interface ProfileForm {
 /** The `PATCH /api/account` body: only the fields the buyer changed. */
 export type ProfilePatch = Partial<ProfileForm>;
 
-export type ProfileErrors = Partial<Record<keyof ProfileForm | 'form', string>>;
+/** Message keys: inline per field, or one for the whole form. */
+export type ProfileErrors = Partial<Record<keyof ProfileForm | 'form', MessageKey>>;
 
-const FIELD_MESSAGES: Record<keyof ProfileForm, string> = {
-  fullName: 'Enter a name of 1–100 characters, without < >, line breaks or hidden characters.',
-  username: 'Use 3–30 lowercase letters, digits or underscores.',
+const FIELD_MESSAGES: Record<keyof ProfileForm, MessageKey> = {
+  fullName: 'account.error.fullName',
+  username: 'account.error.username',
 };
 
-const SAVE_FAILED = "Couldn't save your details. Please try again.";
+const SAVE_FAILED: MessageKey = 'account.error.saveFailed';
 
 export function formFromUser(user: User): ProfileForm {
   return { fullName: user.fullName ?? '', username: user.username ?? '' };
@@ -54,10 +56,10 @@ function isFormField(name: unknown): name is keyof ProfileForm {
   return name === 'fullName' || name === 'username';
 }
 
-/** Turns a failed save into messages: inline per field, or one for the form. */
+/** Turns a failed save into message keys: inline per field, or one for the form. */
 export function saveErrors(err: unknown): ProfileErrors {
   if (!isCoded(err)) return { form: SAVE_FAILED };
-  if (err.code === 'USERNAME_TAKEN') return { username: 'Username already taken' };
+  if (err.code === 'USERNAME_TAKEN') return { username: 'account.error.usernameTaken' };
   if (err.code === 'VALIDATION_FAILED') {
     const list = (err.details as { fields?: unknown } | null | undefined)?.fields;
     const out: ProfileErrors = {};
@@ -70,12 +72,4 @@ export function saveErrors(err: unknown): ProfileErrors {
     if (Object.keys(out).length > 0) return out;
   }
   return { form: SAVE_FAILED };
-}
-
-const JOINED = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-
-/** "5 March 2026", or null for a date that can't be read. */
-export function joinedOn(createdAt: string): string | null {
-  const date = new Date(createdAt);
-  return Number.isNaN(date.getTime()) ? null : JOINED.format(date);
 }
