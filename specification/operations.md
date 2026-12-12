@@ -146,7 +146,7 @@ The MVP holds only seed and test data, so nothing real is lost — but the date 
 | Order became `NEEDS_FULFILLMENT` | Webhook / sweeper ([orders.md §4](./orders.md)) |
 | Valid webhook for an unknown order | Webhook ([orders.md §5](./orders.md)) |
 | Webhook handler returned `5xx` | Webhook |
-| Sweeper run failed, or the provider was unreachable for an order past `expires_at + 15 min` | Sweeper |
+| Sweeper run failed, or the provider was unreachable for an order past `expires_at + 17 min` | Sweeper |
 | Migration failed at startup | `api` (startup migrate step) |
 
 ### Uptime

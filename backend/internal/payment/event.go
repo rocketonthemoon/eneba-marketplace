@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// stripeSession is the part of a Stripe Checkout CheckoutSession object we read. The
+// stripeSession is the part of a Stripe Checkout Session object we read. The
 // mock writes and reads the same shape, so both adapters decode one format.
 type stripeSession struct {
 	ID                string `json:"id"`

@@ -83,7 +83,7 @@ sequenceDiagram
                 Sweeper->>DB: Tx: guarded update PENDING → EXPIRED,<br/>RESERVED keys → AVAILABLE (product_id, id order)
                 DB->>DB: Trigger adjusts products.available_count
             else Provider unreachable
-                Note over Sweeper: Skip until next run. After expires_at + 15 min<br/>the session is dead anyway, so expire locally
+                Note over Sweeper: Skip until next run. After expires_at + 17 min<br/>the session is dead anyway, so expire locally
             end
         end
         Sweeper->>DB: Delete expired sessions, webhook_events older than 90 days

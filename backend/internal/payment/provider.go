@@ -9,7 +9,7 @@ import (
 // CallTimeout bounds every call to the provider (edge case 5.12).
 const CallTimeout = 10 * time.Second
 
-// SessionLifetime is the provider's minimum Checkout CheckoutSession lifetime. Our
+// SessionLifetime is the provider's minimum Checkout Session lifetime. Our
 // reservation is shorter (15 min), so the sweeper expires open sessions
 // itself (orders.md §2).
 const SessionLifetime = 30 * time.Minute
@@ -33,7 +33,7 @@ var (
 	ErrInvalidSignature = errors.New("payment: invalid webhook signature")
 )
 
-// SessionStatus is the Checkout CheckoutSession's lifecycle state.
+// SessionStatus is the Checkout Session's lifecycle state.
 type SessionStatus string
 
 const (
@@ -60,7 +60,7 @@ type CheckoutRequest struct {
 	CancelURL  string
 }
 
-// CheckoutSession is the provider's view of one Checkout CheckoutSession.
+// CheckoutSession is the provider's view of one Checkout Session.
 type CheckoutSession struct {
 	ID               string
 	URL              string // where the buyer pays; empty once the session is closed
