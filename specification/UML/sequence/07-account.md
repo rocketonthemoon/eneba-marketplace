@@ -45,7 +45,7 @@ sequenceDiagram
     participant DB as PostgreSQL
 
     Buyer->>SPA: Select "Lietuvių"
-    SPA->>SPA: Swap UI strings (no reload)
+    SPA->>SPA: Swap the URL prefix /en → /lt and the UI strings (no reload)
     SPA->>API: PATCH /api/account { language: "lt" }
     API->>DB: UPDATE users SET language
     API-->>SPA: 200

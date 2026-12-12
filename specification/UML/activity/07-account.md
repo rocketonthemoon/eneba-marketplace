@@ -56,16 +56,20 @@ flowchart TD
 ```mermaid
 flowchart TD
     start([Buyer picks English or Lithuanian<br/>in header or /settings])
-    ui[Switch UI strings immediately<br/>no page reload]
+    ui[Swap the URL prefix /en ↔ /lt<br/>UI strings switch, no page reload]
+    signed{Signed in?}
     save[PATCH /api/account language]
     persist[UPDATE users.language]
+    local([Kept in this browser only])
     done([Preference persists across sessions and devices])
 
-    start --> ui --> save --> persist --> done
+    start --> ui --> signed
+    signed -- yes --> save --> persist --> done
+    signed -- no --> local
 
     classDef buyer fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
     classDef api fill:#dcfce7,stroke:#15803d,color:#0f172a
-    class start,ui,save,done buyer
+    class start,ui,signed,save,local,done buyer
     class persist api
 ```
 

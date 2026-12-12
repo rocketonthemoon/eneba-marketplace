@@ -185,6 +185,8 @@ Every browser call reaches the API through two proxies: the static site's `/api/
 
 ## 6. Guarded pages (frontend)
 
+Every page path below sits under a language prefix, `/en` or `/lt` (US-6.3): `/lt/cart` is the Lithuanian cart. A path without one is sent to the same path with the buyer's language, so backend redirects can keep using plain paths.
+
 Without a session these redirect to `/login`, then back to the original page after sign-in:
 
 `/wishlist`, `/cart`, `/checkout`, `/orders`, `/orders/:id/confirmation`, `/account`, `/settings`.

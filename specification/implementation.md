@@ -345,12 +345,12 @@ Shipped as three PRs (user's choice), each with its own screenshots:
 
 | | 18a — orders and reveal | 18b — account and settings | 18c — language |
 |:--|:--|:--|:--|
-| **Goal** | Orders page, key reveal and copy on real data | Account and settings on real data; home hero slides from the 10 most-bought products (`sort=popular`), swipeable (user's choice); static navigation out of `shared/mocks` | The en/lt dictionaries and the language switch across the MVP screens |
-| **Main files** | `frontend/src/features/orders` | `frontend/src/features/account`, `features/catalog/HomePage.tsx` | `frontend/src/shared/i18n` |
+| **Goal** | Orders page, key reveal and copy on real data | Account and settings on real data; home hero slides from the 10 most-bought products (`sort=popular`), swipeable (user's choice); static navigation out of `shared/mocks` | The en/lt dictionaries and the language switch across the MVP screens; the language in the URL, `/en/…` and `/lt/…` (user's choice) |
+| **Main files** | `frontend/src/features/orders` | `frontend/src/features/account`, `features/catalog/HomePage.tsx` | `frontend/src/shared/i18n`, `app/routes.tsx` |
 | **Covers** | US-5.x; edge cases 6.4, 6.5, 7.3 | US-6.1, US-6.2 | US-6.3; edge case 7.2 |
 | **Review fixes** | `Order.status` covers every state from orders.md; branded order and product IDs | — | — |
 | **Depends on** | 15, 16 | 17, 17b, 18a | 18b |
-| **Done when** | Orders and reveal work in the browser; screenshots taken | No mock account or product data is left in the app (the deferred wallet and Enebium state stay, view-only); the extra Settings tabs (linked accounts, 2FA, notifications) are view-only behind `MaintenanceZone` (user's choice); screenshots taken | Every MVP screen switches language at once and the choice is saved; screenshots taken |
+| **Done when** | Orders and reveal work in the browser; screenshots taken | No mock account or product data is left in the app (the deferred wallet and Enebium state stay, view-only); the extra Settings tabs (linked accounts, 2FA, notifications) are view-only behind `MaintenanceZone` (user's choice); screenshots taken | Every MVP screen switches language at once and the choice is saved; a path without `/en` or `/lt` gets one; `AppContext` no longer holds the language; screenshots taken |
 
 ### PR 19 — Deploy automation and Playwright end-to-end test
 

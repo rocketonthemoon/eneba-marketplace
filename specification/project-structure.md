@@ -249,8 +249,8 @@ frontend/
     ├── deferred/                # out-of-MVP prototype pages, kept for later
     ├── app/
     │   ├── App.tsx              # providers + router
-    │   ├── routes.tsx           # every route in one list, lazy-loaded per feature, incl. guarded ones (api-conventions.md §6)
-    │   └── providers.tsx        # router, app state, auth and cart providers (i18n joins later)
+    │   ├── routes.tsx           # every route in one list under /:lang (/en or /lt), lazy-loaded per feature, incl. guarded ones (api-conventions.md §6)
+    │   └── providers.tsx        # router, app state, i18n, auth, wishlist and cart providers
     ├── features/
     │   ├── auth/                # LoginPage, RequireAuth, useAuth, /api/auth calls
     │   ├── catalog/             # HomePage, HeroStrip, navigation links, StorePage, ProductDetailPage, ProductCard, filters, autocomplete
@@ -258,17 +258,17 @@ frontend/
     │   ├── cart/                # CartPage, cart state (client-side, merges by product_id)
     │   ├── checkout/            # CheckoutPage, ConfirmationPage, waiver checkbox, Idempotency-Key
     │   ├── orders/              # OrdersPage, RevealedKeys + Copy button, api, types, display rules
-    │   └── account/             # AccountPage, SettingsPage, profile rules, api; LanguageSelector (PR 18c)
+    │   └── account/             # AccountPage, SettingsPage (with the Language selector), profile rules, api
     ├── shared/
     │   ├── api/                 # fetch client: 20 s timeout, 401 handling, error codes (api-conventions.md)
     │   ├── ui/                  # Button, Badge, Skeleton, icons, NetworkOverlay, StatusModal, MaintenanceZone
     │   ├── layout/              # Header, Footer, CheckoutLayout, PortalLayout
     │   ├── session/             # who is signed in, as the shared layout reads it; features/auth provides it
     │   ├── cart/                # the cart as the header and product cards read it; features/cart provides it
-    │   ├── i18n/                # en.ts, lt.ts, error-code → message maps
+    │   ├── i18n/                # en.ts, lt.ts, t(), I18nProvider, the language modal, /en and /lt routing (LangGate, router wrappers)
     │   ├── money/               # formatCents() — EUR from integer cents
     │   ├── types/               # types used by 2+ features (e.g. Product)
-    │   └── state/               # temporary: prototype AppContext, split up later (§4.2)
+    │   └── state/               # AppContext: UI toggles, toasts and the deferred wallet and Enebium state
     └── styles/                  # tokens.css, globals.css
 ```
 
@@ -356,12 +356,13 @@ These are **splits**, not moves. They change code, so they happen feature by fea
 
 | File | Split into |
 |:--|:--|
-| `shared/state/AppContext.tsx` | `shared/i18n` (language, PR 18c). What is left after that is the deferred wallet and Enebium state and the UI toggles. The cart (PR 15), the user (PR 9) and the prototype orders and profile toggles (PR 18b) are done |
 | Each feature | Add its `index.ts` public API and switch imports to it |
 
 **Done:** `features/checkout/CartCheckoutPages.tsx` was split in PR 15 into `features/cart/CartPage.tsx`, `features/checkout/CheckoutPage.tsx` + `ConfirmationPage.tsx`, and `features/orders/KeyRevealPage.tsx` (the prototype reveal page). The prototype cart left `AppContext`.
 
 **Done:** PR 18a replaced the prototype orders page in `PortalPages.tsx` with `features/orders/OrdersPage.tsx` on the real API, and turned `KeyRevealPage.tsx` into `RevealedKeys.tsx`. `/key-reveal` now redirects to `/orders`.
+
+**Done:** PR 18c moved the language out of `AppContext` into `shared/i18n`: it lives in the URL (`/en/…`, `/lt/…`) and on the account. What is left in `AppContext` is the deferred wallet and Enebium state, the toasts and the UI toggles.
 
 **Done:** PR 18b split `PortalPages.tsx`: `features/account/AccountPage.tsx` (overview) and `SettingsPage.tsx` on `GET`/`PATCH /api/account`, and the Wallet page moved to `deferred/WalletPage.tsx`. `shared/mocks/` is gone (see the table above).
 

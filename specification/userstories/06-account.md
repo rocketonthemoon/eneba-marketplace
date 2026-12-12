@@ -50,3 +50,19 @@ Stories covering profile management and preferences.
 - [ ] The UI updates immediately without a full page reload.
 - [ ] The preference persists across sessions (stored in the database, not just a cookie).
 - [ ] API error codes (not messages) are returned — the frontend maps codes to localized strings.
+
+### The language is in the URL
+
+**Why:** a link someone shares opens in the language they saw, and search engines can tell the two versions apart.
+
+- Every page lives under `/en/…` or `/lt/…`. Example: `/lt/store?type=game` is the store in Lithuanian.
+- Switching language swaps the prefix in place (`/en/cart` → `/lt/cart`), with no reload, then saves the choice with `PATCH /api/account` when signed in.
+- A path with no prefix (an old bookmark, the Google sign-in return, the payment page's return) gets one: the account's language if signed in, else the last language used in this browser, else English.
+- Signed out, the choice is kept in this browser only. After sign-in, a page without a prefix opens in the account's language.
+- Product titles, descriptions and activation steps are catalogue data in one language and are not translated. If that is needed later, the scalable path is a translation table per product and language with an English fallback (a schema change).
+
+| URL | Shows |
+|:--|:--|
+| `/en/orders` | Orders in English |
+| `/lt/orders` | Orders in Lithuanian |
+| `/orders` | Redirects to `/en/orders` or `/lt/orders` as above |
