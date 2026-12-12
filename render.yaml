@@ -55,6 +55,9 @@ services:
         sync: false
       - key: OAUTH_CALLBACK_URL # https://<frontend>/api/auth/google/callback
         sync: false
+      # Cover images: the R2 bucket's public URL (https); made with roadmap PR 19.
+      - key: R2_PUBLIC_BASE_URL
+        sync: false
 
   # Frontend: the Vite SPA as a static site.
   - type: web

@@ -25,6 +25,7 @@ func validEnv() map[string]string {
 		"GOOGLE_CLIENT_SECRET": "dev-client-secret",
 		"OAUTH_STATE_SECRET":   "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
 		"OAUTH_CALLBACK_URL":   "http://localhost:5173/api/auth/google/callback",
+		"R2_PUBLIC_BASE_URL":   "http://localhost:9000/covers",
 	}
 }
 
@@ -55,6 +56,7 @@ func TestLoad_Valid(t *testing.T) {
 		GoogleClientSecret:   "dev-client-secret",
 		OAuthStateSecret:     repeat(3),
 		OAuthCallbackURL:     "http://localhost:5173/api/auth/google/callback",
+		R2PublicBaseURL:      "http://localhost:9000/covers",
 	}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Errorf("Load() = %+v, want %+v", cfg, want)
@@ -147,6 +149,16 @@ func TestLoad_Rejects(t *testing.T) {
 			change:  map[string]string{"APP_ENV": "production", "PAYMENT_PROVIDER": "stripe", "DATABASE_URL": "postgres://u:p@db/x?sslmode=require"},
 			wantErr: []string{"OAUTH_STATE_SECRET", "example"},
 		},
+		// Cover images (operations.md §1).
+		{name: "missing R2_PUBLIC_BASE_URL", change: map[string]string{"R2_PUBLIC_BASE_URL": ""}, wantErr: []string{"R2_PUBLIC_BASE_URL"}},
+		{name: "relative R2_PUBLIC_BASE_URL", change: map[string]string{"R2_PUBLIC_BASE_URL": "covers"}, wantErr: []string{"R2_PUBLIC_BASE_URL"}},
+		{name: "R2_PUBLIC_BASE_URL with a query", change: map[string]string{"R2_PUBLIC_BASE_URL": "https://cdn.example/?x=1"}, wantErr: []string{"R2_PUBLIC_BASE_URL"}},
+		{
+			name: "plain-http cover URL in production",
+			change: map[string]string{"APP_ENV": "production", "PAYMENT_PROVIDER": "stripe", "DATABASE_URL": "postgres://u:p@db/x?sslmode=require",
+				"R2_PUBLIC_BASE_URL": "http://cdn.example"},
+			wantErr: []string{"R2_PUBLIC_BASE_URL", "https"},
+		},
 		// Production guards (edge case 6.3, operations.md §1).
 		{
 			name:    "mock payments in production",
@@ -206,6 +218,7 @@ func TestLoad_ProductionAccepted(t *testing.T) {
 		env["KEY_HASH_SECRET"] = "ESIzRFVmd4iZqrvM3e7/ABEiM0RVZneImaq7zN3u/wA="
 		env["OAUTH_STATE_SECRET"] = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 		env["OAUTH_CALLBACK_URL"] = "https://eneba.example/api/auth/google/callback"
+		env["R2_PUBLIC_BASE_URL"] = "https://pub-0123.r2.dev"
 		if _, err := config.Load(getenv(env)); err != nil {
 			t.Errorf("sslmode=%s: Load() error = %v", mode, err)
 		}
