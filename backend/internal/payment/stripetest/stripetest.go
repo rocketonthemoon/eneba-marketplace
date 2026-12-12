@@ -17,10 +17,6 @@ import (
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/payment"
 )
 
-// expiryMargin keeps expires_at safely above Stripe's 30-minute minimum, so
-// request latency or clock skew can't make Stripe refuse the session.
-const expiryMargin = time.Minute
-
 // Config configures the adapter.
 type Config struct {
 	SecretKey     string // STRIPE_SECRET_KEY (test mode only in the MVP)
@@ -36,7 +32,6 @@ type Provider struct {
 	client        *stripe.Client
 	webhookSecret string
 	timeout       time.Duration
-	now           func() time.Time
 }
 
 var _ payment.PaymentProvider = (*Provider)(nil)
@@ -60,7 +55,6 @@ func New(cfg Config) *Provider {
 		client:        stripe.NewClient(cfg.SecretKey, stripe.WithBackends(stripe.NewBackendsWithConfig(bc))),
 		webhookSecret: cfg.WebhookSecret,
 		timeout:       timeout,
-		now:           time.Now,
 	}
 }
 
@@ -80,7 +74,7 @@ func (s *Provider) CreateCheckoutSession(ctx context.Context, in payment.Checkou
 		AllowedPaymentMethodTypes: stripe.StringSlice([]string{"card"}),
 		SuccessURL:                stripe.String(in.SuccessURL),
 		CancelURL:                 stripe.String(in.CancelURL),
-		ExpiresAt:                 stripe.Int64(s.now().Add(payment.SessionLifetime + expiryMargin).Unix()),
+		ExpiresAt:                 stripe.Int64(in.ExpiresAt.Unix()),
 	}
 	for _, l := range in.Lines {
 		params.LineItems = append(params.LineItems, &stripe.CheckoutSessionCreateLineItemParams{

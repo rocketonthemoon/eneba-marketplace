@@ -93,7 +93,7 @@ flowchart TD
     ask{Ask provider for the session<br/>outside any transaction}
     paid[Paid → run the success path<br/>section 1]
     expSess[Open → expire the session at the provider]
-    down{Unreachable — past expires_at + 17 min?}
+    down{Unreachable — past expires_at + 32 min?}
     later([Skip until next run])
     expire[One transaction: guarded update PENDING → EXPIRED,<br/>RESERVED keys → AVAILABLE in product_id, id order]
     count[Trigger adjusts products.available_count]

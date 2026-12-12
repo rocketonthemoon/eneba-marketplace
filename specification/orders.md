@@ -37,9 +37,9 @@ sequenceDiagram
         API-->>B: Replay rules (section 3)
     else New key
         API->>DB: Count caller's PENDING orders, read current prices,<br/>lock keys FOR UPDATE SKIP LOCKED
-        alt Too many pending / not enough keys / price changed
+        alt Too many pending / unknown product / price changed / not enough keys
             API->>DB: ROLLBACK
-            API-->>B: 409 PENDING_ORDER_LIMIT, OUT_OF_STOCK or PRICE_CHANGED
+            API-->>B: 409 PENDING_ORDER_LIMIT, 404 PRODUCT_NOT_FOUND,<br/>409 PRICE_CHANGED or OUT_OF_STOCK
         else Keys locked
             API->>DB: Keys → RESERVED (reserved_until = now + 15 min)<br/>Insert order PENDING (expires_at = now + 15 min)
             API->>DB: COMMIT
@@ -69,9 +69,13 @@ sequenceDiagram
 
 `unitPriceCents` is the price the cart showed. The server **never charges it** — `total_cents` is computed from database prices. It is only compared: if any line differs, the answer is `409 PRICE_CHANGED` with the current prices.
 
-**Limits on one request:** at most **50 lines** and 10 per line (`400 VALIDATION_FAILED` above that), matching the cart cap ([US-4.1](./userstories/04-cart-checkout.md)).
+**Limits on one request:** at most **50 lines** and 10 per line (`400 VALIDATION_FAILED` above that), matching the cart cap ([US-4.1](./userstories/04-cart-checkout.md)). A product may appear on one line only (`400 VALIDATION_FAILED`, reason `duplicate`), as `order_items` holds one line per product.
 
-**At most 2 `PENDING` orders per user.** Without a cap, one account could mint new idempotency keys and reserve a product's whole stock for 15 minutes at a time. A third checkout gets `409 PENDING_ORDER_LIMIT`; the frontend sends the buyer to `/orders` to finish or wait out the open one.
+**Unknown or inactive product:** `404 PRODUCT_NOT_FOUND` with `details.items: [{ "productId" }]`, so the frontend can drop those lines. It is checked before prices.
+
+**Provider refuses the request** (an error that is not a timeout or 5xx): the same compensating step runs, then `500 INTERNAL` with an alert log.
+
+**At most 2 `PENDING` orders per user.** Without a cap, one account could mint new idempotency keys and reserve a product's whole stock for 15 minutes at a time. A third checkout gets `409 PENDING_ORDER_LIMIT`; the frontend sends the buyer to `/orders` to finish or wait out the open one. Tx 1 takes a per-user transaction advisory lock first, so the count and the insert are one step and two checkouts of one user never race past the cap.
 
 **If the server crashes between Tx 1 and Tx 2**, the order is PENDING with no checkout URL. The buyer never received a payment link, so nobody can pay it. The sweeper (section 4) expires it and frees the keys after 15 minutes. A retry with the same Idempotency-Key in the meantime resumes it (section 3).
 
@@ -91,7 +95,7 @@ sequenceDiagram
 
 | When | What happens |
 |:--|:--|
-| Checkout | The session is created with the provider's minimum lifetime (30 min) plus a 1-minute margin, so request latency or clock skew can't make Stripe refuse it, and `client_reference_id` = our order id. It ends 31 min after checkout, 16 min after `expires_at` |
+| Checkout | The session ends at `expires_at + 31 min` (46 min after checkout), and `client_reference_id` = our order id. The end time is fixed by the order, so a retry with the same provider idempotency key sends an identical request (Stripe refuses a reused key with different parameters), and it is still more than the provider's 30-minute minimum away at any retry inside the reservation |
 | Minute 15, sweeper picks the order | It **asks the provider** for the session before expiring anything (section 4) |
 | Session already paid (webhook lost or late) | Fulfil exactly as the success webhook would |
 | Session still open | **Expire the session at the provider first**, then expire the order. The buyer can no longer pay |
@@ -122,7 +126,7 @@ The browser sends an `Idempotency-Key` header (a UUID) with every checkout. The 
 | Existing order | Request body | Response |
 |:--|:--|:--|
 | Any | Different hash | `422 IDEMPOTENCY_KEY_REUSED` |
-| `PENDING`, `expires_at` passed | Same | Expire it now (as the sweeper would), then `409 ORDER_ALREADY_FINALIZED { status: "EXPIRED" }` |
+| `PENDING`, `expires_at` passed | Same | Expire it now (as the sweeper would: provider session first), then `409 ORDER_ALREADY_FINALIZED { status: "EXPIRED" }`. If the session can't be closed because it was just paid, the order is left for the webhook: `409 ORDER_ALREADY_FINALIZED { status: "PENDING" }`, and the frontend opens the order |
 | `PENDING` with a checkout URL | Same | `200 { orderId, checkoutUrl }` (same as before) |
 | `PENDING` without a checkout URL (provider call failed or crashed) | Same | Call the provider again (same provider idempotency key), then `200` or `503` |
 | `COMPLETED`, `NEEDS_FULFILLMENT` or `EXPIRED` | Same | `409 ORDER_ALREADY_FINALIZED { orderId, status }` — frontend opens the order, or starts over with a new key if `EXPIRED` |
@@ -184,7 +188,7 @@ stateDiagram-v2
 |:--|:--|
 | 1. Ask the provider (outside any transaction) | Only if the order has a `provider_checkout_id`. Paid → run the success path. Open → expire the session at the provider. Provider unreachable → skip this order until the next run |
 | 2. One short transaction per order | Lock the order, guarded update `PENDING → EXPIRED`, release its `RESERVED` keys `ORDER BY product_id, id` |
-| Provider down for a long time | Once `now() > expires_at + 17 min` the provider session has expired on its own (it lives 31 min from checkout, section 2, plus 1 min of slack), so step 2 runs without step 1 |
+| Provider down for a long time | Once `now() > expires_at + 32 min` the provider session has expired on its own (it ends at `expires_at + 31 min`, section 2, plus 1 min of slack), so step 2 runs without step 1 |
 
 - One transaction per order keeps the lock order intact; a batch transaction would lock keys in `expires_at` order across orders and could deadlock with checkout.
 - **Housekeeping in the same loop:** delete `sessions` past `expires_at`, and `webhook_events` older than 90 days.

@@ -69,6 +69,7 @@ Stories covering adding items to cart, the checkout flow, and payment processing
 
 - Insufficient stock → `409 OUT_OF_STOCK` with details of which items failed. Frontend shows which items need updating.
 - Price changed between cart and checkout → `409 PRICE_CHANGED` with new prices. Frontend updates the summary.
+- A product was removed or deactivated → `404 PRODUCT_NOT_FOUND` with the product ids. Frontend removes those lines from the cart.
 - Idempotency retry (double-click, network retry) → returns the existing order and checkout URL, no double reservation.
 - Same idempotency key with a different cart → `422 IDEMPOTENCY_KEY_REUSED`. Key reused for a finished order → `409 ORDER_ALREADY_FINALIZED`.
 - Waiver not checked → `400 WAIVER_REQUIRED`. Frontend prevents this, but backend validates too.

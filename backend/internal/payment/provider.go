@@ -9,10 +9,10 @@ import (
 // CallTimeout bounds every call to the provider (edge case 5.12).
 const CallTimeout = 10 * time.Second
 
-// SessionLifetime is the provider's minimum Checkout Session lifetime. Our
-// reservation is shorter (15 min), so the sweeper expires open sessions
+// MinSessionLifetime is the provider's minimum Checkout Session lifetime.
+// Our reservation is shorter (15 min), so the sweeper expires open sessions
 // itself (orders.md §2).
-const SessionLifetime = 30 * time.Minute
+const MinSessionLifetime = 30 * time.Minute
 
 // SignatureTolerance is how old a signed webhook may be (orders.md §5).
 const SignatureTolerance = 5 * time.Minute
@@ -58,6 +58,10 @@ type CheckoutRequest struct {
 	// ?cancelled=1 (US-4.3).
 	SuccessURL string
 	CancelURL  string
+	// ExpiresAt is when the provider session ends. Checkout fixes it per
+	// order (expires_at + 31 min, orders.md §2), so a retry with the same
+	// idempotency key sends the provider an identical request.
+	ExpiresAt time.Time
 }
 
 // CheckoutSession is the provider's view of one Checkout Session.

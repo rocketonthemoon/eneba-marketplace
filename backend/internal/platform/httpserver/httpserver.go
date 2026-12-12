@@ -12,7 +12,8 @@ const (
 	readTimeout       = 15 * time.Second
 	idleTimeout       = 60 * time.Second
 	requestTimeout    = 15 * time.Second
-	maxBodyBytes      = 64 << 10 // 64 KB
+	checkoutTimeout   = 25 * time.Second // includes the 10 s provider call
+	maxBodyBytes      = 64 << 10         // 64 KB
 )
 
 // Options configures the middleware chain.

@@ -81,6 +81,8 @@ func serveEnv(dsn, port string) map[string]string {
 		"PAYMENT_PROVIDER":   "mock",
 		"TRUSTED_PROXY_HOPS": "0",
 		"PORT":               port,
+		// Any string works with the mock.
+		"PAYMENT_WEBHOOK_SECRET": "test-webhook-secret",
 		// Test-only secrets: 32 bytes of 0x01 and 0x02.
 		"KEY_ENCRYPTION_SECRET":  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
 		"KEY_ENCRYPTION_VERSION": "1",
@@ -222,7 +224,7 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 	var out bytes.Buffer
 	done := make(chan error, 1)
 	env := serveEnv(dsn, port)
-	env["RATE_LIMIT_PER_MINUTE"] = "6" // used up by /me, /wishlist, two catalog and two diag calls (autocomplete has its own bucket)
+	env["RATE_LIMIT_PER_MINUTE"] = "7" // used up by /me, /wishlist, checkout, two catalog and two diag calls (autocomplete has its own bucket)
 	go func() { done <- run(ctx, []string{"-dir", repoMigrations}, getenvOf(env), &out) }()
 
 	base := "http://127.0.0.1:" + port
@@ -263,6 +265,21 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 		t.Errorf("GET /api/wishlist = %d, want 401", wl.StatusCode)
 	}
 
+	// Checkout is mounted behind auth (roadmap PR 12).
+	req, err := http.NewRequest(http.MethodPost, base+"/api/orders/checkout", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Origin", env["FRONTEND_ORIGIN"])
+	co, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = co.Body.Close()
+	if co.StatusCode != http.StatusUnauthorized {
+		t.Errorf("POST /api/orders/checkout = %d, want 401", co.StatusCode)
+	}
+
 	// The catalog routes are mounted (roadmap PR 7).
 	for path, want := range map[string]int{
 		"/api/products":                   http.StatusOK,
@@ -290,14 +307,14 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 			t.Errorf("GET %s = %d, want 200", path, resp.StatusCode)
 		}
 	}
-	// RATE_LIMIT_PER_MINUTE reaches the server: the seventh /api call is refused.
+	// RATE_LIMIT_PER_MINUTE reaches the server: the eighth /api call is refused.
 	resp, err := http.Get(base + "/api/diag/forwarded")
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusTooManyRequests {
-		t.Errorf("seventh /api call = %d, want 429", resp.StatusCode)
+		t.Errorf("eighth /api call = %d, want 429", resp.StatusCode)
 	}
 
 	cancel() // what SIGTERM does

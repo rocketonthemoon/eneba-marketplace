@@ -21,6 +21,9 @@ const (
 // protected by an HMAC signature instead (api-conventions.md §4).
 const webhookPath = "/api/webhooks/payment"
 
+// checkoutPath gets a longer deadline than other routes (api-conventions.md §8).
+const checkoutPath = "/api/orders/checkout"
+
 // maxClientRequestID caps the untrusted client id before it is logged.
 const maxClientRequestID = 64
 
@@ -178,10 +181,14 @@ func withBodyLimit(next http.Handler, limit int64) http.Handler {
 }
 
 // withDeadline gives every request a context deadline, which database calls
-// and outbound requests inherit.
+// and outbound requests inherit; checkout gets checkoutTimeout instead of d.
 func withDeadline(next http.Handler, d time.Duration) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), d)
+		timeout := d
+		if r.URL.Path == checkoutPath {
+			timeout = checkoutTimeout
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

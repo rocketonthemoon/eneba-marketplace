@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #26 — Checkout endpoint</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #26 — Checkout endpoint</h1>
+  <p class="meta">2026-12-12 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/26">GitHub PR #26</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-26.md"><code>pr-plans/pr-26.md</code></a> · Roadmap PR 12 · <span class="pill">backend</span></p>
+
+  <h2>Why</h2>
+  <p>Buyers can now start paying. Checkout reserves the keys for 15 minutes and gives the browser a payment URL. Two buyers never get the same key, and a retried click never makes a second order. PR 13 turns a payment into sold keys.</p>
+
+  <h2>What changed</h2>
+  <table>
+    <tr><th>Area</th><th>Change</th></tr>
+    <tr><td><code>POST /api/orders/checkout</code></td><td>Signed in only. Needs an <code>Idempotency-Key</code> UUID header and <code>{ items, waiverAccepted }</code>. Returns <code>201 { orderId, checkoutUrl }</code></td></tr>
+    <tr><td>Checks before the database</td><td>1–50 lines, quantity 1–10, each product once, waiver accepted (<code>400 VALIDATION_FAILED</code> / <code>WAIVER_REQUIRED</code>)</td></tr>
+    <tr><td>Tx 1: reserve</td><td>Per-user lock; at most 2 pending orders; unknown product <code>404</code>; changed price <code>409 PRICE_CHANGED</code>; keys locked with <code>FOR UPDATE SKIP LOCKED</code>, one retry, then <code>409 OUT_OF_STOCK</code></td></tr>
+    <tr><td>Provider + Tx 2</td><td>Session created after the commit (10 s, survives a closed browser), then saved. Provider down: order expired, keys released, <code>503</code></td></tr>
+    <tr><td>Session end</td><td>Fixed per order at <code>expires_at + 31 min</code>, so every retry sends Stripe the same request. The sweeper's fallback moves to <code>+32 min</code></td></tr>
+    <tr><td>Config</td><td><code>PAYMENT_WEBHOOK_SECRET</code> required; <code>STRIPE_SECRET_KEY</code> required with Stripe and must be a test-mode key</td></tr>
+    <tr><td>HTTP</td><td>Checkout gets a 25 s deadline (others 15 s) and 10 requests / minute / user</td></tr>
+    <tr><td>Spec</td><td>404 <code>PRODUCT_NOT_FOUND</code> documented; notes on the per-user lock, duplicate products, last-moment payments and provider refusals</td></tr>
+  </table>
+
+  <h2>Two transactions around the provider call</h2>
+  <pre class="mermaid">
+sequenceDiagram
+  participant B as Browser
+  participant API
+  participant DB as Postgres
+  participant P as Payment provider
+  B->>API: POST /api/orders/checkout (Idempotency-Key)
+  API->>DB: Tx 1: lock user, check limits and prices,<br/>lock keys SKIP LOCKED, insert PENDING order
+  DB-->>API: committed (keys RESERVED 15 min)
+  API->>P: create session (key = order id, ends expires_at + 31 min)
+  alt provider answers
+    P-->>API: session id + URL
+    API->>DB: Tx 2: save session if still PENDING
+    API-->>B: 201 { orderId, checkoutUrl }
+  else provider down
+    API->>DB: order EXPIRED, keys AVAILABLE
+    API-->>B: 503 SERVICE_UNAVAILABLE
+  end
+  </pre>
+
+  <h2>Same key again</h2>
+  <pre class="mermaid">
+flowchart TD
+  K[Order found for this user and key] --> H{Same cart?}
+  H -- no --> R422[422 IDEMPOTENCY_KEY_REUSED]
+  H -- yes --> S{Order status}
+  S -- finished --> F409[409 ORDER_ALREADY_FINALIZED + status]
+  S -- PENDING, past expires_at --> E[Expire now] --> F409
+  S -- PENDING, has URL --> OK[200 same URL]
+  S -- PENDING, no URL --> RETRY[Call provider again] --> OK
+  </pre>
+
+  <h2>Checks</h2>
+  <ul>
+    <li>Tests written first, on real Postgres: two buyers / one key (one wins), parallel first requests (one order, no 500), same key replays, 422, 400s, 404, 409s, 51 lines, provider down, rate limit.</li>
+    <li>gofmt, vet, golangci-lint, <code>go test -race</code> (race tests also <code>-count=10</code>); frontend lint, <code>tsc</code>, build; Gitleaks, Trivy, Hadolint, actionlint: all pass.</li>
+    <li>Security reviews (built-in and Sentry): no high-confidence findings. Spec-compliance review: PASS after fixes (404 documented, release lock order, extra tests).</li>
+    <li>No screenshots: backend only.</li>
+  </ul>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>

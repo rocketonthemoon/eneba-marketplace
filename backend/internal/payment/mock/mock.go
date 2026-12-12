@@ -8,6 +8,7 @@ package mock
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -22,6 +23,7 @@ type Provider struct {
 	mu          sync.Mutex
 	sessions    map[string]*payment.CheckoutSession
 	byOrder     map[string]string
+	requests    map[string]payment.CheckoutRequest // first request per order
 	next        int
 	unavailable bool
 }
@@ -35,6 +37,7 @@ func New(webhookSecret string) *Provider {
 		now:           time.Now,
 		sessions:      map[string]*payment.CheckoutSession{},
 		byOrder:       map[string]string{},
+		requests:      map[string]payment.CheckoutRequest{},
 	}
 }
 
@@ -50,7 +53,8 @@ func (m *Provider) SetUnavailable(down bool) {
 }
 
 // CreateCheckoutSession opens a session. A second call for the same order
-// returns the first session, as the provider's idempotency key does.
+// returns the first session, as the provider's idempotency key does, and
+// like Stripe it refuses a second call whose request differs.
 func (m *Provider) CreateCheckoutSession(_ context.Context, in payment.CheckoutRequest) (payment.CheckoutSession, error) {
 	total, err := payment.Validate(in)
 	if err != nil {
@@ -62,6 +66,9 @@ func (m *Provider) CreateCheckoutSession(_ context.Context, in payment.CheckoutR
 		return payment.CheckoutSession{}, payment.ErrUnavailable
 	}
 	if id, ok := m.byOrder[in.OrderID]; ok {
+		if !sameRequest(m.requests[in.OrderID], in) {
+			return payment.CheckoutSession{}, fmt.Errorf("payment: order %s was already sent with a different request", in.OrderID)
+		}
 		return *m.sessions[id], nil
 	}
 	m.next++
@@ -75,6 +82,8 @@ func (m *Provider) CreateCheckoutSession(_ context.Context, in payment.CheckoutR
 	}
 	m.sessions[s.ID] = s
 	m.byOrder[in.OrderID] = s.ID
+	in.Lines = slices.Clone(in.Lines)
+	m.requests[in.OrderID] = in
 	return *s, nil
 }
 
@@ -103,6 +112,14 @@ func (m *Provider) ExpireCheckoutSession(_ context.Context, id string) (payment.
 	s.Status = payment.SessionExpired
 	s.URL = ""
 	return *s, nil
+}
+
+// Request returns the first request sent for orderID, for tests.
+func (m *Provider) Request(orderID string) (payment.CheckoutRequest, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	in, ok := m.requests[orderID]
+	return in, ok
 }
 
 // Pay completes an open session as if the buyer paid.
@@ -138,6 +155,11 @@ func (m *Provider) VerifyWebhook(body []byte, header string) (payment.Event, err
 		return payment.Event{}, err
 	}
 	return payment.DecodeEvent(body)
+}
+
+func sameRequest(a, b payment.CheckoutRequest) bool {
+	return a.OrderID == b.OrderID && a.SuccessURL == b.SuccessURL && a.CancelURL == b.CancelURL &&
+		a.ExpiresAt.Equal(b.ExpiresAt) && slices.Equal(a.Lines, b.Lines)
 }
 
 func (m *Provider) find(id string) (*payment.CheckoutSession, error) {
