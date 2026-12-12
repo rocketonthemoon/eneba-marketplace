@@ -22,8 +22,17 @@ sequenceDiagram
     else Signed in
         SPA-->>Buyer: Fill heart (optimistic)
         SPA->>API: POST /api/wishlist { productId }
-        API->>DB: INSERT INTO wishlists ON CONFLICT DO NOTHING
-        API-->>SPA: 200 (new or duplicate)
+        API->>DB: Catalog checks the product is active
+        alt Unknown or inactive
+            API-->>SPA: 404 PRODUCT_NOT_FOUND (SPA unfills the heart)
+        else Active
+            API->>DB: Per-user lock, count, INSERT INTO wishlists ON CONFLICT DO NOTHING
+            alt 100 already saved
+                API-->>SPA: 400 VALIDATION_FAILED (details.limit = 100)
+            else Saved now or before
+                API-->>SPA: 200 (new or duplicate)
+            end
+        end
     end
 
     Buyer->>SPA: Click filled heart
@@ -47,7 +56,8 @@ sequenceDiagram
 
     Buyer->>SPA: Open /wishlist
     SPA->>API: GET /api/wishlist
-    API->>DB: SELECT wishlists JOIN products WHERE user_id = $1 AND is_active = true
+    API->>DB: SELECT product_id, created_at FROM wishlists WHERE user_id = $1 (newest first)
+    API->>DB: Catalog reads those products WHERE is_active = true
     DB-->>API: Active products with price + available_count
     API-->>SPA: 200 items[]
     alt Empty

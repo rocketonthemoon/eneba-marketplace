@@ -151,6 +151,7 @@ flowchart TD
 
     main --> auth & catalog & wishlist & orders & payment & account
     wishlist --> auth
+    wishlist -->|"reads products"| catalog
     orders --> auth
     orders --> keyvault
     orders -->|"uses PaymentProvider interface"| payment

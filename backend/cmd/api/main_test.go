@@ -222,7 +222,7 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 	var out bytes.Buffer
 	done := make(chan error, 1)
 	env := serveEnv(dsn, port)
-	env["RATE_LIMIT_PER_MINUTE"] = "5" // used up by /me, two catalog and two diag calls (autocomplete has its own bucket)
+	env["RATE_LIMIT_PER_MINUTE"] = "6" // used up by /me, /wishlist, two catalog and two diag calls (autocomplete has its own bucket)
 	go func() { done <- run(ctx, []string{"-dir", repoMigrations}, getenvOf(env), &out) }()
 
 	base := "http://127.0.0.1:" + port
@@ -253,6 +253,16 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 		t.Errorf("GET /api/auth/me = %d, want 401", me.StatusCode)
 	}
 
+	// The wishlist routes are mounted behind auth (roadmap PR 8).
+	wl, err := http.Get(base + "/api/wishlist")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = wl.Body.Close()
+	if wl.StatusCode != http.StatusUnauthorized {
+		t.Errorf("GET /api/wishlist = %d, want 401", wl.StatusCode)
+	}
+
 	// The catalog routes are mounted (roadmap PR 7).
 	for path, want := range map[string]int{
 		"/api/products":                   http.StatusOK,
@@ -280,14 +290,14 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 			t.Errorf("GET %s = %d, want 200", path, resp.StatusCode)
 		}
 	}
-	// RATE_LIMIT_PER_MINUTE reaches the server: the sixth /api call is refused.
+	// RATE_LIMIT_PER_MINUTE reaches the server: the seventh /api call is refused.
 	resp, err := http.Get(base + "/api/diag/forwarded")
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusTooManyRequests {
-		t.Errorf("sixth /api call = %d, want 429", resp.StatusCode)
+		t.Errorf("seventh /api call = %d, want 429", resp.StatusCode)
 	}
 
 	cancel() // what SIGTERM does
