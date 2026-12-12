@@ -452,7 +452,8 @@ func TestOrder_NotFound(t *testing.T) {
 
 func TestOrder_RateLimitedPerUser(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	fixedNow := func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
+	e := newEnvWithClock(t, fixedNow)
 	alice := e.buyer("alice")
 	path := "/api/orders/" + uuid.NewString()
 	for i := range 120 {

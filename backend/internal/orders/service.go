@@ -61,6 +61,8 @@ type Config struct {
 	TrustedProxyHops int
 	// Logger defaults to slog.Default().
 	Logger *slog.Logger
+	// Now returns the current time for rate limiters; defaults to time.Now.
+	Now func() time.Time
 }
 
 // Service serves the order endpoints.
@@ -98,9 +100,9 @@ func New(pool *pgxpool.Pool, cfg Config) (*Service, error) {
 		origin:        cfg.FrontendOrigin,
 		hops:          cfg.TrustedProxyHops,
 		logger:        logger,
-		checkoutLimit: httpserver.NewLimiter(CheckoutPerMinute, nil),
-		orderLimit:    httpserver.NewLimiter(OrderPerMinute, nil),
-		revealLimit:   httpserver.NewLimiter(RevealPerMinute, nil),
+		checkoutLimit: httpserver.NewLimiter(CheckoutPerMinute, cfg.Now),
+		orderLimit:    httpserver.NewLimiter(OrderPerMinute, cfg.Now),
+		revealLimit:   httpserver.NewLimiter(RevealPerMinute, cfg.Now),
 	}, nil
 }
 

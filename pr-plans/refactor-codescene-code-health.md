@@ -19,12 +19,13 @@ Eliminate all Yellow (`< 9.0`) Code Health hotspots across production and test f
 
 ## Steps
 - [x] Create branch `refactor/codescene-code-health` and save plan in `pr-plans/`
-- [ ] Add CodeScene workflow instructions to `AGENTS.md`
-- [ ] Load `specification/` rules and `.claude/skills/` + `code-security` skills
-- [ ] Refactor 6 backend production files to Green (`>= 9.0`)
-- [ ] Refactor 14 backend test & test-helper files to Green (`>= 9.0`)
-- [ ] Refactor 8 frontend production files to Green (`>= 9.0`)
-- [ ] Run full test, lint, security, spec-compliance, and CodeScene safeguard checks
+- [x] Add CodeScene workflow instructions to `AGENTS.md`
+- [x] Load `specification/` rules and `.claude/skills/` + `code-security` skills
+- [x] Refactor 6 backend production files to Green (`>= 9.0`)
+- [x] Refactor 14 backend test & test-helper files to Green (`>= 9.0`)
+- [x] Refactor 8 frontend production files to Green (`>= 9.0`)
+- [x] Fix `TestOrder_RateLimitedPerUser` clock determinism (`orders.Config.Now`) and verify 20/20 Go packages against Podman Postgres 19
+- [ ] Push PR, generate `changelogs/pr-<number>.html`, rename plan, and wait for CI green before merge
 
 ## Approval
 - 2026-12-12: plan approved (all 28 files + `AGENTS.md` CodeScene instructions).

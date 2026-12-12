@@ -55,11 +55,26 @@ type env struct {
 	logs     *syncBuffer
 }
 
-func newEnv(t *testing.T) *env { t.Helper(); return newEnvWith(t, nil) }
+type envSpec struct {
+	wrap func(*mock.Provider) payment.PaymentProvider
+	now  func() time.Time
+}
+
+func newEnv(t *testing.T) *env { t.Helper(); return newEnvSpec(t, envSpec{}) }
+
+func newEnvWithClock(t *testing.T, now func() time.Time) *env {
+	t.Helper()
+	return newEnvSpec(t, envSpec{now: now})
+}
 
 // newEnvWith lets a test put a wrapper around the mock provider the orders
 // service talks to (the webhook still verifies with the mock).
 func newEnvWith(t *testing.T, wrap func(*mock.Provider) payment.PaymentProvider) *env {
+	t.Helper()
+	return newEnvSpec(t, envSpec{wrap: wrap})
+}
+
+func newEnvSpec(t *testing.T, spec envSpec) *env {
 	t.Helper()
 	ctx := context.Background()
 	pool, err := database.Open(ctx, dbtest.NewDatabase(t))
@@ -79,8 +94,8 @@ func newEnvWith(t *testing.T, wrap func(*mock.Provider) payment.PaymentProvider)
 	}
 	provider := mock.New(webhookSecret)
 	var used payment.PaymentProvider = provider
-	if wrap != nil {
-		used = wrap(provider)
+	if spec.wrap != nil {
+		used = spec.wrap(provider)
 	}
 	vault, err := keyvault.New(keyvault.Config{
 		Secret: bytes.Repeat([]byte{7}, 32), HashSecret: bytes.Repeat([]byte{8}, 32), Version: 1,
@@ -90,7 +105,7 @@ func newEnvWith(t *testing.T, wrap func(*mock.Provider) payment.PaymentProvider)
 	}
 	svc, err := orders.New(pool, orders.Config{
 		Provider: used, Vault: vault, FrontendOrigin: origin, TrustedProxyHops: 1, Logger: logger,
-		CoverURL: func(key string) string { return coverBase + "/" + key },
+		CoverURL: func(key string) string { return coverBase + "/" + key }, Now: spec.now,
 	})
 	if err != nil {
 		t.Fatal(err)
