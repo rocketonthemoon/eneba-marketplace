@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	catalogapi "github.com/rocketonthemoon/eneba-marketplace/backend/internal/catalog"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/keyvault"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database/dbtest"
 )
@@ -150,6 +151,11 @@ func TestSeedCoversTheCatalogShape(t *testing.T) {
 		{"key statuses", `SELECT count(DISTINCT status) FROM digital_keys`, 3},
 		{"discounted products", `SELECT count(*) FROM products WHERE original_price_cents > price_cents`, 4},
 		{"products without activation steps", `SELECT count(*) FROM products WHERE jsonb_array_length(activation_steps) = 0`, 0},
+		{"genres in use", `SELECT count(DISTINCT g) FROM products, unnest(genres) AS g`, len(catalogapi.Genres)},
+		{"games and DLC without a genre", `SELECT count(*) FROM products
+			WHERE product_type IN ('game', 'dlc') AND cardinality(genres) NOT BETWEEN 1 AND 3`, 0},
+		{"gift cards with a genre", `SELECT count(*) FROM products
+			WHERE product_type IN ('giftcard', 'egift') AND cardinality(genres) > 0`, 0},
 		{"sold keys not on a completed order", `SELECT count(*) FROM digital_keys k JOIN order_items i ON i.id = k.order_item_id
 			JOIN orders o ON o.id = i.order_id WHERE k.status = 'SOLD' AND o.status <> 'COMPLETED'`, 0},
 		{"sold_count different from SOLD keys", `SELECT count(*) FROM products p WHERE p.sold_count <>

@@ -32,6 +32,9 @@ var (
 	// Platforms is the one fixed list products.platform is filled from.
 	Platforms = []string{"Steam", "PlayStation", "Xbox", "Nintendo", "Other"}
 	Regions   = []string{"LITHUANIA", "GLOBAL"}
+	// Genres is the fixed list products.genres is checked against
+	// (db/migrations/003_genres.sql).
+	Genres = []string{"action", "adventure", "indie", "rpg", "shooter", "simulation", "strategy"}
 )
 
 // Sorts accepted in ?sort=. relevance needs q.
@@ -54,6 +57,7 @@ type listParams struct {
 	types     []string
 	platforms []string
 	regions   []string
+	genres    []string
 	minPrice  *int64
 	maxPrice  *int64
 	inStock   bool
@@ -81,6 +85,7 @@ func parseList(v url.Values) (listParams, error) {
 		types:     allowed(v["type"], ProductTypes),
 		platforms: allowed(v["platform"], Platforms),
 		regions:   allowed(v["region"], Regions),
+		genres:    allowed(v["genre"], Genres),
 		perPage:   defaultPerPage,
 	}
 	var err error
@@ -199,7 +204,7 @@ func parseIDs(raw []string) ([]uuid.UUID, error) {
 // filterHash is a short hash of q and the filters. per_page is left out:
 // the page size may change between pages.
 func (p listParams) filterHash() string {
-	b, _ := json.Marshal([]any{p.q, p.types, p.platforms, p.regions, p.minPrice, p.maxPrice, p.inStock})
+	b, _ := json.Marshal([]any{p.q, p.types, p.platforms, p.regions, p.minPrice, p.maxPrice, p.inStock, p.genres})
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:8])
 }
