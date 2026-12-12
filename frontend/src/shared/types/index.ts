@@ -1,48 +1,25 @@
 export type ProductType = 'game' | 'dlc' | 'giftcard' | 'egift';
-export type SortOption =
-  | 'popular'
-  | 'price-asc'
-  | 'price-desc'
-  | 'date-desc'
-  | 'date-asc'
-  | 'alpha-asc'
-  | 'alpha-desc';
-
-export interface Offer {
-  id: string;
-  sellerName: string;
-  rating: number;
-  price: number;
-  originalPrice?: number;
-  cashbackPct: number;
-  isFeatured?: boolean;
-  note?: string;
-}
-
-export interface Product {
+/** A product as lists, the wishlist and the cart get it (api-contracts.md). Money is integer cents. */
+export interface ProductSummary {
   id: string;
   slug: string;
   title: string;
   productType: ProductType;
   platform: string;
-  platformIcon: string;
   region: string;
-  regionWarn?: boolean;
   coverUrl: string;
-  price: number;
-  originalPrice?: number;
-  discountPct?: number;
-  cashbackPct: number;
-  cashbackAmt: number;
-  watchingCount: number;
-  isLarge?: boolean;
-  soldOut?: boolean;
-  releaseDate: string;
-  publisher: string;
-  developer: string;
-  description: string;
+  priceCents: number;
+  originalPriceCents: number | null;
+  availableCount: number;
+}
+
+/** `GET /api/products/:slug`: a summary plus the product page's own fields. */
+export interface ProductDetail extends ProductSummary {
+  publisher: string | null;
+  developer: string | null;
+  releaseDate: string | null; // YYYY-MM-DD
+  description: string | null;
   activationSteps: string[];
-  offers: Offer[];
 }
 
 export interface CartItem {
