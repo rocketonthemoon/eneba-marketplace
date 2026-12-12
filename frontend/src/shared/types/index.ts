@@ -38,45 +38,6 @@ export interface ProductDetail extends ProductSummary {
   genres: string[];
 }
 
-export interface CartItem {
-  productId: string;
-  offerId: string;
-  sellerName: string;
-  title: string;
-  region: string;
-  platform: string;
-  coverUrl: string;
-  unitPrice: number;
-  originalPrice?: number;
-  cashbackAmt: number;
-  quantity: number;
-}
-
-export interface OrderItem {
-  productId: string;
-  title: string;
-  platform: string;
-  region: string;
-  coverUrl: string;
-  unitPrice: number;
-  quantity: number;
-  digitalKey: string;
-  cashbackAmt: number;
-  cashbackClaimed: boolean;
-}
-
-export interface Order {
-  id: string;
-  orderNumber: string;
-  createdAt: string;
-  totalPaid: number;
-  walletUsed: number;
-  cashbackUsed: number;
-  paymentMethod: string;
-  status: 'Completed';
-  items: OrderItem[];
-}
-
 export interface WalletTx {
   id: string;
   type: 'topup' | 'purchase' | 'cashback' | 'giftcard';
@@ -86,17 +47,9 @@ export interface WalletTx {
   status: 'Completed' | 'Claimed' | 'Credited';
 }
 
+/** The prototype's display preferences (shared/state); the language moves to shared/i18n in PR 18c. */
 export interface UserState {
   country: string;
   currency: string;
   language: string;
-  vatCode: string;
-  companyCode: string;
-  twoFactorEnabled: boolean;
-  linkedProviders: Record<string, boolean>;
-  notifications: {
-    wishlistDrops: boolean;
-    cashbackExpiry: boolean;
-    dealsNewsletter: boolean;
-  };
 }
