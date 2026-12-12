@@ -16,7 +16,7 @@ export function statusBadge(status: OrderStatus): { label: string; tone: BadgeTo
     case 'EXPIRED':
       return { label: 'Expired', tone: 'grey' };
     case 'NEEDS_FULFILLMENT':
-      return { label: 'Needs fulfillment', tone: 'orange' };
+      return { label: 'Needs Fulfillment', tone: 'orange' };
     default: {
       const unknown: never = status;
       throw new Error(`unhandled order status: ${String(unknown)}`);
