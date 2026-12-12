@@ -241,6 +241,7 @@ frontend/
 ├── index.html
 ├── Dockerfile                   # multi-stage; Node build -> unprivileged Nginx (:8080, /api proxy + SPA fallback)
 ├── nginx.conf                   # Nginx vhost: proxies /api/* to backend:8080, serves dist/ with cache headers
+├── security-headers.conf        # security headers (CSP, HSTS, nosniff, Referrer-Policy) matching api-conventions.md §9
 ├── package.json
 ├── vite.config.ts
 ├── tsconfig.json
