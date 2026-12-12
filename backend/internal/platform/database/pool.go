@@ -35,6 +35,10 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	// wait can't hold a connection for minutes.
 	cfg.ConnConfig.RuntimeParams["statement_timeout"] = statementTimeout
 	cfg.ConnConfig.RuntimeParams["lock_timeout"] = lockTimeout
+	// The catalog filter is one catch-all query (specification/search.md); a
+	// generic cached plan cannot drop its "$x IS NULL OR ..." branches and may
+	// pick the wrong index, so each query is planned with its real values.
+	cfg.ConnConfig.RuntimeParams["plan_cache_mode"] = "force_custom_plan"
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
