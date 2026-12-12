@@ -34,7 +34,7 @@ function sortItems(items: WishlistItem[], sort: WishlistSort): WishlistItem[] {
 
 /** /wishlist (US-3.3): saved products, deactivated ones already left out by the API. */
 export function WishlistPage() {
-  const { ids } = useWishlist();
+  const { removed } = useWishlist();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [sort, setSort] = useState<WishlistSort>('recent');
   const [attempt, setAttempt] = useState(0);
@@ -53,8 +53,9 @@ export function WishlistPage() {
 
   // A heart clicked on this page removes the card at once (optimistic, US-3.2).
   const items = useMemo(
-    () => (load.status === 'ready' ? sortItems(load.items.filter((i) => ids.has(i.product.id)), sort) : []),
-    [load, ids, sort],
+    // The page's own list, less anything removed since: it never waits on the provider's ids.
+    () => (load.status === 'ready' ? sortItems(load.items.filter((i) => !removed.has(i.product.id)), sort) : []),
+    [load, removed, sort],
   );
 
   return (

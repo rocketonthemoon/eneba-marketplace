@@ -10,8 +10,8 @@ interface Wishlist {
   ids: ReadonlySet<string>;
   /** Saves or removes, optimistically. Signed out is the caller's job (sign-in prompt). */
   toggle: (productId: string, title: string) => void;
-  /** Bumped after every change, so the wishlist page can refetch. */
-  version: number;
+  /** Ids removed in this visit, so the wishlist page drops them at once. */
+  removed: ReadonlySet<string>;
 }
 
 const WishlistContext = createContext<Wishlist | null>(null);
@@ -21,7 +21,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
   const { state } = useSession();
   const { showToast } = useApp();
   const [ids, setIds] = useState<ReadonlySet<string>>(new Set());
-  const [version, setVersion] = useState(0);
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const idsRef = useRef(ids);
   const userId = state.status === 'signedIn' ? state.user.id : null;
 
@@ -32,6 +32,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
 
   // Load the ids for this user; forget them on sign-out.
   useEffect(() => {
+    setRemoved(new Set());
     if (!userId) {
       apply(new Set());
       return;
@@ -49,22 +50,27 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
     (productId: string, title: string) => {
       const adding = !idsRef.current.has(productId);
       apply(flip(idsRef.current, productId));
+      const markRemoved = (gone: boolean) =>
+        setRemoved((r) => (r.has(productId) === gone ? r : flip(r, productId)));
+      markRemoved(!adding);
       (adding ? addToWishlist(productId) : removeFromWishlist(productId))
         .then(() => {
-          setVersion((v) => v + 1);
           showToast(adding ? `Saved "${title}" to your wishlist` : `Removed "${title}" from your wishlist`);
         })
         .catch((err: unknown) => {
           // Roll back only this product: other clicks may have happened since.
           const now = idsRef.current;
-          if (now.has(productId) === adding) apply(flip(now, productId));
+          if (now.has(productId) === adding) {
+            apply(flip(now, productId));
+            markRemoved(adding);
+          }
           if (!(err instanceof ApiError && err.status === 401)) showToast(failureMessage(err, adding));
         });
     },
     [apply, showToast],
   );
 
-  const value = useMemo<Wishlist>(() => ({ ids, toggle, version }), [ids, toggle, version]);
+  const value = useMemo<Wishlist>(() => ({ ids, toggle, removed }), [ids, toggle, removed]);
   return <WishlistContext.Provider value={value}>{children}</WishlistContext.Provider>;
 }
 

@@ -153,7 +153,7 @@ export function HomePage() {
           </h2>
           <div style={{ display: 'flex', gap: 10, width: '100%' }}>
             <Link
-              to="/store?platform=PSN"
+              to="/store?platform=PlayStation"
               style={{ flex: 1, height: 66, backgroundColor: '#0070d1', borderRadius: 'var(--radius-md)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, textDecoration: 'none', color: '#fff', padding: 6 }}
             >
               <img src="/assets/047b9b21.png" alt="PSN" style={{ width: 22, height: 22, objectFit: 'contain' }} />
@@ -167,7 +167,7 @@ export function HomePage() {
               <span style={{ fontSize: 'var(--fs-10)', fontWeight: 800 }}>STEAM</span>
             </Link>
             <Link
-              to="/store?platform=Xbox%20Live"
+              to="/store?platform=Xbox"
               style={{ flex: 1, height: 66, backgroundColor: '#107c10', borderRadius: 'var(--radius-md)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, textDecoration: 'none', color: '#fff', padding: 6 }}
             >
               <img src="/assets/04600acc.png" alt="Xbox Live" style={{ width: 22, height: 22, objectFit: 'contain' }} />
