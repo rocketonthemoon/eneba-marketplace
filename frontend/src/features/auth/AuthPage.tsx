@@ -1,23 +1,23 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useApp } from '../../shared/state/AppContext';
-import { EnebaLogo } from '../../shared/ui/EnebaIcons';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { useSession } from '@/shared/session/session';
+import { useApp } from '@/shared/state/AppContext';
+import { EnebaLogo } from '@/shared/ui/EnebaIcons';
+import { PageSkeleton } from '@/shared/ui/PageSkeleton';
+import { loginErrorMessage, safeReturnPath } from './returnPath';
 
-export function AuthPage({ mode = 'login' }: { mode?: 'login' | 'register' }) {
-  const navigate = useNavigate();
-  const { user, setLocaleModalOpen, signInWithGoogle, signInWithMagicLink } = useApp();
-  const [email, setEmail] = useState('');
+/**
+ * /login: Google sign-in only (US-1.1). `?return_to=` is where to go after
+ * sign-in (US-1.4); `?error=` is a code from a failed sign-in.
+ */
+export function LoginPage() {
+  const [params] = useSearchParams();
+  const { state, signIn } = useSession();
+  const { user, setLocaleModalOpen } = useApp();
+  const returnTo = safeReturnPath(params.get('return_to'));
+  const error = loginErrorMessage(params.get('error'));
 
-  const handleGoogle = () => {
-    signInWithGoogle();
-    navigate('/account');
-  };
-
-  const handleEmail = (e: React.FormEvent) => {
-    e.preventDefault();
-    signInWithMagicLink(email);
-    navigate('/account');
-  };
+  if (state.status === 'loading') return <PageSkeleton />;
+  if (state.status === 'signedIn') return <Navigate to={returnTo} replace />;
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: 'var(--color-bg-card)', color: '#fff', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '24px 32px' }}>
@@ -39,56 +39,29 @@ export function AuthPage({ mode = 'login' }: { mode?: 'login' | 'register' }) {
             Hi!<br />It’s nice to see you!
           </h1>
           <p style={{ fontSize: 14, color: 'var(--color-text-secondary)', marginTop: 14 }}>
-            Sign in with Google to access your Eneba Wallet, Cashback, Orders, Keys Library, and Settings.
+            Sign in with Google to see your wishlist, cart, orders and keys.
           </p>
         </div>
 
         <div style={{ width: 380, maxWidth: '100%', backgroundColor: 'var(--color-bg-primary)', padding: 28, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>
-            {mode === 'login' ? 'Log in' : 'Create account'}
-          </h2>
+          <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>Log in</h2>
           <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-            {mode === 'login' ? (
-              <>New user? <Link to="/register" style={{ color: 'var(--color-yellow)', fontWeight: 800, textDecoration: 'none' }}>Create account</Link></>
-            ) : (
-              <>Already have an account? <Link to="/login" style={{ color: 'var(--color-yellow)', fontWeight: 800, textDecoration: 'none' }}>Log in</Link></>
-            )}
+            New here? Signing in with Google creates your account.
           </span>
+
+          {error && (
+            <div role="alert" style={{ border: '1px solid var(--color-danger)', backgroundColor: 'rgba(231, 106, 140, 0.14)', padding: '10px 12px', fontSize: 13, fontWeight: 700 }}>
+              {error}
+            </div>
+          )}
 
           <button
             type="button"
-            onClick={handleGoogle}
+            onClick={() => signIn(returnTo)}
             style={{ width: '100%', height: 44, backgroundColor: '#fff', color: '#000', border: 'none', fontSize: 14, fontWeight: 800 }}
           >
             G · Continue with Google
           </button>
-
-          <button
-            type="button"
-            onClick={handleGoogle}
-            style={{ width: '100%', height: 44, backgroundColor: '#000', color: '#fff', border: 'none', fontSize: 14, fontWeight: 800 }}
-          >
-            Continue with Apple
-          </button>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ flex: 1, height: 1, backgroundColor: 'var(--color-border-subtle)' }} />
-            <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>or</span>
-            <div style={{ flex: 1, height: 1, backgroundColor: 'var(--color-border-subtle)' }} />
-          </div>
-
-          <form onSubmit={handleEmail} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Email address"
-              style={{ height: 44, backgroundColor: 'var(--color-bg-section-alt)', border: '1px solid var(--color-border-subtle)', padding: '0 12px', color: '#fff', fontSize: 13 }}
-            />
-            <button type="submit" className="eneba-btn-primary" style={{ height: 44 }}>
-              Get magic link
-            </button>
-          </form>
         </div>
       </div>
 

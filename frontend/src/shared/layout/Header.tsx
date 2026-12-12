@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { displayName, initials, useSession } from '../session/session';
 import { useApp } from '../state/AppContext';
 import { CategorySidePanel } from './CategorySidePanel';
 import {
@@ -34,9 +35,14 @@ export function StoreHeader() {
     setCartPopoverOpen,
     setAvatarMenuOpen,
     setLocaleModalOpen,
-    signOut,
     removeFromCart,
   } = useApp();
+  const { state: auth, signOut } = useSession();
+  const me = auth.status === 'signedIn' ? auth.user : null;
+  const handleSignOut = () => {
+    setAvatarMenuOpen(false);
+    void signOut();
+  };
 
   const [query, setQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
@@ -351,12 +357,12 @@ export function StoreHeader() {
               )}
             </div>
 
-            {!user.signedIn ? (
+            {auth.status === 'loading' ? (
+              <div aria-hidden="true" style={{ width: 38, height: 38 }} />
+            ) : !me ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--fs-13)', fontWeight: 800 }}>
                 <UserIcon size={18} />
                 <Link to="/login" style={{ color: 'var(--color-text)', textDecoration: 'none' }}>Log in</Link>
-                <span style={{ color: 'var(--color-text-muted)' }}>|</span>
-                <Link to="/register" style={{ color: 'var(--color-text)', textDecoration: 'none' }}>Register</Link>
               </div>
             ) : (
               <div style={{ position: 'relative' }}>
@@ -380,7 +386,7 @@ export function StoreHeader() {
                     justifyContent: 'center',
                   }}
                 >
-                  {user.avatarInitials}
+                  {initials(me)}
                 </button>
 
                 {avatarMenuOpen && (
@@ -400,11 +406,11 @@ export function StoreHeader() {
                   >
                     <div style={{ padding: '14px 20px', display: 'flex', alignItems: 'center', gap: 12, borderBottom: '1px solid var(--color-border-subtle)' }}>
                       <div style={{ width: 36, height: 36, borderRadius: 999, backgroundColor: 'var(--color-bg-tile)', border: '2px solid var(--color-cashback)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 800 }}>
-                        {user.avatarInitials}
+                        {initials(me)}
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                        <span style={{ fontSize: 13, fontWeight: 800 }}>{user.username}</span>
-                        <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{user.email}</span>
+                        <span style={{ fontSize: 13, fontWeight: 800 }}>{displayName(me)}</span>
+                        <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{me.email}</span>
                       </div>
                     </div>
 
@@ -476,7 +482,7 @@ export function StoreHeader() {
 
                     <button
                       type="button"
-                      onClick={signOut}
+                      onClick={handleSignOut}
                       style={{
                         height: 41,
                         padding: '0 20px',
@@ -568,12 +574,12 @@ export function StoreHeader() {
           <button
             type="button"
             aria-label="Account Menu"
-            onClick={() => (user.signedIn ? setAvatarMenuOpen(true) : navigate('/login'))}
+            onClick={() => (me ? setAvatarMenuOpen(true) : navigate('/login'))}
             style={{ width: 44, height: 44, background: 'transparent', border: 'none', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           >
-            {user.signedIn ? (
+            {me ? (
               <div style={{ width: 30, height: 30, borderRadius: 999, backgroundColor: 'var(--color-bg-tile)', border: '2px solid var(--color-cashback)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800 }}>
-                {user.avatarInitials}
+                {initials(me)}
               </div>
             ) : (
               <UserIcon size={20} />
@@ -586,7 +592,7 @@ export function StoreHeader() {
       <CategorySidePanel open={categoriesDrawerOpen} onClose={() => setCategoriesDrawerOpen(false)} />
 
       {/* Full-Screen Mobile Authenticated Avatar Drawer */}
-      {avatarMenuOpen && (
+      {avatarMenuOpen && me && (
         <div
           className="eneba-mobile-only"
           style={{ position: 'fixed', inset: 0, backgroundColor: '#290e67', zIndex: 110, flexDirection: 'column', overflowY: 'auto', color: '#fff' }}
@@ -599,11 +605,11 @@ export function StoreHeader() {
           </div>
           <div style={{ padding: 20, display: 'flex', alignItems: 'center', gap: 12, borderBottom: '1px solid var(--color-border-subtle)' }}>
             <div style={{ width: 42, height: 42, borderRadius: 999, backgroundColor: 'var(--color-bg-tile)', border: '2px solid var(--color-cashback)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800 }}>
-              {user.avatarInitials}
+              {initials(me)}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <span style={{ fontSize: 14, fontWeight: 800 }}>{user.username}</span>
-              <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{user.email}</span>
+              <span style={{ fontSize: 14, fontWeight: 800 }}>{displayName(me)}</span>
+              <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{me.email}</span>
             </div>
           </div>
           {[
@@ -642,7 +648,7 @@ export function StoreHeader() {
           ))}
           <button
             type="button"
-            onClick={signOut}
+            onClick={handleSignOut}
             style={{ height: 54, padding: '0 20px', background: 'transparent', border: 'none', color: 'var(--color-danger-bright)', fontSize: 15, fontWeight: 800, textAlign: 'left' }}
           >
             Logout

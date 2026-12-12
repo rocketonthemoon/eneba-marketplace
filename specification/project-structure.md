@@ -243,8 +243,8 @@ frontend/
     ├── deferred/                # out-of-MVP prototype pages, kept for later
     ├── app/
     │   ├── App.tsx              # providers + router
-    │   ├── routes.tsx           # (to create) every route in one list, incl. guarded ones (api-conventions.md §6)
-    │   └── providers.tsx        # (to create) auth, cart, i18n providers
+    │   ├── routes.tsx           # every route in one list, lazy-loaded per feature, incl. guarded ones (api-conventions.md §6)
+    │   └── providers.tsx        # router, app state and auth providers (cart and i18n join later)
     ├── features/
     │   ├── auth/                # LoginPage, RequireAuth, useAuth, /api/auth calls
     │   ├── catalog/             # HomePage, StorePage, ProductDetailPage, ProductCard, filters, autocomplete
@@ -257,6 +257,7 @@ frontend/
     │   ├── api/                 # fetch client: 20 s timeout, 401 handling, error codes (api-conventions.md)
     │   ├── ui/                  # Button, Badge, Skeleton, icons, NetworkOverlay, StatusModal, MaintenanceZone
     │   ├── layout/              # Header, Footer, CheckoutLayout, PortalLayout
+    │   ├── session/             # who is signed in, as the shared layout reads it; features/auth provides it
     │   ├── i18n/                # en.ts, lt.ts, error-code → message maps
     │   ├── money/               # formatCents() — EUR from integer cents
     │   ├── types/               # types used by 2+ features (e.g. Product)
@@ -293,7 +294,7 @@ import { WishlistHeart } from '@/features/wishlist';
 import { WishlistHeart } from '@/features/wishlist/WishlistHeart';
 ```
 
-Set up the `@/` path alias once in `tsconfig.json` and `vite.config.ts` so imports never look like `../../../shared/ui`. *(Not set up yet — do it in the first PR that adds feature code.)*
+Set up the `@/` path alias once in `tsconfig.json` and `vite.config.ts` so imports never look like `../../../shared/ui`. *(Set up in roadmap PR 9.)*
 
 ### 3.3 Import rules
 
@@ -301,7 +302,7 @@ Set up the `@/` path alias once in `tsconfig.json` and `vite.config.ts` so impor
 flowchart TD
     app["app/<br/>routes + providers"]
     features["features/*<br/>auth, catalog, wishlist, cart,<br/>checkout, orders, account"]
-    shared["shared/*<br/>api, ui, layout, i18n, money, types"]
+    shared["shared/*<br/>api, ui, layout, session, i18n, money, types"]
 
     app --> features
     app --> shared
@@ -309,7 +310,7 @@ flowchart TD
     features --> shared
 ```
 
-1. **`shared/` never imports from `features/`.** If a "shared" component needs feature logic, it is not shared — move it into the feature.
+1. **`shared/` never imports from `features/`.** If a "shared" component needs feature logic, it is not shared — move it into the feature. The one shape of exception is data the shared layout must *show*: `shared/session` declares who is signed in and `features/auth` provides it, so the arrow still points one way.
 2. **Features import each other only through `index.ts`.**
 3. **Something moves to `shared/` only when a second feature needs it.** Until then it stays in its feature.
 4. **No `utils.ts` or `helpers/`.** Name the folder after what it does (`money/`, `i18n/`) — the same rule as the Go guide.
