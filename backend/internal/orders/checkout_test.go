@@ -45,6 +45,7 @@ type env struct {
 	t        *testing.T
 	pool     *pgxpool.Pool
 	provider *mock.Provider
+	svc      *orders.Service
 	handler  http.Handler
 	logs     *syncBuffer
 }
@@ -67,7 +68,11 @@ func (s *syncBuffer) String() string {
 	return s.b.String()
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { t.Helper(); return newEnvWith(t, nil) }
+
+// newEnvWith lets a test put a wrapper around the mock provider the orders
+// service talks to (the webhook still verifies with the mock).
+func newEnvWith(t *testing.T, wrap func(*mock.Provider) payment.PaymentProvider) *env {
 	t.Helper()
 	ctx := context.Background()
 	pool, err := database.Open(ctx, dbtest.NewDatabase(t))
@@ -86,12 +91,16 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	provider := mock.New(webhookSecret)
-	svc := orders.New(pool, orders.Config{Provider: provider, FrontendOrigin: origin, Logger: logger})
+	var used payment.PaymentProvider = provider
+	if wrap != nil {
+		used = wrap(provider)
+	}
+	svc := orders.New(pool, orders.Config{Provider: used, FrontendOrigin: origin, Logger: logger})
 
 	rt := httpserver.NewRouter()
 	svc.Register(rt, func(h http.Handler) http.Handler { return authSvc.Authenticate(auth.RequireUser(h)) })
 	payment.RegisterWebhook(rt, payment.WebhookDeps{Pool: pool, Provider: provider, Fulfiller: svc, Logger: logger})
-	return &env{t: t, pool: pool, provider: provider, logs: logs, handler: httpserver.NewHandler(httpserver.Options{
+	return &env{t: t, pool: pool, provider: provider, svc: svc, logs: logs, handler: httpserver.NewHandler(httpserver.Options{
 		FrontendOrigin: origin, RateLimitPerMinute: 100000, Logger: logger,
 	}, rt)}
 }

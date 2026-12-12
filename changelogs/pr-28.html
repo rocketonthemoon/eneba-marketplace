@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #28 — Expiry sweeper and housekeeping</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #28 — Expiry sweeper and housekeeping</h1>
+  <p class="meta">2026-12-12 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/28">GitHub PR #28</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-28.md"><code>pr-plans/pr-28.md</code></a> · Roadmap PR 14 · <span class="pill">backend</span></p>
+
+  <h2>Why</h2>
+  <p>A buyer who walks away from the payment page used to keep their keys reserved for ever. Now the keys come back within a minute of the 15-minute reservation ending, even right after the free instance wakes up. A payment whose webhook never arrived still completes its order.</p>
+
+  <h2>What changed</h2>
+  <table>
+    <tr><th>Area</th><th>Change</th></tr>
+    <tr><td><code>orders/sweeper.go</code></td><td><code>RunSweeper</code> runs once at startup, then every 60 s. Each run takes <code>pg_try_advisory_lock</code>, so only one instance sweeps; an instance that doesn't get the lock skips the run</td></tr>
+    <tr><td>Each expired order</td><td>Up to 100 per run, oldest first, each on its own. The provider is asked first, then one short transaction expires the order (guarded) and releases its keys in <code>product_id, id</code> order</td></tr>
+    <tr><td>Webhook never came</td><td>A paid session runs the same success path as the webhook, so the order becomes <code>COMPLETED</code></td></tr>
+    <tr><td>Housekeeping</td><td>The same run deletes ended sign-in sessions and webhook events older than 90 days</td></tr>
+    <tr><td><code>cmd/api</code></td><td>Starts the sweeper with the server and stops it before the database pool closes</td></tr>
+  </table>
+
+  <h2>What happens to one expired order</h2>
+  <pre class="mermaid">
+flowchart TD
+  O[PENDING order past expires_at] --> S{Has a provider session?}
+  S -- no --> X[Expire order, release keys]
+  S -- yes --> G{Past expires_at + 32 min?}
+  G -- yes --> XA[Expire order without asking, alert]
+  G -- no --> P{Ask the provider}
+  P -- paid --> C[Success path: COMPLETED]
+  P -- open --> E[Expire the session at the provider] --> X
+  P -- expired / unknown --> X
+  P -- unreachable --> N[Leave it for the next run]
+  E -. paid in that instant .-> C
+  </pre>
+
+  <h2>Timeline of an abandoned checkout</h2>
+  <table>
+    <tr><th>Time after checkout</th><th>What happens</th></tr>
+    <tr><td>15 min</td><td>The reservation ends (<code>expires_at</code>)</td></tr>
+    <tr><td>15–16 min</td><td>The next sweeper run (or the startup run) expires the session at the provider, then the order; the keys are back on sale</td></tr>
+    <tr><td>46 min</td><td>The provider session would have ended on its own (<code>expires_at + 31 min</code>)</td></tr>
+    <tr><td>47 min</td><td>If the provider never answered, the order is expired without it, and an alert is logged</td></tr>
+  </table>
+
+  <h2>Small decisions</h2>
+  <table>
+    <tr><th>Case</th><th>Answer</th></tr>
+    <tr><td>The session can't be expired because the buyer just paid</td><td>The sweeper reads the session again: if it's paid, the order completes</td></tr>
+    <tr><td>Session <code>complete</code> but not paid</td><td>Logged and left for the next run (cards only in the MVP, so it shouldn't happen)</td></tr>
+    <tr><td>A run that fails</td><td>Logged with <code>"alert": true</code>; the next run tries again</td></tr>
+    <tr><td>Connections</td><td>Each run uses one connection for the lock, the reads and every order's transaction</td></tr>
+  </table>
+
+  <h2>Checks</h2>
+  <ul>
+    <li>Tests written first, on real Postgres:
+      <ul>
+        <li>an open session → expired at the provider, keys released</li>
+        <li>a paid session with no webhook → <code>COMPLETED</code></li>
+        <li>provider down → the order is skipped, then expired after 32 min with an alert</li>
+        <li>two sweepers at once → one runs</li>
+        <li>housekeeping</li>
+        <li>live orders are left alone</li>
+        <li>the startup run frees keys at once</li>
+        <li>a payment while the session is being expired wins</li>
+        <li>a serve test: the startup run cleans up at once</li>
+      </ul>
+    </li>
+    <li><code>gofmt</code>, vet, golangci-lint and <code>go test -race</code> pass (the sweeper tests also with <code>-count=5</code>). Frontend lint and <code>tsc</code> pass. Gitleaks, Trivy and Hadolint are clean.</li>
+    <li>Security reviews (built-in and Sentry): no high-confidence findings. Two hardening notes were left as they are: checking that a session's ids match the order before completing it (it is looked up by the id saved on the order), and a session that vanishes mid-expiry waits for the 32-minute fallback.</li>
+    <li>Spec-compliance review: PASS. On its advice the grace-path alert now says only what it knows.</li>
+    <li>No screenshots: backend only.</li>
+  </ul>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>

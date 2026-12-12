@@ -175,6 +175,13 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		Logger:             logger,
 	}, rt))
 
+	// The expiry sweeper runs once now (the instance may just have woken up)
+	// and then every 60 s; it stops before the pool closes.
+	sweepCtx, stopSweeper := context.WithCancel(ctx)
+	sweeperDone := make(chan struct{})
+	go func() { ordersService.RunSweeper(sweepCtx); close(sweeperDone) }()
+	defer func() { stopSweeper(); <-sweeperDone }()
+
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.ListenAndServe() }()
 	logger.Info("server started", "port", cfg.Port, "env", cfg.AppEnv)

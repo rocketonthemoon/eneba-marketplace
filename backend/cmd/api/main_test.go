@@ -354,3 +354,50 @@ func waitFor(t *testing.T, url string) {
 	}
 	t.Fatalf("%s never answered", url)
 }
+
+// The expiry sweeper starts with the server and runs at once (roadmap PR 14):
+// an ended sign-in session left from before the restart is cleaned up
+// without waiting for the first 60 s tick.
+func TestRun_StartsTheSweeper(t *testing.T) {
+	t.Parallel()
+	dsn := dbtest.NewDatabase(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	db, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close(context.Background()) }()
+	if _, err := db.Exec(ctx, `
+		WITH u AS (INSERT INTO users (id, email) VALUES (gen_random_uuid(), 'sweep@example.com') RETURNING id)
+		INSERT INTO sessions (id, user_id, session_version, expires_at)
+		SELECT 'ended-session', id, 1, now() - interval '1 minute' FROM u`); err != nil {
+		t.Fatal(err)
+	}
+
+	port := freePort(t)
+	var out syncBuffer
+	done := make(chan error, 1)
+	go func() { done <- run(ctx, []string{"-dir", repoMigrations}, getenvOf(serveEnv(dsn, port)), &out) }()
+	waitFor(t, "http://127.0.0.1:"+port+"/healthz")
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var n int
+		if err := db.QueryRow(ctx, `SELECT count(*) FROM sessions`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the sweeper's startup run did not clean up within 5 s")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("run = %v", err)
+	}
+}
