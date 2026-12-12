@@ -41,14 +41,16 @@ func newTestHandler(t *testing.T, logs *bytes.Buffer) http.Handler {
 	rt.HandleFunc("GET /panic", func(w http.ResponseWriter, r *http.Request) {
 		panic("boom")
 	})
-	rt.HandleFunc("GET /deadline", func(w http.ResponseWriter, r *http.Request) {
+	deadline := func(w http.ResponseWriter, r *http.Request) {
 		dl, ok := r.Context().Deadline()
 		if !ok {
 			httpserver.WriteJSON(w, http.StatusOK, map[string]float64{"seconds": 0})
 			return
 		}
 		httpserver.WriteJSON(w, http.StatusOK, map[string]float64{"seconds": time.Until(dl).Seconds()})
-	})
+	}
+	rt.HandleFunc("GET /deadline", deadline)
+	rt.HandleFunc("POST /api/orders/checkout", deadline)
 	rt.HandleFunc("GET /cached", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "public, max-age=30")
 		httpserver.WriteJSON(w, http.StatusOK, nil)
@@ -245,15 +247,32 @@ func TestSecurityHeaders(t *testing.T) {
 	}
 }
 
+// Checkout gets 25 s because it includes the 10 s provider call (api-conventions.md §8).
 func TestRequestDeadline(t *testing.T) {
 	t.Parallel()
-	w := do(t, newTestHandler(t, nil), httptest.NewRequest("GET", "/deadline", nil))
-	var got map[string]float64
-	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
-		t.Fatal(err)
+	tests := []struct {
+		name    string
+		method  string
+		path    string
+		seconds float64
+	}{
+		{name: "every route", method: "GET", path: "/deadline", seconds: 15},
+		{name: "checkout", method: "POST", path: "/api/orders/checkout", seconds: 25},
 	}
-	if s := got["seconds"]; s < 14 || s > 15 {
-		t.Errorf("request deadline is %.1f s away, want 15 s", s)
+	h := newTestHandler(t, nil) // shared: a checkout must not change later deadlines
+	for _, tt := range append(tests, tests...) {
+		t.Run(tt.name, func(t *testing.T) {
+			r := httptest.NewRequest(tt.method, tt.path, nil)
+			r.Header.Set("Origin", origin)
+			w := do(t, h, r)
+			var got map[string]float64
+			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+				t.Fatalf("%s: %v", w.Body.String(), err)
+			}
+			if s := got["seconds"]; s < tt.seconds-1 || s > tt.seconds {
+				t.Errorf("request deadline is %.1f s away, want %.0f s", s, tt.seconds)
+			}
+		})
 	}
 }
 
