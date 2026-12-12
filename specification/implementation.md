@@ -40,6 +40,7 @@ The PRs follow the four milestones in [scope.md](./scope.md#milestones).
 | 15 | Checkout | Frontend: cart, checkout, return page | US-4.1, 4.2, 4.6 |
 | 16 | Reveal + Account | Orders and key reveal backend | US-5.1–5.3 |
 | 17 | Reveal + Account | Account backend | US-6.1–6.3 |
+| 17b | Reveal + Account | Genre filter (catalog, store, home tiles) | US-2.3 |
 | 18 | Reveal + Account | Frontend: orders, reveal, account, settings (18a orders and reveal, 18b account, settings, language) | US-5.x, US-6.x |
 | 19 | Deploy | Deploy automation and Playwright end-to-end test | US-7.2 |
 | S | Stretch | Nightly backup | — |
@@ -77,6 +78,8 @@ flowchart LR
     P15 --> P18a[18a FE orders/reveal]
     P16 --> P18a
     P17 --> P18b[18b FE account/settings/i18n]
+    P10 --> P17b[17b Genre filter]
+    P17b --> P18b
     P18a --> P18b
     P18b --> P19[19 Deploy automation + e2e]
 ```
@@ -322,6 +325,19 @@ PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result
 | **Depends on** | 6 |
 | **Done when** | `GET/PATCH /api/account` work behind auth |
 
+### PR 17b — Genre filter
+
+Added after PR 18a (user's choice): the home page genre tiles open real filtered store pages instead of linking nowhere.
+
+| | |
+|:--|:--|
+| **Goal** | Products carry genres from one fixed list; the store filters by them |
+| **Main files** | `db/migrations/003_genres.sql`, `backend/internal/catalog`, `backend/cmd/seed`, `frontend/src/features/catalog` |
+| **Covers** | US-2.3, [search.md](./search.md) (`genre` parameter); edge case 2.4 |
+| **Tests first** | A genre outside the list is refused by the database; one genre and several (any match); an unknown genre is ignored; a cursor reused with another genre filter → 400; `EXPLAIN` still uses the sort's index with a genre filter; the product page returns `genres` |
+| **Depends on** | 7, 10 |
+| **Done when** | `?genre=` filters the store, the home tiles and the product page link to it; screenshots taken |
+
 ### PR 18 — Frontend: orders, reveal, account, settings
 
 Shipped as two PRs (user's choice), each with its own screenshots:
@@ -332,7 +348,7 @@ Shipped as two PRs (user's choice), each with its own screenshots:
 | **Main files** | `frontend/src/features/orders` | `frontend/src/features/account`, `frontend/src/shared/i18n`, `features/catalog/HomePage.tsx` |
 | **Covers** | US-5.x; edge cases 6.4, 6.5, 7.3 | US-6.x; edge case 7.2 |
 | **Review fixes** | `Order.status` covers every state from orders.md; branded order and product IDs | — |
-| **Depends on** | 15, 16 | 17, 18a |
+| **Depends on** | 15, 16 | 17, 17b, 18a |
 | **Done when** | Orders and reveal work in the browser; screenshots taken | No mock data is left in the app; screenshots taken |
 
 ### PR 19 — Deploy automation and Playwright end-to-end test
