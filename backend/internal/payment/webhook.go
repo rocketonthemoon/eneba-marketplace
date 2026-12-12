@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -80,7 +81,7 @@ func (h *webhook) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			status, code = http.StatusServiceUnavailable, httpserver.CodeServiceUnavailable
 		}
 		h.Logger.ErrorContext(r.Context(), "webhook failed; the provider will retry",
-			"alert", true, "provider", h.Provider.Name(), "event_id", ev.ID, "event_type", ev.Type, "error", err)
+			"alert", true, "provider", h.Provider.Name(), "event_id", oneLine(ev.ID), "event_type", oneLine(ev.Type), "error", err)
 		httpserver.WriteError(w, r, status, code, nil)
 		return
 	}
@@ -127,7 +128,7 @@ func (h *webhook) process(ctx context.Context, ev Event, body []byte) error {
 			// A valid signature but no such order: retrying won't help, but a
 			// person must look (orders.md §5, operations.md §6).
 			h.Logger.ErrorContext(ctx, "webhook for an unknown order", "alert", true, "provider", h.Provider.Name(),
-				"event_id", ev.ID, "event_type", ev.Type, "client_reference_id", ev.Session.OrderID)
+				"event_id", oneLine(ev.ID), "event_type", oneLine(ev.Type), "client_reference_id", oneLine(ev.Session.OrderID))
 			return nil
 		}
 		if success {
@@ -135,4 +136,11 @@ func (h *webhook) process(ctx context.Context, ev Event, body []byte) error {
 		}
 		return h.Fulfiller.MarkFailed(ctx, tx, *orderID)
 	})
+}
+
+// oneLine drops line breaks from a value the provider sent before it is
+// logged. The JSON log handler escapes them anyway; this keeps a value from
+// even looking like the start of another line.
+func oneLine(s string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(s, "\n", ""), "\r", "")
 }

@@ -374,3 +374,16 @@ func TestWebhook_BodyOver64KB(t *testing.T) {
 		t.Fatalf("response = %d; want 413", r.code)
 	}
 }
+
+func TestWebhook_LoggedValuesHaveNoLineBreaks(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	wantOK(t, e.send("evt_a\r\nforged", payment.EventSessionCompleted, session("ref\nforged", true)))
+	logs := e.logs.String()
+	if !strings.Contains(logs, "evt_aforged") || !strings.Contains(logs, "refforged") {
+		t.Fatalf("event id and reference not logged: %s", logs)
+	}
+	if strings.Contains(logs, `\n`) || strings.Contains(logs, `\r`) {
+		t.Errorf("a provider value kept its line breaks in the log: %s", logs)
+	}
+}
