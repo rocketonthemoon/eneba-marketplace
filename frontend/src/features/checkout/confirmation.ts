@@ -1,6 +1,6 @@
 // The confirmation page's states (orders.md §6, US-4.6). Pure.
 
-import type { OrderStatus } from './api';
+import type { OrderStatus } from '@/shared/types';
 
 /** Poll every 2 s for up to 60 s. */
 export const POLL_INTERVAL_MS = 2000;

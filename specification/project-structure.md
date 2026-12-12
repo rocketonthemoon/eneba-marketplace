@@ -257,7 +257,7 @@ frontend/
     │   ├── wishlist/            # WishlistPage, WishlistHeart
     │   ├── cart/                # CartPage, cart state (client-side, merges by product_id)
     │   ├── checkout/            # CheckoutPage, ConfirmationPage, waiver checkbox, Idempotency-Key
-    │   ├── orders/              # OrdersPage, KeyRevealPage, RevealedKey + Copy button
+    │   ├── orders/              # OrdersPage, RevealedKeys + Copy button, api, display rules
     │   └── account/             # AccountPage, SettingsPage, LanguageSelector
     ├── shared/
     │   ├── api/                 # fetch client: 20 s timeout, 401 handling, error codes (api-conventions.md)
@@ -357,11 +357,13 @@ These are **splits**, not moves. They change code, so they happen feature by fea
 
 | File | Split into |
 |:--|:--|
-| `features/account/PortalPages.tsx` | `features/account/` (overview, settings), `features/orders/OrdersPage.tsx`; the Wallet page moves to `deferred/` (out of MVP scope) |
+| `features/account/PortalPages.tsx` | `features/account/` (overview, settings); the Wallet page moves to `deferred/` (out of MVP scope). The orders part is done (PR 18a) |
 | `shared/state/AppContext.tsx` | `features/auth` (user), `shared/i18n` (language). The cart part is done (PR 15) |
 | Each feature | Add its `index.ts` public API and switch imports to it |
 
-**Done:** `features/checkout/CartCheckoutPages.tsx` was split in PR 15 into `features/cart/CartPage.tsx`, `features/checkout/CheckoutPage.tsx` + `ConfirmationPage.tsx`, and `features/orders/KeyRevealPage.tsx` (the prototype reveal page, replaced in PR 18). The prototype cart left `AppContext`.
+**Done:** `features/checkout/CartCheckoutPages.tsx` was split in PR 15 into `features/cart/CartPage.tsx`, `features/checkout/CheckoutPage.tsx` + `ConfirmationPage.tsx`, and `features/orders/KeyRevealPage.tsx` (the prototype reveal page). The prototype cart left `AppContext`.
+
+**Done:** PR 18a replaced the prototype orders page in `PortalPages.tsx` with `features/orders/OrdersPage.tsx` on the real API, and turned `KeyRevealPage.tsx` into `RevealedKeys.tsx`. `/key-reveal` now redirects to `/orders`.
 
 **Temporary exception:** `shared/mocks/` and `shared/state/` exist only because the prototype's single context and mock data are used everywhere. Both go away once the splits above are done and the API is live.
 

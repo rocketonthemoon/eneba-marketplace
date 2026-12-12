@@ -1,7 +1,21 @@
+declare const brand: unique symbol;
+
+/**
+ * A string id that the compiler keeps apart from other ids: an OrderId can't
+ * be passed where a ProductId is wanted. Values come from the API as is.
+ */
+export type Brand<T, B extends string> = T & { readonly [brand]: B };
+export type ProductId = Brand<string, 'ProductId'>;
+export type OrderId = Brand<string, 'OrderId'>;
+export type OrderItemId = Brand<string, 'OrderItemId'>;
+
+/** Every order state in orders.md §4. */
+export type OrderStatus = 'PENDING' | 'COMPLETED' | 'EXPIRED' | 'NEEDS_FULFILLMENT';
+
 export type ProductType = 'game' | 'dlc' | 'giftcard' | 'egift';
 /** A product as lists, the wishlist and the cart get it (api-contracts.md). Money is integer cents. */
 export interface ProductSummary {
-  id: string;
+  id: ProductId;
   slug: string;
   title: string;
   productType: ProductType;

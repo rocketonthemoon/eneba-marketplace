@@ -8,9 +8,7 @@ import { PortalLayout } from '../../shared/layout/PortalLayout';
 import { MaintenanceZone } from '../../shared/ui/MaintenanceZone';
 import {
   CopyIcon,
-  KeyIcon,
   LockIcon,
-  SearchIcon,
   WalletIcon,
 } from '../../shared/ui/EnebaIcons';
 
@@ -602,139 +600,6 @@ export function WalletPage() {
         </div>
       )}
       </MaintenanceZone>
-    </PortalLayout>
-  );
-}
-
-export function OrdersKeysPage() {
-  const { orders, claimAllPendingCashback, showToast } = useApp();
-  const [query, setQuery] = useState('');
-
-  const filteredOrders = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return orders;
-    return orders.filter(
-      (o) =>
-        o.orderNumber.toLowerCase().includes(q) ||
-        o.items.some((item) => item.title.toLowerCase().includes(q) || item.digitalKey.toLowerCase().includes(q)),
-    );
-  }, [orders, query]);
-
-  return (
-    <PortalLayout breadcrumb="Orders & Keys">
-      <div className="eneba-portal-card" style={{ padding: 20, marginBottom: 18, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <div>
-          <h1 style={{ fontSize: 20, fontWeight: 800, color: 'var(--color-portal-text)' }}>Orders &amp; Keys Library</h1>
-          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-portal-muted)' }}>{orders.length} completed orders stored in your account</div>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', border: '1px solid var(--color-portal-border)', padding: '0 10px', height: 38, width: 280, maxWidth: '100%', backgroundColor: '#fff' }}>
-          <SearchIcon size={16} color="#6B7280" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search order # or product..."
-            style={{ border: 'none', outline: 'none', flex: 1, marginLeft: 8, fontSize: 13 }}
-          />
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {filteredOrders.map((order) => (
-          <div key={order.id} className="eneba-portal-card" style={{ padding: 20 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--color-portal-border)', paddingBottom: 12, marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
-              <div>
-                <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--color-portal-text)' }}>Order {order.orderNumber}</span>
-                <span style={{ marginLeft: 12, fontSize: 12, fontWeight: 600, color: 'var(--color-portal-muted)' }}>
-                  {order.createdAt} &bull; {order.paymentMethod}
-                </span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <span style={{ backgroundColor: '#D1FAE5', color: '#065F46', fontSize: 11, fontWeight: 800, padding: '4px 10px' }}>
-                  {order.status}
-                </span>
-                <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--color-portal-text)' }}>&euro;{order.totalPaid.toFixed(2)}</span>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {order.items.map((item, idx) => (
-                <div
-                  key={`${order.id}-${idx}`}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 14,
-                    padding: 14,
-                    backgroundColor: '#F9FAFB',
-                    border: '1px solid var(--color-portal-border)',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <img src={item.coverUrl} alt={item.title} style={{ width: 46, height: 60, objectFit: 'cover' }} />
-                    <div>
-                      <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--color-portal-text)' }}>
-                        {item.title} {item.quantity > 1 ? `×${item.quantity}` : ''}
-                      </div>
-                      <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-portal-muted)' }}>
-                        {item.platform} &bull; {item.region} &bull; &euro;{item.unitPrice.toFixed(2)}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, backgroundColor: '#fff', border: '1px dashed #4618AC', padding: '6px 10px' }}>
-                      <KeyIcon size={15} color="#4618AC" />
-                      <code style={{ fontSize: 12, fontWeight: 800, color: '#4618AC' }}>{item.digitalKey}</code>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(item.digitalKey);
-                        showToast(`Key ${item.digitalKey} copied`);
-                      }}
-                      style={{
-                        height: 34,
-                        padding: '0 12px',
-                        border: 'none',
-                        backgroundColor: 'var(--color-yellow)',
-                        color: '#000',
-                        fontSize: 12,
-                        fontWeight: 800,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                      }}
-                    >
-                      <CopyIcon size={13} color="#000" />
-                      <span>Copy Key</span>
-                    </button>
-                    {!item.cashbackClaimed && item.cashbackAmt > 0 && (
-                      <button
-                        type="button"
-                        onClick={claimAllPendingCashback}
-                        style={{
-                          height: 34,
-                          padding: '0 12px',
-                          border: 'none',
-                          backgroundColor: 'var(--color-cashback)',
-                          color: '#000',
-                          fontSize: 12,
-                          fontWeight: 800,
-                        }}
-                      >
-                        Claim +&euro;{item.cashbackAmt.toFixed(2)} Cashback
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
     </PortalLayout>
   );
 }

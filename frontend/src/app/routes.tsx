@@ -15,11 +15,10 @@ const ProductDetailPage = lazy(() => catalog().then((m) => ({ default: m.Product
 const checkout = () => import('@/features/checkout');
 const CheckoutPage = lazy(() => checkout().then((m) => ({ default: m.CheckoutPage })));
 const ConfirmationPage = lazy(() => checkout().then((m) => ({ default: m.ConfirmationPage })));
-const KeyRevealPage = lazy(() => import('@/features/orders').then((m) => ({ default: m.KeyRevealPage })));
+const OrdersPage = lazy(() => import('@/features/orders').then((m) => ({ default: m.OrdersPage })));
 const account = () => import('@/features/account');
 const AccountOverviewPage = lazy(() => account().then((m) => ({ default: m.AccountOverviewPage })));
 const WalletPage = lazy(() => account().then((m) => ({ default: m.WalletPage })));
-const OrdersKeysPage = lazy(() => account().then((m) => ({ default: m.OrdersKeysPage })));
 const SettingsPage = lazy(() => account().then((m) => ({ default: m.SettingsPage })));
 const EnebiumPage = lazy(() => import('@/deferred/EnebiumPage').then((m) => ({ default: m.EnebiumPage })));
 const LoadingErrorPage = lazy(() => import('@/shared/ui/LoadingErrorPage').then((m) => ({ default: m.LoadingErrorPage })));
@@ -39,7 +38,7 @@ export function AppRoutes() {
         <Route path="/product/:slug" element={<ProductDetailPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<Navigate to="/login" replace />} />
-        <Route path="/key-reveal" element={<KeyRevealPage />} />
+        <Route path="/key-reveal" element={<Navigate to="/orders" replace />} />
         <Route path="/enebium" element={<EnebiumPage />} />
         <Route path="/wallet" element={<WalletPage />} />
         <Route path="/loading-errors" element={<LoadingErrorPage />} />
@@ -47,7 +46,7 @@ export function AppRoutes() {
           <Route path="/wishlist" element={<WishlistPage />} />
           <Route path="/cart" element={<CartPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
-          <Route path="/orders" element={<OrdersKeysPage />} />
+          <Route path="/orders" element={<OrdersPage />} />
           <Route path="/orders/:id/confirmation" element={<ConfirmationPage />} />
           <Route path="/account" element={<AccountOverviewPage />} />
           <Route path="/settings" element={<SettingsPage />} />
