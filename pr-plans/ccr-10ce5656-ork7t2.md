@@ -15,7 +15,7 @@ The second half of roadmap PR 5 (part 1, keyvault, was PR #18).
   - In `production` they are required. In `dev` and `test` they are optional; without them the seed skips the upload and logs it.
   - The shared rules move into helpers, so the API and the seed can't drift apart.
 - **`cmd/seed`** (`go run ./cmd/seed`, US-7.3):
-  - **Products:** 12 across every type (`game`, `dlc`, `giftcard`, `egift`), the platform list `Steam`, `PlayStation`, `Xbox`, `Nintendo`, both regions, some discounted, with activation steps. Titles are made up.
+  - **Products:** 12 across every type (`game`, `dlc`, `giftcard`, `egift`), the platform list `Steam`, `PlayStation`, `Xbox`, `Nintendo`, `Other` (shops that aren't a gaming platform), both regions, some discounted, with activation steps. Game titles are made up; gift cards name the platform they top up.
   - **Covers:** a small PNG made in code from the slug (no third-party images), stored as `covers/<slug>.png`. It is uploaded only when R2 doesn't already have it.
   - **Keys:** 6 per product. Most are `AVAILABLE`, one is `REVOKED`, and two products have one `SOLD` key. A sold key belongs to one completed `mock` order of a seed buyer (`seed-buyer@example.invalid`), because the schema requires an order line for a sold key.
   - Keys are encrypted with keyvault; the AAD is the key id and product id.
@@ -47,3 +47,4 @@ US-7.3: one command fills a database with realistic, encrypted test data, and ru
 
 ## Approval
 - 2026-12-12: standing approval ("Dont wait for me continue prs one by one then commit watch and merge"; "Continue").
+- 2026-12-12: added during the work (Claude, within the standing approval). `Other` joins the platform list for the eGift card. The seed sets `sold_count` to the product's sold keys, so `sort=popular` has data. Production Stripe is test mode only (scope.md), so a seeded fake key can never be bought for real money.

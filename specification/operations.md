@@ -31,7 +31,7 @@ All secrets and settings come from environment variables — never from code ([G
 | `PAYMENT_PROVIDER` | Backend | Yes | `stripe` or `mock` (tests and local dev) |
 | `PAYMENT_WEBHOOK_SECRET` | Backend | Yes | Verifies the webhook HMAC for **both** adapters. With `stripe` it is Stripe's webhook signing secret; with `mock` any random string, which the mock also signs with |
 | `STRIPE_SECRET_KEY` | Backend | If `stripe` | Test-mode key only in the MVP |
-| `R2_ACCOUNT_ID` · `R2_ACCESS_KEY_ID` · `R2_SECRET_ACCESS_KEY` · `R2_BUCKET` | Seed | Yes for seed | Product cover images |
+| `R2_ACCOUNT_ID` · `R2_ACCESS_KEY_ID` · `R2_SECRET_ACCESS_KEY` · `R2_BUCKET` | Seed | In `production`; optional in `dev` and `test` | Product cover images. Set all four or none. Without them, `dev` and `test` seeds skip the upload and log it; `cover_key` is still stored |
 | `R2_PUBLIC_BASE_URL` | Backend | Yes | Base URL the frontend uses for cover images |
 | `R2_BACKUP_BUCKET` · `BACKUP_ENCRYPTION_PUBLIC_KEY` | `backup.yml` | When backups exist | A **separate, private** bucket, and the `age` public key the dump is encrypted with (section 4) |
 | `SENTRY_DSN` · `VITE_SENTRY_DSN` | Backend · frontend build | No (empty = off) | Error tracking (section 6) |
@@ -120,7 +120,7 @@ The MVP holds only seed and test data, so nothing real is lost — but the date 
 
 | Use | MVP? | How |
 |:--|:--|:--|
-| Product cover images | Yes | Uploaded by `cmd/seed`; the backend stores only `cover_key` |
+| Product cover images | Yes | Uploaded by `cmd/seed` as `covers/<slug>.png`, only when the bucket doesn't have it yet; the backend stores only `cover_key`. The seed draws placeholder covers in code, so the repository ships no third-party artwork |
 | Avatars | **No upload** | We show the Google profile picture URL (`users.avatar_url`) |
 | Browser uploads via presigned URLs | Deferred | Needed for avatar upload and the merchant portal. The design is kept in [specs.md §4.4](./specs.md) |
 
