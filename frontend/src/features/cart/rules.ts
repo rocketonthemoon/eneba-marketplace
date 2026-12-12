@@ -89,6 +89,11 @@ export function lineStatus(line: CartLine, latest: ProductSummary | undefined): 
   return { kind: 'ok' };
 }
 
+function isSameDisplaySnapshot(l: CartLine, p: ProductSummary): boolean {
+  if (p.priceCents !== l.unitPriceCents || p.title !== l.title) return false;
+  return p.coverUrl === l.coverUrl && p.slug === l.slug;
+}
+
 /**
  * The cart with the latest titles, covers and prices (US-4.2: the cart shows
  * the current price, never a stale one). Returns the same array when nothing
@@ -98,8 +103,7 @@ export function withLatest(lines: readonly CartLine[], latest: ReadonlyMap<strin
   let changed = false;
   const next = lines.map((l) => {
     const p = latest.get(l.productId);
-    if (!p) return l;
-    if (p.priceCents === l.unitPriceCents && p.title === l.title && p.coverUrl === l.coverUrl && p.slug === l.slug) return l;
+    if (!p || isSameDisplaySnapshot(l, p)) return l;
     changed = true;
     return { ...l, unitPriceCents: p.priceCents, title: p.title, coverUrl: p.coverUrl, slug: p.slug, platform: p.platform, region: p.region };
   });
@@ -132,7 +136,55 @@ function isText(v: unknown, max: number): v is string {
 }
 
 function isCount(v: unknown, min: number, max: number): v is number {
-  return typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+  if (typeof v !== 'number' || !Number.isInteger(v)) return false;
+  return v >= min && v <= max;
+}
+
+const LINE_TEXT_LIMITS = [
+  ['slug', 300],
+  ['title', 500],
+  ['platform', 100],
+  ['region', 100],
+  ['coverUrl', 2000],
+] as const;
+
+function hasValidTextFields(record: Record<string, unknown>): boolean {
+  return LINE_TEXT_LIMITS.every(([field, max]) => isText(record[field], max));
+}
+
+function isUniqueProductUuid(value: unknown, seen: ReadonlySet<string>): value is string {
+  if (!isText(value, 36) || !UUID.test(value)) return false;
+  return !seen.has(value);
+}
+
+function parseCartLineRecord(item: unknown, seen: Set<string>): CartLine | null {
+  if (typeof item !== 'object' || item === null) return null;
+  const l = item as Record<string, unknown>;
+  if (!isUniqueProductUuid(l.productId, seen)) return null;
+  if (!hasValidTextFields(l)) return null;
+  if (!isCount(l.unitPriceCents, 0, 100_000_000) || !isCount(l.quantity, 1, MAX_QUANTITY)) return null;
+
+  seen.add(l.productId);
+  return {
+    productId: l.productId,
+    slug: l.slug as string,
+    title: l.title as string,
+    platform: l.platform as string,
+    region: l.region as string,
+    coverUrl: l.coverUrl as string,
+    unitPriceCents: l.unitPriceCents,
+    quantity: l.quantity,
+  };
+}
+
+function extractStoredLinesArray(raw: string | null): unknown[] | null {
+  if (!raw) return null;
+  try {
+    const data = JSON.parse(raw) as { lines?: unknown } | null;
+    return Array.isArray(data?.lines) ? data.lines : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -141,40 +193,14 @@ function isCount(v: unknown, min: number, max: number): v is number {
  * Duplicates keep the first line; at most MAX_LINES lines are kept.
  */
 export function parseStoredCart(raw: string | null): CartLine[] {
-  if (!raw) return [];
-  let data: unknown;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    return [];
-  }
-  const items = (data as { lines?: unknown } | null)?.lines;
-  if (!Array.isArray(items)) return [];
+  const items = extractStoredLinesArray(raw);
+  if (!items) return [];
   const out: CartLine[] = [];
   const seen = new Set<string>();
   for (const item of items) {
     if (out.length >= MAX_LINES) break;
-    if (typeof item !== 'object' || item === null) continue;
-    const l = item as Record<string, unknown>;
-    if (
-      !isText(l.productId, 36) || !UUID.test(l.productId) || seen.has(l.productId) ||
-      !isText(l.slug, 300) || !isText(l.title, 500) || !isText(l.platform, 100) ||
-      !isText(l.region, 100) || !isText(l.coverUrl, 2000) ||
-      !isCount(l.unitPriceCents, 0, 100_000_000) || !isCount(l.quantity, 1, MAX_QUANTITY)
-    ) {
-      continue;
-    }
-    seen.add(l.productId);
-    out.push({
-      productId: l.productId,
-      slug: l.slug,
-      title: l.title,
-      platform: l.platform,
-      region: l.region,
-      coverUrl: l.coverUrl,
-      unitPriceCents: l.unitPriceCents,
-      quantity: l.quantity,
-    });
+    const parsed = parseCartLineRecord(item, seen);
+    if (parsed) out.push(parsed);
   }
   return out;
 }

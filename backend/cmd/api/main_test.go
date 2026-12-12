@@ -101,7 +101,10 @@ func TestRun_ServeRefusesToStartWithMissingConfig(t *testing.T) {
 	delete(env, "FRONTEND_ORIGIN")
 	delete(env, "APP_ENV")
 	err := run(context.Background(), nil, getenvOf(env), &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), "FRONTEND_ORIGIN") || !strings.Contains(err.Error(), "APP_ENV") {
+	if err == nil {
+		t.Fatal("run() succeeded, want missing config error")
+	}
+	if !strings.Contains(err.Error(), "FRONTEND_ORIGIN") || !strings.Contains(err.Error(), "APP_ENV") {
 		t.Fatalf("run() error = %v, want it to name FRONTEND_ORIGIN and APP_ENV", err)
 	}
 }
@@ -214,21 +217,21 @@ func freePort(t *testing.T) string {
 	return fmt.Sprint(port)
 }
 
-func TestRun_ServesHealthAndShutsDown(t *testing.T) {
-	t.Parallel()
-	dsn := dbtest.NewDatabase(t)
-	port := freePort(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+func assertGetStatus(t *testing.T, url string, want int) *http.Response {
+	t.Helper()
+	resp, err := http.Get(url)
+	if err != nil {
+		t.Fatalf("GET %s: %v", url, err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != want {
+		t.Errorf("GET %s = %d, want %d", url, resp.StatusCode, want)
+	}
+	return resp
+}
 
-	var out bytes.Buffer
-	done := make(chan error, 1)
-	env := serveEnv(dsn, port)
-	env["RATE_LIMIT_PER_MINUTE"] = "11" // used up by /me, /wishlist, /account, two order calls, the mock page, checkout, two catalog and two diag calls (autocomplete has its own bucket)
-	go func() { done <- run(ctx, []string{"-dir", repoMigrations}, getenvOf(env), &out) }()
-
-	base := "http://127.0.0.1:" + port
-	waitFor(t, base+"/healthz")
+func assertHealthEndpoints(t *testing.T, base string) {
+	t.Helper()
 	for path, want := range map[string]string{"/healthz": "ok", "/readyz": "ready"} {
 		resp, err := http.Get(base + path)
 		if err != nil {
@@ -244,65 +247,26 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 			t.Errorf("GET %s has no X-Request-ID", path)
 		}
 	}
+}
 
-	// The auth routes are mounted (roadmap PR 6): signed out, /me is 401.
-	me, err := http.Get(base + "/api/auth/me")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = me.Body.Close()
-	if me.StatusCode != http.StatusUnauthorized {
-		t.Errorf("GET /api/auth/me = %d, want 401", me.StatusCode)
-	}
-
-	// The wishlist routes are mounted behind auth (roadmap PR 8).
-	wl, err := http.Get(base + "/api/wishlist")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = wl.Body.Close()
-	if wl.StatusCode != http.StatusUnauthorized {
-		t.Errorf("GET /api/wishlist = %d, want 401", wl.StatusCode)
+func assertProtectedRoutesMounted(t *testing.T, base, origin string) {
+	t.Helper()
+	for _, path := range []string{
+		"/api/auth/me",
+		"/api/wishlist",
+		"/api/account",
+		"/api/orders",
+		"/api/orders/00000000-0000-0000-0000-000000000001",
+		"/api/dev/mock-checkout/cs_mock_1",
+	} {
+		assertGetStatus(t, base+path, http.StatusUnauthorized)
 	}
 
-	// The account routes are mounted behind auth (roadmap PR 17).
-	acc, err := http.Get(base + "/api/account")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = acc.Body.Close()
-	if acc.StatusCode != http.StatusUnauthorized {
-		t.Errorf("GET /api/account = %d, want 401", acc.StatusCode)
-	}
-
-	// Order history and one order are mounted behind auth (roadmap PR 16).
-	for _, path := range []string{"/api/orders", "/api/orders/00000000-0000-0000-0000-000000000001"} {
-		resp, err := http.Get(base + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusUnauthorized {
-			t.Errorf("GET %s = %d, want 401", path, resp.StatusCode)
-		}
-	}
-
-	// The dev mock payment page is mounted with the mock provider (roadmap PR 15).
-	mp, err := http.Get(base + "/api/dev/mock-checkout/cs_mock_1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = mp.Body.Close()
-	if mp.StatusCode != http.StatusUnauthorized {
-		t.Errorf("GET /api/dev/mock-checkout/cs_mock_1 = %d, want 401", mp.StatusCode)
-	}
-
-	// Checkout is mounted behind auth (roadmap PR 12).
 	req, err := http.NewRequest(http.MethodPost, base+"/api/orders/checkout", strings.NewReader("{}"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("Origin", env["FRONTEND_ORIGIN"])
+	req.Header.Set("Origin", origin)
 	co, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -312,7 +276,6 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 		t.Errorf("POST /api/orders/checkout = %d, want 401", co.StatusCode)
 	}
 
-	// The payment webhook is mounted without auth or Origin; an unsigned call is 403 (roadmap PR 13).
 	wh, err := http.Post(base+"/api/webhooks/payment", "application/json", strings.NewReader(`{"id":"evt_1"}`))
 	if err != nil {
 		t.Fatal(err)
@@ -321,43 +284,41 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 	if wh.StatusCode != http.StatusForbidden {
 		t.Errorf("POST /api/webhooks/payment = %d, want 403", wh.StatusCode)
 	}
+}
 
-	// The catalog routes are mounted (roadmap PR 7).
+func assertPublicAndRateLimitedRoutes(t *testing.T, base string) {
+	t.Helper()
 	for path, want := range map[string]int{
 		"/api/products":                   http.StatusOK,
 		"/api/products/autocomplete?q=ab": http.StatusOK,
 		"/api/products/no-such-product":   http.StatusNotFound,
+		"/api/diag/cookie":                http.StatusOK,
+		"/api/diag/forwarded":             http.StatusOK,
 	} {
-		resp, err := http.Get(base + path)
-		if err != nil {
-			t.Fatalf("GET %s: %v", path, err)
-		}
-		_ = resp.Body.Close()
-		if resp.StatusCode != want {
-			t.Errorf("GET %s = %d, want %d", path, resp.StatusCode, want)
-		}
-	}
-
-	// The temporary live-stack checks are mounted (roadmap PR 3).
-	for _, path := range []string{"/api/diag/cookie", "/api/diag/forwarded"} {
-		resp, err := http.Get(base + path)
-		if err != nil {
-			t.Fatalf("GET %s: %v", path, err)
-		}
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			t.Errorf("GET %s = %d, want 200", path, resp.StatusCode)
-		}
+		assertGetStatus(t, base+path, want)
 	}
 	// RATE_LIMIT_PER_MINUTE reaches the server: the twelfth /api call is refused.
-	resp, err := http.Get(base + "/api/diag/forwarded")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusTooManyRequests {
-		t.Errorf("twelfth /api call = %d, want 429", resp.StatusCode)
-	}
+	assertGetStatus(t, base+"/api/diag/forwarded", http.StatusTooManyRequests)
+}
+
+func TestRun_ServesHealthAndShutsDown(t *testing.T) {
+	t.Parallel()
+	dsn := dbtest.NewDatabase(t)
+	port := freePort(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var out bytes.Buffer
+	done := make(chan error, 1)
+	env := serveEnv(dsn, port)
+	env["RATE_LIMIT_PER_MINUTE"] = "11" // used up by /me, /wishlist, /account, two order calls, the mock page, checkout, two catalog and two diag calls (autocomplete has its own bucket)
+	go func() { done <- run(ctx, []string{"-dir", repoMigrations}, getenvOf(env), &out) }()
+
+	base := "http://127.0.0.1:" + port
+	waitFor(t, base+"/healthz")
+	assertHealthEndpoints(t, base)
+	assertProtectedRoutesMounted(t, base, env["FRONTEND_ORIGIN"])
+	assertPublicAndRateLimitedRoutes(t, base)
 
 	cancel() // what SIGTERM does
 	select {

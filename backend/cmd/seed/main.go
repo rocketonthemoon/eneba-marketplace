@@ -75,7 +75,7 @@ func run(ctx context.Context, getenv func(string) string, stdout io.Writer) erro
 	}
 	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
 
-	res, err := seed(ctx, conn, vault, covers, logger)
+	res, err := seed(ctx, seedDeps{conn: conn, vault: vault, covers: covers, logger: logger})
 	if err != nil {
 		return err
 	}

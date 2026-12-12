@@ -92,18 +92,50 @@ func TestLoad_PreviousKeySecret(t *testing.T) {
 	env["KEY_ENCRYPTION_VERSION"] = "2"
 	env["KEY_ENCRYPTION_SECRET_PREVIOUS"] = "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
 	cfg, err := config.Load(getenv(env))
-	if err != nil || cfg.KeyEncryptionVersion != 2 || !bytes.Equal(cfg.KeyEncryptionSecretPrevious, repeat(3)) {
-		t.Fatalf("Load() = %+v, %v; want version 2 and the previous secret", cfg, err)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.KeyEncryptionVersion != 2 || !bytes.Equal(cfg.KeyEncryptionSecretPrevious, repeat(3)) {
+		t.Fatalf("Load() = %+v; want version 2 and the previous secret", cfg)
 	}
 }
 
-func TestLoad_Rejects(t *testing.T) {
+type rejectCase struct {
+	name    string
+	change  map[string]string
+	wantErr []string // every variable the error must name
+}
+
+func runRejectCases(t *testing.T, cases []rejectCase) {
+	t.Helper()
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assertRejectedConfig(t, tt)
+		})
+	}
+}
+
+func assertRejectedConfig(t *testing.T, tc rejectCase) {
+	t.Helper()
+	env := validEnv()
+	for k, v := range tc.change {
+		env[k] = v
+	}
+	_, err := config.Load(getenv(env))
+	if err == nil {
+		t.Fatal("Load() succeeded, want an error")
+	}
+	for _, w := range tc.wantErr {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("error %q does not mention %q", err, w)
+		}
+	}
+}
+
+func TestLoad_RejectsCoreAndNetwork(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name    string
-		change  map[string]string
-		wantErr []string // every variable the error must name
-	}{
+	runRejectCases(t, []rejectCase{
 		{name: "missing APP_ENV", change: map[string]string{"APP_ENV": ""}, wantErr: []string{"APP_ENV"}},
 		{name: "missing DATABASE_URL", change: map[string]string{"DATABASE_URL": ""}, wantErr: []string{"DATABASE_URL"}},
 		{name: "missing FRONTEND_ORIGIN", change: map[string]string{"FRONTEND_ORIGIN": ""}, wantErr: []string{"FRONTEND_ORIGIN"}},
@@ -129,6 +161,12 @@ func TestLoad_Rejects(t *testing.T) {
 		{name: "bad PORT", change: map[string]string{"PORT": "eighty"}, wantErr: []string{"PORT"}},
 		{name: "zero RATE_LIMIT_PER_MINUTE", change: map[string]string{"RATE_LIMIT_PER_MINUTE": "0"}, wantErr: []string{"RATE_LIMIT_PER_MINUTE"}},
 		{name: "non-numeric RATE_LIMIT_PER_MINUTE", change: map[string]string{"RATE_LIMIT_PER_MINUTE": "lots"}, wantErr: []string{"RATE_LIMIT_PER_MINUTE"}},
+	})
+}
+
+func TestLoad_RejectsSecretsAndURLs(t *testing.T) {
+	t.Parallel()
+	runRejectCases(t, []rejectCase{
 		// Key secrets (edge case 6.3: fail fast).
 		{name: "missing KEY_ENCRYPTION_SECRET", change: map[string]string{"KEY_ENCRYPTION_SECRET": ""}, wantErr: []string{"KEY_ENCRYPTION_SECRET"}},
 		{name: "missing KEY_ENCRYPTION_VERSION", change: map[string]string{"KEY_ENCRYPTION_VERSION": ""}, wantErr: []string{"KEY_ENCRYPTION_VERSION"}},
@@ -148,6 +186,16 @@ func TestLoad_Rejects(t *testing.T) {
 		{name: "state secret too short", change: map[string]string{"OAUTH_STATE_SECRET": "AQEBAQEBAQEBAQEBAQEBAQ=="}, wantErr: []string{"OAUTH_STATE_SECRET", "32 bytes"}},
 		{name: "missing OAUTH_CALLBACK_URL", change: map[string]string{"OAUTH_CALLBACK_URL": ""}, wantErr: []string{"OAUTH_CALLBACK_URL"}},
 		{name: "relative OAUTH_CALLBACK_URL", change: map[string]string{"OAUTH_CALLBACK_URL": "/api/auth/google/callback"}, wantErr: []string{"OAUTH_CALLBACK_URL"}},
+		// Cover images (operations.md §1).
+		{name: "missing R2_PUBLIC_BASE_URL", change: map[string]string{"R2_PUBLIC_BASE_URL": ""}, wantErr: []string{"R2_PUBLIC_BASE_URL"}},
+		{name: "relative R2_PUBLIC_BASE_URL", change: map[string]string{"R2_PUBLIC_BASE_URL": "covers"}, wantErr: []string{"R2_PUBLIC_BASE_URL"}},
+		{name: "R2_PUBLIC_BASE_URL with a query", change: map[string]string{"R2_PUBLIC_BASE_URL": "https://cdn.example/?x=1"}, wantErr: []string{"R2_PUBLIC_BASE_URL"}},
+	})
+}
+
+func TestLoad_RejectsProductionViolations(t *testing.T) {
+	t.Parallel()
+	runRejectCases(t, []rejectCase{
 		{
 			name: "plain-http callback in production",
 			change: map[string]string{"APP_ENV": "production", "PAYMENT_PROVIDER": "stripe", "DATABASE_URL": "postgres://u:p@db/x?sslmode=require",
@@ -159,10 +207,6 @@ func TestLoad_Rejects(t *testing.T) {
 			change:  map[string]string{"APP_ENV": "production", "PAYMENT_PROVIDER": "stripe", "DATABASE_URL": "postgres://u:p@db/x?sslmode=require"},
 			wantErr: []string{"OAUTH_STATE_SECRET", "example"},
 		},
-		// Cover images (operations.md §1).
-		{name: "missing R2_PUBLIC_BASE_URL", change: map[string]string{"R2_PUBLIC_BASE_URL": ""}, wantErr: []string{"R2_PUBLIC_BASE_URL"}},
-		{name: "relative R2_PUBLIC_BASE_URL", change: map[string]string{"R2_PUBLIC_BASE_URL": "covers"}, wantErr: []string{"R2_PUBLIC_BASE_URL"}},
-		{name: "R2_PUBLIC_BASE_URL with a query", change: map[string]string{"R2_PUBLIC_BASE_URL": "https://cdn.example/?x=1"}, wantErr: []string{"R2_PUBLIC_BASE_URL"}},
 		{
 			name: "plain-http cover URL in production",
 			change: map[string]string{"APP_ENV": "production", "PAYMENT_PROVIDER": "stripe", "DATABASE_URL": "postgres://u:p@db/x?sslmode=require",
@@ -195,25 +239,7 @@ func TestLoad_Rejects(t *testing.T) {
 			change:  map[string]string{"APP_ENV": "production", "PAYMENT_PROVIDER": "stripe", "DATABASE_URL": "postgres://u:p@db/x?sslmode=prefer"},
 			wantErr: []string{"DATABASE_URL"},
 		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			env := validEnv()
-			for k, v := range tt.change {
-				env[k] = v
-			}
-			_, err := config.Load(getenv(env))
-			if err == nil {
-				t.Fatal("Load() succeeded, want an error")
-			}
-			for _, w := range tt.wantErr {
-				if !strings.Contains(err.Error(), w) {
-					t.Errorf("error %q does not mention %q", err, w)
-				}
-			}
-		})
-	}
+	})
 }
 
 func TestLoad_ProductionAccepted(t *testing.T) {
@@ -251,10 +277,13 @@ func TestLoad_ErrorHidesSecrets(t *testing.T) {
 	env["PAYMENT_WEBHOOK_SECRET"] = "whsec_hooksecret"       // valid, never echoed
 	env["OAUTH_CALLBACK_URL"] = "not a url"
 	_, err := config.Load(getenv(env))
-	if err == nil || strings.Contains(err.Error(), "supersecret") || strings.Contains(err.Error(), "c3VwZXJz") ||
-		strings.Contains(err.Error(), "googlesecret") || strings.Contains(err.Error(), "stripesecret") ||
-		strings.Contains(err.Error(), "hooksecret") {
-		t.Fatalf("error = %v; want an error without the password", err)
+	if err == nil {
+		t.Fatal("Load() succeeded, want an error")
+	}
+	for _, secret := range []string{"supersecret", "c3VwZXJz", "googlesecret", "stripesecret", "hooksecret"} {
+		if strings.Contains(err.Error(), secret) {
+			t.Fatalf("error %q leaked secret %q", err, secret)
+		}
 	}
 }
 

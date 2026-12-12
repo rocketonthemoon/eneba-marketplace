@@ -99,7 +99,7 @@ func TestSeedTwiceAddsNothingTheSecondTime(t *testing.T) {
 	bucket := &memBucket{objects: map[string][]byte{}}
 	vault := testVault(t)
 
-	first, err := seed(ctx, conn, vault, bucket, quietLogger())
+	first, err := seed(ctx, seedDeps{conn: conn, vault: vault, covers: bucket, logger: quietLogger()})
 	if err != nil {
 		t.Fatalf("first seed: %v", err)
 	}
@@ -107,7 +107,7 @@ func TestSeedTwiceAddsNothingTheSecondTime(t *testing.T) {
 		t.Fatalf("first run = %+v", first)
 	}
 
-	second, err := seed(ctx, conn, vault, bucket, quietLogger())
+	second, err := seed(ctx, seedDeps{conn: conn, vault: vault, covers: bucket, logger: quietLogger()})
 	if err != nil {
 		t.Fatalf("second seed: %v", err)
 	}
@@ -136,7 +136,7 @@ func TestSeedCoversTheCatalogShape(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	conn := connect(t)
-	if _, err := seed(ctx, conn, testVault(t), nil, quietLogger()); err != nil {
+	if _, err := seed(ctx, seedDeps{conn: conn, vault: testVault(t), logger: quietLogger()}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -175,14 +175,14 @@ func TestSeedRepairsAvailableCountAfterAnInterruptedRun(t *testing.T) {
 	ctx := context.Background()
 	conn := connect(t)
 	vault := testVault(t)
-	if _, err := seed(ctx, conn, vault, nil, quietLogger()); err != nil {
+	if _, err := seed(ctx, seedDeps{conn: conn, vault: vault, logger: quietLogger()}); err != nil {
 		t.Fatal(err)
 	}
 	// Simulate drift, as a bulk load cut off midway could leave it.
 	if _, err := conn.Exec(ctx, `UPDATE products SET available_count = 0`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := seed(ctx, conn, vault, nil, quietLogger()); err != nil {
+	if _, err := seed(ctx, seedDeps{conn: conn, vault: vault, logger: quietLogger()}); err != nil {
 		t.Fatal(err)
 	}
 	if got := count(t, conn, availableMismatches); got != 0 {
@@ -195,7 +195,7 @@ func TestSeededKeysDecryptAndMatchTheirHash(t *testing.T) {
 	ctx := context.Background()
 	conn := connect(t)
 	vault := testVault(t)
-	if _, err := seed(ctx, conn, vault, nil, quietLogger()); err != nil {
+	if _, err := seed(ctx, seedDeps{conn: conn, vault: vault, logger: quietLogger()}); err != nil {
 		t.Fatal(err)
 	}
 

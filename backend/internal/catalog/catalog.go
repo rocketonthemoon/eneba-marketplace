@@ -36,15 +36,26 @@ type Service struct {
 
 // New checks the configuration and returns the service.
 func New(pool *pgxpool.Pool, c Config) (*Service, error) {
-	u, err := url.Parse(c.CoverBaseURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, errors.New("catalog: cover base URL must be an absolute http(s) URL")
+	u, err := parseCoverBaseURL(c.CoverBaseURL)
+	if err != nil {
+		return nil, err
 	}
 	logger := c.Logger
 	if logger == nil {
 		logger = slog.Default()
 	}
 	return &Service{pool: pool, covers: u, logger: logger}, nil
+}
+
+func parseCoverBaseURL(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return nil, errors.New("catalog: cover base URL must be an absolute http(s) URL")
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return nil, errors.New("catalog: cover base URL must be an absolute http(s) URL")
+	}
+	return u, nil
 }
 
 // Register mounts the catalog routes (specification/api-contracts.md, Catalog).
@@ -85,6 +96,12 @@ type listResponse struct {
 	HasMore    bool      `json:"hasMore"`
 }
 
+type listPage struct {
+	rows       []row
+	nextCursor *string
+	hasMore    bool
+}
+
 type suggestion struct {
 	Slug       string `json:"slug"`
 	Title      string `json:"title"`
@@ -114,37 +131,67 @@ func (s *Service) runList(ctx context.Context, conn querier, p listParams) (list
 	if err != nil {
 		return listResponse{}, fmt.Errorf("list products: %w", err)
 	}
-	resp := listResponse{Products: []Summary{}}
 	hits := len(rows) // before the extra row is cut off
-	if p.ids == nil && len(rows) > p.perPage {
-		rows = rows[:p.perPage]
-		last := rows[len(rows)-1]
-		c, err := encodeCursor(p.sort, p.filterHash(), last.sortValue, last.id)
-		if err != nil {
-			return listResponse{}, fmt.Errorf("encode cursor: %w", err)
-		}
-		resp.NextCursor, resp.HasMore = &c, true
+	page, err := trimListPage(p, rows)
+	if err != nil {
+		return listResponse{}, err
 	}
 
-	// Typo fallback: a first page of a search with fewer than 3 full-text
-	// hits tries word similarity. Its page is used only when it finds more,
-	// and it is never mixed with the full-text rows.
-	if p.q != "" && p.after == nil && hits < minFallbackHit {
-		sql, args := fallbackQuery(p)
-		fallback, err := queryRows(ctx, conn, sql, args)
+	if shouldTryTypoFallback(p, hits) {
+		page, err = tryTypoFallback(ctx, conn, p, page)
 		if err != nil {
-			return listResponse{}, fmt.Errorf("typo fallback: %w", err)
-		}
-		if len(fallback) > len(rows) {
-			rows, resp.NextCursor, resp.HasMore = fallback, nil, false
+			return listResponse{}, err
 		}
 	}
 
-	for _, row := range rows {
-		row.summary.CoverURL = s.CoverURL(row.coverKey)
-		resp.Products = append(resp.Products, row.summary)
+	return listResponse{
+		Products:   s.toSummaries(page.rows),
+		NextCursor: page.nextCursor,
+		HasMore:    page.hasMore,
+	}, nil
+}
+
+func trimListPage(p listParams, rows []row) (listPage, error) {
+	if p.ids != nil || len(rows) <= p.perPage {
+		return listPage{rows: rows}, nil
 	}
-	return resp, nil
+	trimmed := rows[:p.perPage]
+	c, err := p.encodeCursor(trimmed[len(trimmed)-1])
+	if err != nil {
+		return listPage{}, fmt.Errorf("encode cursor: %w", err)
+	}
+	return listPage{rows: trimmed, nextCursor: &c, hasMore: true}, nil
+}
+
+func shouldTryTypoFallback(p listParams, hits int) bool {
+	if p.q == "" || p.after != nil {
+		return false
+	}
+	return hits < minFallbackHit
+}
+
+// Typo fallback: a first page of a search with fewer than 3 full-text
+// hits tries word similarity. Its page is used only when it finds more,
+// and it is never mixed with the full-text rows.
+func tryTypoFallback(ctx context.Context, conn querier, p listParams, page listPage) (listPage, error) {
+	sql, args := fallbackQuery(p)
+	fallback, err := queryRows(ctx, conn, sql, args)
+	if err != nil {
+		return listPage{}, fmt.Errorf("typo fallback: %w", err)
+	}
+	if len(fallback) > len(page.rows) {
+		return listPage{rows: fallback}, nil
+	}
+	return page, nil
+}
+
+func (s *Service) toSummaries(rows []row) []Summary {
+	products := make([]Summary, 0, len(rows))
+	for _, r := range rows {
+		r.summary.CoverURL = s.CoverURL(r.coverKey)
+		products = append(products, r.summary)
+	}
+	return products
 }
 
 func (s *Service) autocomplete(w http.ResponseWriter, r *http.Request) {
@@ -179,34 +226,50 @@ func (s *Service) autocomplete(w http.ResponseWriter, r *http.Request) {
 func (s *Service) detail(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
 	s.withConn(w, r, func(conn *pgxpool.Conn) error {
-		var row detailRow
-		d := &row.d
-		var id uuid.UUID
-		err := conn.QueryRow(r.Context(), detailQuery, slug).Scan(&id, &d.Slug, &d.Title, &d.ProductType,
-			&d.Platform, &d.Region, &row.coverKey, &d.PriceCents, &d.OriginalPriceCents, &d.AvailableCount,
-			&d.Publisher, &d.Developer, &row.releaseDate, &d.Description, &d.ActivationSteps, &d.Genres)
-		if errors.Is(err, pgx.ErrNoRows) {
+		d, found, err := s.loadDetail(r.Context(), conn, slug)
+		if err != nil {
+			return err
+		}
+		if !found {
 			httpserver.WriteError(w, r, http.StatusNotFound, CodeProductNotFound, nil)
 			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("product detail: %w", err)
-		}
-		d.ID = id.String()
-		d.CoverURL = s.CoverURL(row.coverKey)
-		if row.releaseDate != nil {
-			date := row.releaseDate.Format("2006-01-02")
-			d.ReleaseDate = &date
-		}
-		if d.ActivationSteps == nil {
-			d.ActivationSteps = []string{}
-		}
-		if d.Genres == nil {
-			d.Genres = []string{}
 		}
 		httpserver.WriteJSON(w, http.StatusOK, map[string]any{"product": d})
 		return nil
 	})
+}
+
+func (s *Service) loadDetail(ctx context.Context, conn querier, slug string) (Detail, bool, error) {
+	var row detailRow
+	d := &row.d
+	var id uuid.UUID
+	err := conn.QueryRow(ctx, detailQuery, slug).Scan(&id, &d.Slug, &d.Title, &d.ProductType,
+		&d.Platform, &d.Region, &row.coverKey, &d.PriceCents, &d.OriginalPriceCents, &d.AvailableCount,
+		&d.Publisher, &d.Developer, &row.releaseDate, &d.Description, &d.ActivationSteps, &d.Genres)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Detail{}, false, nil
+	}
+	if err != nil {
+		return Detail{}, false, fmt.Errorf("product detail: %w", err)
+	}
+	return row.finalize(id, s.CoverURL(row.coverKey)), true, nil
+}
+
+func (row *detailRow) finalize(id uuid.UUID, coverURL string) Detail {
+	d := row.d
+	d.ID = id.String()
+	d.CoverURL = coverURL
+	if row.releaseDate != nil {
+		date := row.releaseDate.Format("2006-01-02")
+		d.ReleaseDate = &date
+	}
+	if d.ActivationSteps == nil {
+		d.ActivationSteps = []string{}
+	}
+	if d.Genres == nil {
+		d.Genres = []string{}
+	}
+	return d
 }
 
 // withConn takes a pooled connection (503 when none frees up in time, edge

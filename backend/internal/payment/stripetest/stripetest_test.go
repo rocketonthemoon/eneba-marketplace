@@ -160,7 +160,9 @@ func TestMockEventsPassStripeVerification(t *testing.T) {
 // An empty secret would make signatures forgeable, so it verifies nothing.
 func TestEmptyWebhookSecretRejectsEverything(t *testing.T) {
 	s := payment.CheckoutSession{ID: "cs_1", OrderID: "o", Status: payment.SessionComplete, Paid: true, AmountTotalCents: 1, Currency: "eur"}
-	body, header := paymenttest.Signed(t, "", "evt_empty", payment.EventSessionCompleted, s, time.Now())
+	body, header := paymenttest.SignEvent(t, paymenttest.SignedEventSpec{
+		Secret: "", EventID: "evt_empty", EventType: payment.EventSessionCompleted, Session: s, At: time.Now(),
+	})
 	for name, p := range map[string]payment.PaymentProvider{
 		"mock":   mock.New(""),
 		"stripe": stripetest.New(stripetest.Config{SecretKey: "sk_test_unused"}),

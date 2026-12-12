@@ -268,15 +268,21 @@ func wantRedirect(t *testing.T, resp *http.Response, want string) {
 // Starting a sign-in
 // ---------------------------------------------------------------------------
 
-func TestStartRedirectsToGoogleWithPKCEAndNonce(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	loc, state := e.start("/cart")
-
-	q := loc.Query()
-	if loc.Scheme+"://"+loc.Host+loc.Path != "https://accounts.example/auth" {
-		t.Errorf("redirect goes to %s", loc)
+func assertStrictCookieFlags(t *testing.T, c *http.Cookie) {
+	t.Helper()
+	if !c.HttpOnly || !c.Secure {
+		t.Errorf("cookie HttpOnly/Secure = %+v", c)
 	}
+	if c.SameSite != http.SameSiteLaxMode || c.Path != "/" {
+		t.Errorf("cookie SameSite/Path = %+v", c)
+	}
+	if c.Domain != "" {
+		t.Errorf("cookie Domain = %q, want empty", c.Domain)
+	}
+}
+
+func assertOAuthRedirectParams(t *testing.T, q url.Values) {
+	t.Helper()
 	checks := map[string]string{
 		"response_type":         "code",
 		"client_id":             clientID,
@@ -296,8 +302,21 @@ func TestStartRedirectsToGoogleWithPKCEAndNonce(t *testing.T) {
 	if scopes := strings.Fields(q.Get("scope")); strings.Join(scopes, " ") != "openid email profile" {
 		t.Errorf("scope = %q", q.Get("scope"))
 	}
-	if !state.HttpOnly || !state.Secure || state.SameSite != http.SameSiteLaxMode || state.Path != "/" || state.MaxAge != 300 {
-		t.Errorf("state cookie attributes = %+v", state)
+}
+
+func TestStartRedirectsToGoogleWithPKCEAndNonce(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	loc, state := e.start("/cart")
+
+	q := loc.Query()
+	if loc.Scheme+"://"+loc.Host+loc.Path != "https://accounts.example/auth" {
+		t.Errorf("redirect goes to %s", loc)
+	}
+	assertOAuthRedirectParams(t, q)
+	assertStrictCookieFlags(t, state)
+	if state.MaxAge != 300 {
+		t.Errorf("state cookie MaxAge = %d, want 300", state.MaxAge)
 	}
 
 	// Two sign-ins never share a state, verifier or nonce.
@@ -313,6 +332,31 @@ func TestStartRedirectsToGoogleWithPKCEAndNonce(t *testing.T) {
 // The callback: success
 // ---------------------------------------------------------------------------
 
+func (e *env) verifyMeEndpoint(t *testing.T, session *http.Cookie) {
+	t.Helper()
+	me := e.get("/api/auth/me", session)
+	if me.StatusCode != http.StatusOK {
+		t.Fatalf("/me status %d", me.StatusCode)
+	}
+	var body struct {
+		User map[string]any `json:"user"`
+	}
+	if err := json.NewDecoder(me.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	for k, want := range map[string]any{
+		"email": "ada@example.com", "fullName": "Ada Buyer", "language": "en",
+		"avatarUrl": "https://lh3.googleusercontent.com/ada", "username": nil,
+	} {
+		if body.User[k] != want {
+			t.Errorf("user.%s = %v, want %v", k, body.User[k], want)
+		}
+	}
+	if body.User["id"] == "" || body.User["createdAt"] == nil {
+		t.Errorf("user = %v", body.User)
+	}
+}
+
 func TestSignInCreatesUserAndSession(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -323,9 +367,7 @@ func TestSignInCreatesUserAndSession(t *testing.T) {
 	if session == nil {
 		t.Fatal("no session cookie")
 	}
-	if !session.HttpOnly || !session.Secure || session.SameSite != http.SameSiteLaxMode || session.Path != "/" || session.Domain != "" {
-		t.Errorf("session cookie attributes = %+v", session)
-	}
+	assertStrictCookieFlags(t, session)
 	if raw, err := base64.RawURLEncoding.DecodeString(session.Value); err != nil || len(raw) != 32 {
 		t.Errorf("session value is not 32 random bytes")
 	}
@@ -344,26 +386,7 @@ func TestSignInCreatesUserAndSession(t *testing.T) {
 		AND expires_at BETWEEN now() + interval '29 days 23 hours' AND now() + interval '30 days 1 minute'`, sessionID(session)); n != 1 {
 		t.Errorf("sessions with the cookie's hash and a 30-day expiry = %d, want 1", n)
 	}
-
-	me := e.get("/api/auth/me", session)
-	if me.StatusCode != http.StatusOK {
-		t.Fatalf("/me status %d", me.StatusCode)
-	}
-	var body struct {
-		User map[string]any `json:"user"`
-	}
-	if err := json.NewDecoder(me.Body).Decode(&body); err != nil {
-		t.Fatal(err)
-	}
-	for k, want := range map[string]any{"email": "ada@example.com", "fullName": "Ada Buyer", "language": "en",
-		"avatarUrl": "https://lh3.googleusercontent.com/ada", "username": nil} {
-		if body.User[k] != want {
-			t.Errorf("user.%s = %v, want %v", k, body.User[k], want)
-		}
-	}
-	if body.User["id"] == "" || body.User["createdAt"] == nil {
-		t.Errorf("user = %v", body.User)
-	}
+	e.verifyMeEndpoint(t, session)
 }
 
 func TestReturningUserGetsANewSessionAndNoDuplicate(t *testing.T) {

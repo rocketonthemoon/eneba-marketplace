@@ -29,6 +29,13 @@ type signIn struct {
 	Expires  int64  `json:"e"` // unix seconds
 }
 
+func (in signIn) hasRequiredTokens() bool {
+	if in.State == "" || in.Verifier == "" {
+		return false
+	}
+	return in.Nonce != ""
+}
+
 // randomToken returns 32 random bytes, base64url-encoded.
 func randomToken() string {
 	b := make([]byte, 32)
@@ -64,23 +71,38 @@ func (s *Service) readStateCookie(r *http.Request) (signIn, bool) {
 	if err != nil {
 		return signIn{}, false
 	}
-	payload, sig, ok := strings.Cut(c.Value, ".")
+	raw, ok := s.verifyStateCookieValue(c.Value)
 	if !ok {
 		return signIn{}, false
 	}
+	return parseValidSignIn(raw, s.now())
+}
+
+func (s *Service) verifyStateCookieValue(cookieValue string) ([]byte, bool) {
+	payload, sig, ok := strings.Cut(cookieValue, ".")
+	if !ok {
+		return nil, false
+	}
 	gotMAC, err := base64.RawURLEncoding.DecodeString(sig)
 	if err != nil || !hmac.Equal(gotMAC, s.stateMAC(payload)) {
-		return signIn{}, false
+		return nil, false
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(payload)
 	if err != nil {
-		return signIn{}, false
+		return nil, false
 	}
+	return raw, true
+}
+
+func parseValidSignIn(raw []byte, now time.Time) (signIn, bool) {
 	var in signIn
-	if err := json.Unmarshal(raw, &in); err != nil || in.State == "" || in.Verifier == "" || in.Nonce == "" {
+	if err := json.Unmarshal(raw, &in); err != nil {
 		return signIn{}, false
 	}
-	if !s.now().Before(time.Unix(in.Expires, 0)) {
+	if !in.hasRequiredTokens() {
+		return signIn{}, false
+	}
+	if !now.Before(time.Unix(in.Expires, 0)) {
 		return signIn{}, false
 	}
 	return in, true
@@ -102,13 +124,27 @@ func clearCookie(w http.ResponseWriter, name string) {
 // never "//" or "/\" (which browsers treat as another host), and no control
 // characters. Anything else becomes "/" (api-conventions.md §4).
 func safeReturnPath(p string) string {
-	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.HasPrefix(p, "/\\") {
+	if !hasSafePathPrefix(p) {
 		return "/"
 	}
 	for _, r := range p {
-		if r < 0x20 || r == 0x7f || r == '\\' {
+		if isUnsafePathRune(r) {
 			return "/"
 		}
 	}
 	return p
+}
+
+func hasSafePathPrefix(p string) bool {
+	if !strings.HasPrefix(p, "/") {
+		return false
+	}
+	return !strings.HasPrefix(p, "//") && !strings.HasPrefix(p, "/\\")
+}
+
+func isUnsafePathRune(r rune) bool {
+	if r == '\\' {
+		return true
+	}
+	return r < 0x20 || r == 0x7f
 }

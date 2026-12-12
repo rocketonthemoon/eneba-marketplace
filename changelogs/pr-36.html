@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #36 — Raise all Yellow files to CodeScene Green Code Health</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #36 — Raise all Yellow files to CodeScene Green Code Health</h1>
+  <p class="meta">2026-12-13 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/36">GitHub PR #36</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-36.md"><code>pr-plans/pr-36.md</code></a> · <span class="pill">backend</span> <span class="pill">frontend</span> <span class="pill">tests</span> <span class="pill">docs</span></p>
+
+  <h2>Why</h2>
+  <p>A full CodeScene scan found 28 Yellow files (Code Health <code>5.48–8.95</code>, below the <code>9.0</code> Green threshold): 6 Go production files, 14 Go test/helper files, and 8 TypeScript/React production files (0 Red files). This PR refactors every Yellow file to CodeScene Green (<code>9.24–10.0</code>) with no behavior, UI, or specification changes, documents the CodeScene check workflow in <code>AGENTS.md</code>, and fixes clock sensitivity in <code>TestOrder_RateLimitedPerUser</code>.</p>
+
+  <h2>What changed</h2>
+  <ul>
+    <li><strong>Documentation (<code>AGENTS.md</code>):</strong> Added a CodeScene section requiring <code>code_health_review</code>, <code>code_health_score</code> verification on drops, and <code>pre_commit_code_health_safeguard</code> before finishing.</li>
+    <li><strong>Backend production (6 Yellow files → Green <code>9.68–10.0</code>):</strong>
+      <ul>
+        <li><code>internal/platform/config/config.go</code> (<code>8.02</code> → <code>10.0</code>) and caller <code>seed.go</code>: decomposed <code>Load</code> and <code>keySecrets</code> into focused <code>checker</code> methods.</li>
+        <li><code>internal/catalog/query.go</code> (<code>8.34</code> → <code>9.68</code>) and <code>catalog.go</code> (<code>8.88</code> → <code>10.0</code>): extracted query parsing, cursor validation, and sort-execution helpers.</li>
+        <li><code>internal/platform/storage/storage.go</code> (<code>8.54</code> → <code>10.0</code>): introduced <code>objectRequest</code> parameter object and split R2 config validation.</li>
+        <li><code>internal/auth/state.go</code> (<code>8.67</code> → <code>9.68</code>): extracted <code>verifyStateCookieValue</code>, <code>parseValidSignIn</code>, <code>hasSafePathPrefix</code>, and <code>isUnsafePathRune</code>.</li>
+        <li><code>cmd/seed/seed.go</code> (<code>8.81</code> → <code>10.0</code>) and callers <code>main.go</code> / <code>seed_test.go</code>: replaced 5-arg <code>seed(...)</code> with <code>seedDeps</code>.</li>
+      </ul>
+    </li>
+    <li><strong>Backend tests &amp; helpers (14 Yellow files → Green <code>9.27–10.0</code>):</strong>
+      <ul>
+        <li>Decomposed complex/long test functions and boolean assertions across <code>orders/checkout_test.go</code> (<code>5.48</code> → <code>10.0</code>), <code>account/account_test.go</code> (<code>6.59</code> → <code>10.0</code>), <code>orders/history_test.go</code> (<code>6.94</code> → <code>9.27</code>), <code>payment/paymenttest/contract.go</code> (<code>7.20</code> → <code>10.0</code>, replacing 6-arg <code>Signed</code> with <code>SignedEventSpec</code>), <code>orders/fulfil_test.go</code> (<code>7.32</code> → <code>9.68</code>), <code>orders/reveal_test.go</code> (<code>7.66</code> → <code>10.0</code>), <code>config/config_test.go</code> (<code>8.33</code> → <code>10.0</code>), <code>cmd/api/main_test.go</code> (<code>8.42</code> → <code>10.0</code>), <code>auth/auth_test.go</code> (<code>8.54</code> → <code>9.68</code>), <code>catalog/catalog_test.go</code> (<code>8.67</code> → <code>10.0</code>), <code>wishlist/wishlist_test.go</code> (<code>8.67</code> → <code>10.0</code>), <code>migrate/migrate_test.go</code> (<code>8.74</code> → <code>10.0</code>), <code>payment/webhook_test.go</code> (<code>8.95</code> → <code>10.0</code>), and <code>diag/diag_test.go</code> (<code>8.95</code> → <code>10.0</code>).</li>
+        <li>Added optional <code>Now func() time.Time</code> on <code>orders.Config</code> (defaulting to <code>time.Now</code>) so <code>TestOrder_RateLimitedPerUser</code> uses a deterministic clock instead of racing the 500 ms GCRA refill interval under real Postgres container latency.</li>
+      </ul>
+    </li>
+    <li><strong>Frontend production (8 Yellow files → all <code>10.0</code>):</strong>
+      <ul>
+        <li>Extracted file-local React components and pure helpers in <code>shared/layout/Header.tsx</code> (<code>7.71</code> → <code>10.0</code>), <code>features/cart/rules.ts</code> (<code>8.03</code> → <code>10.0</code>), <code>deferred/WalletPage.tsx</code> (<code>8.24</code> → <code>10.0</code>), <code>features/catalog/storeQuery.ts</code> (<code>8.33</code> → <code>10.0</code>), <code>shared/layout/PortalLayout.tsx</code> (<code>8.61</code> → <code>10.0</code>), <code>features/catalog/ProductDetailPage.tsx</code> (<code>8.87</code> → <code>10.0</code>), <code>features/catalog/StoreCatalogPage.tsx</code> (<code>8.90</code> → <code>10.0</code>), and <code>features/auth/returnPath.ts</code> (<code>8.95</code> → <code>10.0</code>).</li>
+      </ul>
+    </li>
+  </ul>
+
+  <h2>Refactoring structure</h2>
+  <div class="mermaid">
+flowchart LR
+    scan["Full repo scan (174 files)"] --> yellow["28 Yellow files (0 Red)"]
+    yellow --> beProd["6 backend prod files<br/>(config, catalog, storage, auth, seed)"]
+    yellow --> beTest["14 backend test/helper files<br/>(orders, auth, account, payment, etc.)"]
+    yellow --> feProd["8 frontend prod files<br/>(Header, PortalLayout, Store, Product, Wallet, rules, returnPath)"]
+    beProd --> gate["CodeScene safeguard + Tests + Spec check"]
+    beTest --> gate
+    feProd --> gate
+    gate --> green["All 33 modified files Green (9.27–10.0)"]
+  </div>
+
+  <h2>Score summary</h2>
+  <table>
+    <tr><th>Group</th><th>Before</th><th>After</th><th>Files</th></tr>
+    <tr><td>Backend production</td><td>8.02 – 8.88</td><td>9.68 – 10.0</td><td>6 (+ 2 callers)</td></tr>
+    <tr><td>Backend tests &amp; helpers</td><td>5.48 – 8.95</td><td>9.27 – 10.0</td><td>14 (+ 1 caller)</td></tr>
+    <tr><td>Frontend production</td><td>7.71 – 8.95</td><td>10.0</td><td>8</td></tr>
+  </table>
+
+  <h2>Push 2</h2>
+  <ul>
+    <li><strong>CodeQL integer conversion fix (<code>backend/internal/platform/config/config.go</code>):</strong> Inlined both lower (<code>&lt; 1</code>) and upper (<code>&gt; 255</code>) bounds checks inside <code>keyVersion</code> directly before <code>byte(n)</code>, clearing the intra-procedural CodeQL alert while keeping CodeScene at <code>10.0</code>.</li>
+  </ul>
+
+  <h2>Checks</h2>
+  <ul>
+    <li><strong>CodeScene MCP:</strong> <code>pre_commit_code_health_safeguard</code> and <code>analyze_change_set</code> against <code>main</code> both pass (<code>quality_gates: passed</code>, <code>33/33</code> code-health-eligible modified files checked, 0 regressions).</li>
+    <li><strong>Backend static &amp; tests:</strong> <code>gofmt -l .</code> clean, <code>go vet ./...</code> clean, <code>govulncheck ./...</code> found no vulnerabilities, and <code>go test -count=1 ./...</code> passed across all 20 testable backend packages against Postgres 19 (Podman).</li>
+    <li><strong>Frontend build:</strong> <code>npx tsc --noEmit</code> and <code>npm run build</code> (Vite) passed.</li>
+    <li><strong>Security &amp; spec compliance:</strong> OWASP security review found no regressions; spec-compliance subagent verified <code>COMPLIANT</code> against <code>specification/</code> and <code>CLAUDE.md</code> across all branch commits.</li>
+    <li><strong>CI verification:</strong> Pending on GitHub Actions for <code>go test -race ./...</code>, <code>golangci-lint</code>, <code>npm run lint</code>, <code>gitleaks</code>, <code>trivy</code>, and <code>hadolint</code>.</li>
+  </ul>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>

@@ -73,12 +73,16 @@ function listParam<T extends string>(params: URLSearchParams, key: string, allow
   return [...seen];
 }
 
+function parseSortParam(params: URLSearchParams, hasQuery: boolean): Sort | null {
+  const sortRaw = params.get('sort');
+  const sort = SORTS.some((s) => s.id === sortRaw) ? (sortRaw as Sort) : null;
+  if (sort === 'relevance' && !hasQuery) return null; // relevance needs a query
+  return sort;
+}
+
 /** Reads the store URL. Unknown values are dropped, never sent (US-2.3). */
 export function parseStoreParams(params: URLSearchParams): StoreFilters {
   const q = (params.get('q') ?? '').trim().slice(0, MAX_QUERY);
-  const sortRaw = params.get('sort');
-  let sort = SORTS.some((s) => s.id === sortRaw) ? (sortRaw as Sort) : null;
-  if (sort === 'relevance' && !q) sort = null; // relevance needs a query
   return {
     q,
     types: listParam(params, 'type', PRODUCT_TYPES.map((t) => t.id)),
@@ -88,37 +92,40 @@ export function parseStoreParams(params: URLSearchParams): StoreFilters {
     minCents: eurosToCents(params.get('min') ?? ''),
     maxCents: eurosToCents(params.get('max') ?? ''),
     inStock: params.get('in_stock') === 'true',
-    sort,
+    sort: parseSortParam(params, q.length > 0),
   };
 }
 
-/** The page's own URL for a set of filters (prices in euros, as typed). */
-export function toStoreParams(f: StoreFilters): URLSearchParams {
+function setNonEmptyList(params: URLSearchParams, key: string, values: readonly string[]) {
+  if (values.length > 0) params.set(key, values.join(','));
+}
+
+function setOptionalNumber(params: URLSearchParams, key: string, value: number | null, format: (v: number) => string) {
+  if (value !== null) params.set(key, format(value));
+}
+
+function buildSharedFilterParams(f: StoreFilters, minKey: string, maxKey: string, formatPrice: (cents: number) => string): URLSearchParams {
   const p = new URLSearchParams();
   if (f.q) p.set('q', f.q);
-  if (f.types.length) p.set('type', f.types.join(','));
-  if (f.platforms.length) p.set('platform', f.platforms.join(','));
-  if (f.regions.length) p.set('region', f.regions.join(','));
-  if (f.genres.length) p.set('genre', f.genres.join(','));
-  if (f.minCents !== null) p.set('min', centsToEuroInput(f.minCents));
-  if (f.maxCents !== null) p.set('max', centsToEuroInput(f.maxCents));
+  setNonEmptyList(p, 'type', f.types);
+  setNonEmptyList(p, 'platform', f.platforms);
+  setNonEmptyList(p, 'region', f.regions);
+  setNonEmptyList(p, 'genre', f.genres);
+  setOptionalNumber(p, minKey, f.minCents, formatPrice);
+  setOptionalNumber(p, maxKey, f.maxCents, formatPrice);
   if (f.inStock) p.set('in_stock', 'true');
   if (f.sort) p.set('sort', f.sort);
   return p;
 }
 
+/** The page's own URL for a set of filters (prices in euros, as typed). */
+export function toStoreParams(f: StoreFilters): URLSearchParams {
+  return buildSharedFilterParams(f, 'min', 'max', centsToEuroInput);
+}
+
 /** The API query for the same filters (search.md: prices in cents). */
 export function toApiParams(f: StoreFilters, perPage = 24): URLSearchParams {
-  const p = new URLSearchParams();
-  if (f.q) p.set('q', f.q);
-  if (f.types.length) p.set('type', f.types.join(','));
-  if (f.platforms.length) p.set('platform', f.platforms.join(','));
-  if (f.regions.length) p.set('region', f.regions.join(','));
-  if (f.genres.length) p.set('genre', f.genres.join(','));
-  if (f.minCents !== null) p.set('min_price', String(f.minCents));
-  if (f.maxCents !== null) p.set('max_price', String(f.maxCents));
-  if (f.inStock) p.set('in_stock', 'true');
-  if (f.sort) p.set('sort', f.sort);
+  const p = buildSharedFilterParams(f, 'min_price', 'max_price', String);
   p.set('per_page', String(perPage));
   return p;
 }
@@ -135,5 +142,7 @@ export function toggle<T>(list: T[], value: T): T[] {
 
 /** How many filters are on, for the mobile "Filters (n)" button. */
 export function activeFilterCount(f: StoreFilters): number {
-  return f.types.length + f.platforms.length + f.regions.length + f.genres.length + (f.minCents !== null ? 1 : 0) + (f.maxCents !== null ? 1 : 0) + (f.inStock ? 1 : 0);
+  const listTotal = f.types.length + f.platforms.length + f.regions.length + f.genres.length;
+  const boundTotal = Number(f.minCents !== null) + Number(f.maxCents !== null) + Number(f.inStock);
+  return listTotal + boundTotal;
 }
