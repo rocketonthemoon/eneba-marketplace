@@ -115,6 +115,8 @@ flowchart TD
   </ul>
   <h2>Push 2 — CodeQL log alerts</h2>
   <p>CodeQL flagged the webhook's two log lines because they contain values from the request body: the event id, event type and order reference. Those values are read only after the signature has been verified, and the JSON logger already escapes them, so this was not exploitable. On the owner's choice, the webhook now removes <code>\r</code> and <code>\n</code> from them before logging (<code>oneLine</code> in <code>payment/webhook.go</code>), with a test that sends a signed event containing line breaks.</p>
+  <h2>Push 3 — a flaky auth test</h2>
+  <p>The <code>backend</code> CI job failed once in <code>TestStateProblemsAskToTryAgain/tampered_cookie</code>, an auth test this PR doesn't touch. Root cause: the test "forged" the OAuth state cookie by replacing the last two base64 characters of its 32-byte MAC with <code>AA</code>. The last character carries 2 bits the decoder ignores, so about 1 run in 1000 the decoded MAC did not change and the forged cookie verified. The test now changes the MAC's first character, whose 6 bits all count. The production code was already correct.</p>
 </main>
 <script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
 </body>
