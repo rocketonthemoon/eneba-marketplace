@@ -34,12 +34,14 @@ sequenceDiagram
         Google-->>API: ID token: sub, email, email_verified, name, picture, nonce
         Note over API: Check issuer, audience, expiry, nonce, email_verified<br/>(any failure → 302 /login?error=oauth_failed)
         API->>DB: SELECT oauth_accounts WHERE provider=google AND provider_user_id=sub
-        alt First sign-in
+        alt First sign-in, email already belongs to another user
+            API-->>SPA: 302 /login?error=oauth_failed (never merge by email, logged)
+        else First sign-in
             API->>DB: INSERT users (role=USER, language=en, full_name, email, avatar_url)
             API->>DB: INSERT oauth_accounts
         else Returning user
             opt Email changed at Google
-                API->>DB: UPDATE users SET email
+                API->>DB: UPDATE users SET email (if another user has it, keep the old one and log)
             end
         end
         alt users.banned_at is set

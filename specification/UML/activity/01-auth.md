@@ -37,7 +37,7 @@ flowchart TD
     stop1([Buyer stays signed out])
 
     start --> redirect --> consent
-    consent -- No --> failed
+    consent -- No, Google sends an error --> oauthCb
     consent -- Yes --> oauthCb --> state
     state -- No --> retry --> stop1
     state -- Yes --> cbErr
