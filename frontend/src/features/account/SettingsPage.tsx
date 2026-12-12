@@ -119,7 +119,10 @@ function DetailsForm({ user, onSaved }: { user: User; onSaved: (user: User) => v
             maxLength={100}
             autoComplete="name"
             aria-invalid={errors.fullName ? true : undefined}
-            onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+            onChange={(e) => {
+              setForm({ ...form, fullName: e.target.value });
+              setErrors((prev) => ({ ...prev, fullName: undefined }));
+            }}
             style={inputStyle(Boolean(errors.fullName))}
           />
           {errors.fullName && <span role="alert" style={errorText}>{errors.fullName}</span>}
@@ -135,7 +138,10 @@ function DetailsForm({ user, onSaved }: { user: User; onSaved: (user: User) => v
             spellCheck={false}
             placeholder="Set a username"
             aria-invalid={errors.username ? true : undefined}
-            onChange={(e) => setForm({ ...form, username: usernameInput(e.target.value) })}
+            onChange={(e) => {
+              setForm({ ...form, username: usernameInput(e.target.value) });
+              setErrors((prev) => ({ ...prev, username: undefined }));
+            }}
             style={inputStyle(Boolean(errors.username))}
           />
           {errors.username && <span role="alert" style={errorText}>{errors.username}</span>}

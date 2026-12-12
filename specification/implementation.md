@@ -350,7 +350,7 @@ Shipped as three PRs (user's choice), each with its own screenshots:
 | **Covers** | US-5.x; edge cases 6.4, 6.5, 7.3 | US-6.1, US-6.2 | US-6.3; edge case 7.2 |
 | **Review fixes** | `Order.status` covers every state from orders.md; branded order and product IDs | — | — |
 | **Depends on** | 15, 16 | 17, 17b, 18a | 18b |
-| **Done when** | Orders and reveal work in the browser; screenshots taken | No mock data is left in the app; the extra Settings tabs (linked accounts, 2FA, notifications) are view-only behind `MaintenanceZone` (user's choice); screenshots taken | Every MVP screen switches language at once and the choice is saved; screenshots taken |
+| **Done when** | Orders and reveal work in the browser; screenshots taken | No mock account or product data is left in the app (the deferred wallet and Enebium state stay, view-only); the extra Settings tabs (linked accounts, 2FA, notifications) are view-only behind `MaintenanceZone` (user's choice); screenshots taken | Every MVP screen switches language at once and the choice is saved; screenshots taken |
 
 ### PR 19 — Deploy automation and Playwright end-to-end test
 

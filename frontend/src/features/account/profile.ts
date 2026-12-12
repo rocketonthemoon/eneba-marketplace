@@ -14,7 +14,7 @@ export type ProfilePatch = Partial<ProfileForm>;
 export type ProfileErrors = Partial<Record<keyof ProfileForm | 'form', string>>;
 
 const FIELD_MESSAGES: Record<keyof ProfileForm, string> = {
-  fullName: 'Enter a name of 1–100 characters, without < or >.',
+  fullName: 'Enter a name of 1–100 characters, without < >, line breaks or hidden characters.',
   username: 'Use 3–30 lowercase letters, digits or underscores.',
 };
 

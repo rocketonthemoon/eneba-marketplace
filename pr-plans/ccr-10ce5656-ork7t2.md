@@ -14,6 +14,7 @@
   - On success there is a toast, and the header shows the new name at once.
   - On `400 VALIDATION_FAILED` each bad field gets an inline error. On `409 USERNAME_TAKEN` the username field shows "Username already taken".
   - The email is shown read-only.
+  - The header's avatar menu gets a "Settings" link in place of the removed "complete your profile" bar, which was its only way to `/settings`.
   - The prototype's country, currency, VAT and company fields go, because no spec has them.
 - **Settings, other tabs:** Linked accounts, Security (2FA) and Notifications stay visible but view-only behind `MaintenanceZone` (user's choice), like the Wallet and Enebium pages.
 - **Wallet page:** moves to `deferred/WalletPage.tsx` with `git mv` (project-structure.md §4). Overview and settings become `features/account/AccountPage.tsx` and `SettingsPage.tsx`.

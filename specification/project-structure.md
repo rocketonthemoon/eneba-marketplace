@@ -253,12 +253,12 @@ frontend/
     │   └── providers.tsx        # router, app state, auth and cart providers (i18n joins later)
     ├── features/
     │   ├── auth/                # LoginPage, RequireAuth, useAuth, /api/auth calls
-    │   ├── catalog/             # HomePage, StorePage, ProductDetailPage, ProductCard, filters, autocomplete
+    │   ├── catalog/             # HomePage, HeroStrip, navigation links, StorePage, ProductDetailPage, ProductCard, filters, autocomplete
     │   ├── wishlist/            # WishlistPage, WishlistHeart
     │   ├── cart/                # CartPage, cart state (client-side, merges by product_id)
     │   ├── checkout/            # CheckoutPage, ConfirmationPage, waiver checkbox, Idempotency-Key
     │   ├── orders/              # OrdersPage, RevealedKeys + Copy button, api, types, display rules
-    │   └── account/             # AccountPage, SettingsPage, LanguageSelector
+    │   └── account/             # AccountPage, SettingsPage, profile rules, api; LanguageSelector (PR 18c)
     ├── shared/
     │   ├── api/                 # fetch client: 20 s timeout, 401 handling, error codes (api-conventions.md)
     │   ├── ui/                  # Button, Badge, Skeleton, icons, NetworkOverlay, StatusModal, MaintenanceZone
