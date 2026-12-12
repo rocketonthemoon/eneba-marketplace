@@ -18,7 +18,7 @@ const ConfirmationPage = lazy(() => checkout().then((m) => ({ default: m.Confirm
 const OrdersPage = lazy(() => import('@/features/orders').then((m) => ({ default: m.OrdersPage })));
 const account = () => import('@/features/account');
 const AccountOverviewPage = lazy(() => account().then((m) => ({ default: m.AccountOverviewPage })));
-const WalletPage = lazy(() => account().then((m) => ({ default: m.WalletPage })));
+const WalletPage = lazy(() => import('@/deferred/WalletPage').then((m) => ({ default: m.WalletPage })));
 const SettingsPage = lazy(() => account().then((m) => ({ default: m.SettingsPage })));
 const EnebiumPage = lazy(() => import('@/deferred/EnebiumPage').then((m) => ({ default: m.EnebiumPage })));
 const LoadingErrorPage = lazy(() => import('@/shared/ui/LoadingErrorPage').then((m) => ({ default: m.LoadingErrorPage })));

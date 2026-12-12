@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError, setUnauthorizedHandler } from '@/shared/api/client';
-import { SessionContext, type AuthState, type Session } from '@/shared/session/session';
+import { SessionContext, type AuthState, type Session, type User } from '@/shared/session/session';
 import { useApp } from '@/shared/state/AppContext';
 import { fetchMe, googleSignInUrl, logout } from './api';
 import { isAuthMessage, openAuthChannel, type AuthMessage } from './channel';
@@ -108,6 +108,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     navigate('/', { replace: true });
   }, [navigate, showToast]);
 
-  const session = useMemo<Session>(() => ({ state, signIn, signOut }), [state, signIn, signOut]);
+  const updateUser = useCallback((user: User) => {
+    if (stateRef.current.status !== 'signedIn') return; // signed out meanwhile: keep it that way
+    stateRef.current = { status: 'signedIn', user };
+    setState(stateRef.current);
+  }, []);
+
+  const session = useMemo<Session>(
+    () => ({ state, signIn, signOut, updateUser }),
+    [state, signIn, signOut, updateUser],
+  );
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;
 }

@@ -16,6 +16,8 @@ Stories covering profile management and preferences.
 - [ ] A link to `/settings` is visible for editing details.
 - [ ] A link to `/orders` is visible for quick access to purchase history.
 
+**Note:** the page also keeps the prototype's wallet balance card. The wallet is out of the MVP, so the card is view-only behind `MaintenanceZone` ([project-structure.md §4](../project-structure.md)).
+
 ---
 
 ## US-6.2: Edit my profile
