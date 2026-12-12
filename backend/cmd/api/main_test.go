@@ -221,7 +221,7 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 	var out bytes.Buffer
 	done := make(chan error, 1)
 	env := serveEnv(dsn, port)
-	env["RATE_LIMIT_PER_MINUTE"] = "2" // the two diag calls below use it up
+	env["RATE_LIMIT_PER_MINUTE"] = "3" // the /me and two diag calls below use it up
 	go func() { done <- run(ctx, []string{"-dir", repoMigrations}, getenvOf(env), &out) }()
 
 	base := "http://127.0.0.1:" + port
@@ -242,6 +242,16 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 		}
 	}
 
+	// The auth routes are mounted (roadmap PR 6): signed out, /me is 401.
+	me, err := http.Get(base + "/api/auth/me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = me.Body.Close()
+	if me.StatusCode != http.StatusUnauthorized {
+		t.Errorf("GET /api/auth/me = %d, want 401", me.StatusCode)
+	}
+
 	// The temporary live-stack checks are mounted (roadmap PR 3).
 	for _, path := range []string{"/api/diag/cookie", "/api/diag/forwarded"} {
 		resp, err := http.Get(base + path)
@@ -253,14 +263,14 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 			t.Errorf("GET %s = %d, want 200", path, resp.StatusCode)
 		}
 	}
-	// RATE_LIMIT_PER_MINUTE reaches the server: the third /api call is refused.
+	// RATE_LIMIT_PER_MINUTE reaches the server: the fourth /api call is refused.
 	resp, err := http.Get(base + "/api/diag/forwarded")
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusTooManyRequests {
-		t.Errorf("third /api call = %d, want 429", resp.StatusCode)
+		t.Errorf("fourth /api call = %d, want 429", resp.StatusCode)
 	}
 
 	cancel() // what SIGTERM does
