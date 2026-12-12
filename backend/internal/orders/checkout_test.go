@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/auth"
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/keyvault"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/orders"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/payment"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/payment/mock"
@@ -33,6 +34,7 @@ func TestMain(m *testing.M) { dbtest.Main(m) }
 const (
 	origin        = "http://localhost:5173"
 	webhookSecret = "test-webhook-secret"
+	coverBase     = "https://covers.example.com"
 )
 
 func productID(n int) string { return fmt.Sprintf("00000000-0000-0000-0000-%012d", n) }
@@ -46,6 +48,7 @@ type env struct {
 	pool     *pgxpool.Pool
 	provider *mock.Provider
 	svc      *orders.Service
+	vault    *keyvault.Vault
 	handler  http.Handler
 	logs     *syncBuffer
 }
@@ -95,12 +98,24 @@ func newEnvWith(t *testing.T, wrap func(*mock.Provider) payment.PaymentProvider)
 	if wrap != nil {
 		used = wrap(provider)
 	}
-	svc := orders.New(pool, orders.Config{Provider: used, FrontendOrigin: origin, Logger: logger})
+	vault, err := keyvault.New(keyvault.Config{
+		Secret: bytes.Repeat([]byte{7}, 32), HashSecret: bytes.Repeat([]byte{8}, 32), Version: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, err := orders.New(pool, orders.Config{
+		Provider: used, Vault: vault, FrontendOrigin: origin, TrustedProxyHops: 1, Logger: logger,
+		CoverURL: func(key string) string { return coverBase + "/" + key },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	rt := httpserver.NewRouter()
 	svc.Register(rt, func(h http.Handler) http.Handler { return authSvc.Authenticate(auth.RequireUser(h)) })
 	payment.RegisterWebhook(rt, payment.WebhookDeps{Pool: pool, Provider: provider, Fulfiller: svc, Logger: logger})
-	return &env{t: t, pool: pool, provider: provider, svc: svc, logs: logs, handler: httpserver.NewHandler(httpserver.Options{
+	return &env{t: t, pool: pool, provider: provider, svc: svc, vault: vault, logs: logs, handler: httpserver.NewHandler(httpserver.Options{
 		FrontendOrigin: origin, RateLimitPerMinute: 100000, Logger: logger,
 	}, rt)}
 }
@@ -122,16 +137,29 @@ func (e *env) count(sql string, args ...any) int {
 }
 
 // product inserts active product n at priceCents with keys AVAILABLE keys.
+// Key i (from 1) holds the code keyCode(n, i), really encrypted.
 func (e *env) product(n int, priceCents int64, keys int) {
 	e.t.Helper()
 	e.exec(`
 		INSERT INTO products (id, slug, title, product_type, platform, region, cover_key, price_cents)
 		VALUES ($1, 'p-' || $2::int, 'Product ' || $2::int, 'game', 'Steam', 'GLOBAL', 'covers/p.png', $3)`,
 		productID(n), n, priceCents)
-	e.exec(`
-		INSERT INTO digital_keys (id, product_id, encrypted_code, key_hash)
-		SELECT gen_random_uuid(), $1, '\x01'::bytea, sha256(gen_random_uuid()::text::bytea)
-		FROM generate_series(1, $2::int)`, productID(n), keys)
+	for i := 1; i <= keys; i++ {
+		id := uuid.New()
+		e.exec(`INSERT INTO digital_keys (id, product_id, encrypted_code, key_hash) VALUES ($1, $2, $3, $4)`,
+			id, productID(n), e.encrypt(keyCode(n, i), id, uuid.MustParse(productID(n))), e.vault.Hash(keyCode(n, i)))
+	}
+}
+
+func keyCode(product, i int) string { return fmt.Sprintf("P%d-KEY-%02d", product, i) }
+
+func (e *env) encrypt(code string, keyID, product uuid.UUID) []byte {
+	e.t.Helper()
+	c, err := e.vault.Encrypt(code, keyID, product)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return c
 }
 
 // signIn creates a user with a live session and returns its cookie.
@@ -150,8 +178,9 @@ func (e *env) signIn(name string) *http.Cookie {
 }
 
 type response struct {
-	code int
-	body []byte
+	code   int
+	body   []byte
+	header http.Header
 }
 
 func (r response) json(t *testing.T) map[string]any {
@@ -189,9 +218,13 @@ func (e *env) checkout(cookie *http.Cookie, key, body string) response {
 	if cookie != nil {
 		req.AddCookie(cookie)
 	}
+	return e.serve(req)
+}
+
+func (e *env) serve(req *http.Request) response {
 	w := httptest.NewRecorder()
 	e.handler.ServeHTTP(w, req)
-	return response{code: w.Code, body: w.Body.Bytes()}
+	return response{code: w.Code, body: w.Body.Bytes(), header: w.Header()}
 }
 
 type line struct {

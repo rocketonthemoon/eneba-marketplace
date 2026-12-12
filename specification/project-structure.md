@@ -194,6 +194,8 @@ payment.RegisterWebhook(rt, payment.WebhookDeps{Pool: pool, Provider: provider, 
 |:--|:--|
 | The checkout transaction (`FOR UPDATE SKIP LOCKED`) | `internal/orders/checkout.go` (SQL inline, as in the other features) |
 | The 60 s order expiry sweeper | `internal/orders/sweeper.go` (started from `cmd/api`) |
+| Order history and one order | `internal/orders/history.go` |
+| Key reveal (decrypt, `revealed_at`, audit line) | `internal/orders/reveal.go` |
 | HMAC webhook verification + `webhook_events` dedup | `internal/payment/webhook.go` |
 | Stripe Test / Mock adapters | `internal/payment/stripetest/`, `internal/payment/mock/` |
 | Full-text + trigram search SQL | `internal/catalog/queries.sql` |

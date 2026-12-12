@@ -140,7 +140,7 @@ func (s *Service) runList(ctx context.Context, conn querier, p listParams) (list
 	}
 
 	for _, row := range rows {
-		row.summary.CoverURL = s.coverURL(row.coverKey)
+		row.summary.CoverURL = s.CoverURL(row.coverKey)
 		resp.Products = append(resp.Products, row.summary)
 	}
 	return resp, nil
@@ -161,7 +161,7 @@ func (s *Service) autocomplete(w http.ResponseWriter, r *http.Request) {
 			var sg suggestion
 			var key string
 			err := row.Scan(&sg.Slug, &sg.Title, &key, &sg.PriceCents)
-			sg.CoverURL = s.coverURL(key)
+			sg.CoverURL = s.CoverURL(key)
 			return sg, err
 		})
 		if err != nil {
@@ -192,7 +192,7 @@ func (s *Service) detail(w http.ResponseWriter, r *http.Request) {
 			return fmt.Errorf("product detail: %w", err)
 		}
 		d.ID = id.String()
-		d.CoverURL = s.coverURL(row.coverKey)
+		d.CoverURL = s.CoverURL(row.coverKey)
 		if row.releaseDate != nil {
 			date := row.releaseDate.Format("2006-01-02")
 			d.ReleaseDate = &date
@@ -230,7 +230,8 @@ func (s *Service) fail(w http.ResponseWriter, r *http.Request, err error) {
 	httpserver.WriteError(w, r, http.StatusInternalServerError, httpserver.CodeInternal, nil)
 }
 
-// coverURL joins R2_PUBLIC_BASE_URL and the object key.
-func (s *Service) coverURL(key string) string {
+// CoverURL returns the public URL of a cover_key (R2_PUBLIC_BASE_URL joined
+// with the key). Orders use it for the products of their lines.
+func (s *Service) CoverURL(key string) string {
 	return s.covers.JoinPath(strings.Split(key, "/")...).String()
 }

@@ -129,7 +129,7 @@ func (s *Service) checkout(w http.ResponseWriter, r *http.Request) {
 	}
 	hash, err := req.hash()
 	if err != nil {
-		s.fail(w, r, err)
+		s.failed(w, r, "checkout", err)
 		return
 	}
 
@@ -149,11 +149,17 @@ func (s *Service) checkout(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, database.ErrBusy):
 		httpserver.WriteError(w, r, http.StatusServiceUnavailable, httpserver.CodeServiceUnavailable, nil)
 	default:
-		s.fail(w, r, err)
+		s.failed(w, r, "checkout", err)
 	}
 }
 
-func (s *Service) fail(w http.ResponseWriter, r *http.Request, err error) {
-	s.logger.Error("checkout failed", "error", err, "requestId", httpserver.RequestID(r))
+// failed answers 503 when no database connection was free, else 500, and
+// logs the error with the request id.
+func (s *Service) failed(w http.ResponseWriter, r *http.Request, what string, err error) {
+	if errors.Is(err, database.ErrBusy) {
+		httpserver.WriteError(w, r, http.StatusServiceUnavailable, httpserver.CodeServiceUnavailable, nil)
+		return
+	}
+	s.logger.ErrorContext(r.Context(), what+" failed", "error", err, "requestId", httpserver.RequestID(r))
 	httpserver.WriteError(w, r, http.StatusInternalServerError, httpserver.CodeInternal, nil)
 }

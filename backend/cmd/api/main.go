@@ -28,6 +28,7 @@ import (
 
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/auth"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/catalog"
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/keyvault"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/orders"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/payment"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/payment/mock"
@@ -156,11 +157,26 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	catalogService.Register(rt)
 	wishlist.New(pool, catalogService, logger).Register(rt, signedIn)
 	provider := newPaymentProvider(cfg)
-	ordersService := orders.New(pool, orders.Config{
-		Provider:       provider,
-		FrontendOrigin: cfg.FrontendOrigin,
-		Logger:         logger,
+	vault, err := keyvault.New(keyvault.Config{
+		Secret:         cfg.KeyEncryptionSecret,
+		Version:        cfg.KeyEncryptionVersion,
+		PreviousSecret: cfg.KeyEncryptionSecretPrevious,
+		HashSecret:     cfg.KeyHashSecret,
 	})
+	if err != nil {
+		return err
+	}
+	ordersService, err := orders.New(pool, orders.Config{
+		Provider:         provider,
+		Vault:            vault,
+		CoverURL:         catalogService.CoverURL,
+		FrontendOrigin:   cfg.FrontendOrigin,
+		TrustedProxyHops: cfg.TrustedProxyHops,
+		Logger:           logger,
+	})
+	if err != nil {
+		return err
+	}
 	ordersService.Register(rt, signedIn)
 	// payment calls orders through the Fulfiller interface; only main knows both.
 	payment.RegisterWebhook(rt, payment.WebhookDeps{Pool: pool, Provider: provider, Fulfiller: ordersService, Logger: logger})

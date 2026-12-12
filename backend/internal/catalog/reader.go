@@ -34,7 +34,7 @@ func (s *Service) ActiveSummaries(ctx context.Context, ids []uuid.UUID) (map[uui
 		return nil, fmt.Errorf("product summaries: %w", err)
 	}
 	for _, r := range rows {
-		r.summary.CoverURL = s.coverURL(r.coverKey)
+		r.summary.CoverURL = s.CoverURL(r.coverKey)
 		out[r.id] = r.summary
 	}
 	return out, nil

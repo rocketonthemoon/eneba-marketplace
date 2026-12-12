@@ -1,6 +1,7 @@
 package orders
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -8,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/auth"
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/keyvault"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/payment"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/httpserver"
 )
@@ -50,6 +52,13 @@ type Config struct {
 	Provider payment.PaymentProvider
 	// FrontendOrigin builds the return URLs, /orders/:id/confirmation (US-4.3).
 	FrontendOrigin string
+	// Vault decrypts keys on every reveal (orders.md §7).
+	Vault *keyvault.Vault
+	// CoverURL turns a product's cover_key into its public URL.
+	CoverURL func(coverKey string) string
+	// TrustedProxyHops finds the client IP for the reveal audit line
+	// (api-conventions.md §5).
+	TrustedProxyHops int
 	// Logger defaults to slog.Default().
 	Logger *slog.Logger
 }
@@ -58,36 +67,61 @@ type Config struct {
 type Service struct {
 	pool     *pgxpool.Pool
 	provider payment.PaymentProvider
+	vault    *keyvault.Vault
+	coverURL func(string) string
 	origin   string
+	hops     int
 	logger   *slog.Logger
-	limiter  *httpserver.Limiter
+	// Per-user limits (api-conventions.md §5).
+	checkoutLimit, orderLimit, revealLimit *httpserver.Limiter
 }
 
-// New returns the service.
-func New(pool *pgxpool.Pool, cfg Config) *Service {
+// New returns the service. Provider, Vault and CoverURL are required.
+func New(pool *pgxpool.Pool, cfg Config) (*Service, error) {
+	switch {
+	case cfg.Provider == nil:
+		return nil, errors.New("orders: a payment provider is required")
+	case cfg.Vault == nil:
+		return nil, errors.New("orders: a key vault is required")
+	case cfg.CoverURL == nil:
+		return nil, errors.New("orders: a cover URL function is required")
+	}
 	logger := cfg.Logger
 	if logger == nil {
 		logger = slog.Default()
 	}
 	return &Service{
-		pool:     pool,
-		provider: cfg.Provider,
-		origin:   cfg.FrontendOrigin,
-		logger:   logger,
-		limiter:  httpserver.NewLimiter(CheckoutPerMinute, nil),
-	}
+		pool:          pool,
+		provider:      cfg.Provider,
+		vault:         cfg.Vault,
+		coverURL:      cfg.CoverURL,
+		origin:        cfg.FrontendOrigin,
+		hops:          cfg.TrustedProxyHops,
+		logger:        logger,
+		checkoutLimit: httpserver.NewLimiter(CheckoutPerMinute, nil),
+		orderLimit:    httpserver.NewLimiter(OrderPerMinute, nil),
+		revealLimit:   httpserver.NewLimiter(RevealPerMinute, nil),
+	}, nil
 }
 
 // Register mounts the order routes. guard must answer 401 unless a user is
-// signed in (auth.Authenticate around auth.RequireUser); the per-user limit
-// runs inside it, where the user is known.
+// signed in (auth.Authenticate around auth.RequireUser); the per-user limits
+// run inside it, where the user is known. GET /api/orders has only the
+// global per-IP limit.
 func (s *Service) Register(rt *httpserver.Router, guard func(http.Handler) http.Handler) {
-	perUser := httpserver.PerUser(s.limiter, func(r *http.Request) string {
-		u, ok := auth.UserFrom(r.Context())
-		if !ok {
-			return ""
-		}
-		return u.ID.String()
-	})
-	rt.Handle("POST /api/orders/checkout", guard(perUser(http.HandlerFunc(s.checkout))))
+	perUser := func(l *httpserver.Limiter, h http.HandlerFunc) http.Handler {
+		return guard(httpserver.PerUser(l, userKey)(h))
+	}
+	rt.Handle("POST /api/orders/checkout", perUser(s.checkoutLimit, s.checkout))
+	rt.Handle("GET /api/orders", guard(http.HandlerFunc(s.list)))
+	rt.Handle("GET /api/orders/{id}", perUser(s.orderLimit, s.show))
+	rt.Handle("POST /api/orders/{id}/keys/reveal", perUser(s.revealLimit, s.reveal))
+}
+
+func userKey(r *http.Request) string {
+	u, ok := auth.UserFrom(r.Context())
+	if !ok {
+		return ""
+	}
+	return u.ID.String()
 }
