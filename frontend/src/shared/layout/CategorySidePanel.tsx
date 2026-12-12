@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from '@/shared/i18n/router';
 import { CATEGORY_MENU_TREE, type CategoryMenuNode } from './categoryMenu';
 import { EnebaLogo } from '../ui/EnebaIcons';
 

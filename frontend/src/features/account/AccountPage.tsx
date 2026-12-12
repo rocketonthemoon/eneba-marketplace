@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/shared/i18n/router';
 import { displayName, initials, type User } from '@/shared/session/session';
 import { useApp } from '@/shared/state/AppContext';
 import { PortalLayout } from '@/shared/layout/PortalLayout';

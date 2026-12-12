@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from '@/shared/i18n/router';
 import { initials, useSession } from '../session/session';
 import { CartIcon, EnebaLogo, GamepadIcon, SettingsCogIcon, UserIcon, WalletIcon } from '../ui/EnebaIcons';
 

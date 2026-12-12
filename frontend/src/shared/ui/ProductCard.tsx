@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from '@/shared/i18n/router';
 import { discountPercent, formatCents } from '../money/money';
 import { useSession } from '../session/session';
 import { useCart } from '../cart/cart';

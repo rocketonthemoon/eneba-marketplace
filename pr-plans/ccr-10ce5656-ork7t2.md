@@ -8,7 +8,11 @@
   - `lt.ts` has the same keys. The compiler refuses a missing or extra key, so the two can't drift.
   - Values may hold `{name}` placeholders.
   - There is no new dependency: a small typed `t(key, params)`.
-- **`I18nProvider` and `useI18n()`:** give `lang`, `t` and `setLanguage`.
+- **The language is in the URL:** every page lives under `/en/…` or `/lt/…`, for example `/lt/store` or `/en/product/elden-ring`.
+  - A path with no prefix (an old bookmark, a backend redirect such as the Google sign-in return) gets one: the account's language if signed in, else this browser's choice, else English.
+  - Switching language swaps the prefix in place (`/en/cart` → `/lt/cart`), with no reload.
+  - Links stay written as app paths (`/cart`): small wrappers around the router's `Link`, `Navigate`, `useNavigate` and `useLocation` add and strip the prefix, so pages don't change.
+- **`I18nProvider` and `useI18n()`:** give `lang`, `t` and `setLang`.
   - **Signed in:** the language comes from the account (`users.language`). Switching changes the UI at once, with no reload, then saves with `PATCH /api/account { language }` (US-6.3).
   - **If the save fails:** the UI keeps the new language and a toast says it couldn't be saved.
   - **Signed out:** the choice is kept in this browser only. After sign-in the account's saved language wins.
@@ -34,7 +38,9 @@ US-6.3 and edge case 7.2: a buyer can use the whole MVP in Lithuanian, the choic
 | Question | Decision |
 |:--|:--|
 | i18n library | None: a typed dictionary and `t()` (no new dependency) |
+| Where the language lives | The URL prefix `/en` or `/lt` (the user asked for it), so a link opens in the same language |
 | Language when signed out | Kept in this browser; the account's language wins after sign-in |
+| Translating product text | Not in 18c. If wanted later, database translation tables (one row per product and language, English fallback) are the scalable path; that is a schema change and needs its own approval |
 | Save fails | The UI keeps the choice; a toast says it wasn't saved |
 | Money format | Unchanged (`€39.99`) in both languages; dates follow the language |
 | Product data (titles, descriptions, activation steps) | Not translated: it is catalogue data with one language in the database |
@@ -42,7 +48,7 @@ US-6.3 and edge case 7.2: a buyer can use the whole MVP in Lithuanian, the choic
 | Lithuanian wording | Written here; a native speaker should review the dictionary before launch |
 
 ## Steps
-- [ ] Save this plan
+- [x] Save this plan
 - [ ] Pure functions first: `t()` with placeholders and the fallback for an unknown key; the starting language (account, browser, default); error code → message key maps
 - [ ] `I18nProvider`, the language switch in the header modal and in Settings, the PATCH and its failure toast, `<html lang>`
 - [ ] Move every MVP screen's text into the dictionaries
@@ -54,3 +60,4 @@ US-6.3 and edge case 7.2: a buyer can use the whole MVP in Lithuanian, the choic
 
 ## Approval
 - 2026-12-12: the user chose to split PR 18 ("Split: 18b + 18c (Recommended)"); 18c is the en/lt dictionaries and the language switch. Standing instruction "Continue always".
+- 2026-12-12: change approved — the user asked for the language in the URL: "Also the url should /en and /lt".

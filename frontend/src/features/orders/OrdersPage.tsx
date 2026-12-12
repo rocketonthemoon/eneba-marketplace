@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/shared/i18n/router';
 import { PortalLayout } from '@/shared/layout/PortalLayout';
 import { formatCents } from '@/shared/money/money';
 import type { OrderStatus } from '@/shared/types';

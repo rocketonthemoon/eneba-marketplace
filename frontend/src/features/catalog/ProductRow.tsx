@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/shared/i18n/router';
 import { InfoCircleIcon } from '@/shared/ui/EnebaIcons';
 import { ProductCard } from './ProductCard';
 import { useProductList } from './useProductList';

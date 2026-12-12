@@ -46,10 +46,3 @@ export interface WalletTx {
   amount: number;
   status: 'Completed' | 'Claimed' | 'Credited';
 }
-
-/** The prototype's display preferences (shared/state); the language moves to shared/i18n in PR 18c. */
-export interface UserState {
-  country: string;
-  currency: string;
-  language: string;
-}

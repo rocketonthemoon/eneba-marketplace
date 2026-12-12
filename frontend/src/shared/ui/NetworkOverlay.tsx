@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from '@/shared/i18n/router';
 import { useApp } from '../state/AppContext';
 import { WifiOffIcon } from './EnebaIcons';
 import { StatusModal } from './StatusModal';

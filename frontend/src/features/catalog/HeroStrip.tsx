@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/shared/i18n/router';
 import { formatCents } from '@/shared/money/money';
 import { HERO_SIZE, heroSlides, nextSlides, slideAt, swipeStep, wrapIndex, type HeroSlide } from './heroSlides';
 import { useProductList } from './useProductList';

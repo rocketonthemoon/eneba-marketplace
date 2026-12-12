@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { Link, useNavigate } from '@/shared/i18n/router';
 import { WishlistHeart } from '@/features/wishlist';
 import { ApiError } from '@/shared/api/client';
 import { StoreFooterFull } from '@/shared/layout/Footer';

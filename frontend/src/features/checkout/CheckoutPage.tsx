@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from '@/shared/i18n/router';
 import { StatusBadge, statusesOf, totalCents, useCartEditor, useLatest } from '@/features/cart';
 import { CheckoutLayout } from '@/shared/layout/CheckoutLayout';
 import { formatCents } from '@/shared/money/money';

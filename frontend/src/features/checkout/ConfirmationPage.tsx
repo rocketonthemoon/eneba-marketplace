@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { Link } from '@/shared/i18n/router';
 import { useCartEditor } from '@/features/cart';
 import { ApiError } from '@/shared/api/client';
 import { CheckoutLayout } from '@/shared/layout/CheckoutLayout';

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ReactNode, SyntheticEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from '@/shared/i18n/router';
 import { AlertCircleIcon } from './EnebaIcons';
 import { StatusModal } from './StatusModal';
 

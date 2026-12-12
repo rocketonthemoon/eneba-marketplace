@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from '@/shared/i18n/router';
 import { GENRES, QUICK_CATEGORIES } from './navigation';
 import { HeroStrip } from './HeroStrip';
 import { StoreHeader } from '../../shared/layout/Header';

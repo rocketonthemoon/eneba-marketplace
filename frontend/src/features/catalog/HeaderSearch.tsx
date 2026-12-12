@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from '@/shared/i18n/router';
 import { formatCents } from '@/shared/money/money';
 import { SearchIcon } from '@/shared/ui/EnebaIcons';
 import { autocomplete, type Suggestion } from './api';

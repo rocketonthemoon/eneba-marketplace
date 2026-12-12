@@ -1,4 +1,5 @@
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Outlet } from 'react-router-dom';
+import { Navigate, useLocation } from '@/shared/i18n/router';
 import { useSession } from '@/shared/session/session';
 import { PageSkeleton } from '@/shared/ui/PageSkeleton';
 import { loginPath } from './returnPath';

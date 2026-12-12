@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/shared/i18n/router';
 import { ApiError } from '@/shared/api/client';
 import { StoreFooterFull } from '@/shared/layout/Footer';
 import { StoreHeader } from '@/shared/layout/Header';

@@ -1,8 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import type { UserState, WalletTx } from '../types';
+import type { WalletTx } from '../types';
 
 interface AppContextValue {
-  user: UserState;
   topupBalance: number;
   bonusBalance: number;
   cashbackBalance: number;
@@ -26,14 +25,12 @@ interface AppContextValue {
   setSlowNetwork: (v: boolean) => void;
   setCatalogLoading: (v: boolean) => void;
   setHeaderLoading: (v: boolean) => void;
-  triggerBriefReload: () => void;
   setSimulateNetworkError: (v: boolean) => void;
   showToast: (msg: string) => void;
   topUpWallet: (amount: number, method: string) => void;
   transferBonusToWallet: () => void;
   claimAllPendingCashback: () => void;
   redeemGiftCard: (code: string) => { ok: boolean; message: string };
-  updateUserProfile: (patch: Partial<UserState>) => void;
   joinEnebiumClub: () => void;
   spinEnebiumReward: () => number;
 }
@@ -41,7 +38,6 @@ interface AppContextValue {
 const STORAGE_KEY = 'eneba_marketplace_state_v1';
 
 interface PersistedState {
-  user: UserState;
   topupBalance: number;
   bonusBalance: number;
   cashbackBalance: number;
@@ -51,11 +47,6 @@ interface PersistedState {
 }
 
 const INITIAL_STATE: PersistedState = {
-  user: {
-    country: 'Lithuania',
-    currency: 'EUR',
-    language: 'English',
-  },
   topupBalance: 0,
   bonusBalance: 0,
   cashbackBalance: 0,
@@ -70,8 +61,9 @@ function numberOr(value: unknown, fallback: number): number {
 
 /**
  * Reads back only what this context still keeps. Older copies also held the
- * signed-in user, the cart, prototype orders and profile toggles: those now
- * come from the API (or are out of the MVP), so they are dropped on load.
+ * signed-in user, the language, the cart, prototype orders and profile toggles:
+ * those now come from the API, the URL (shared/i18n) or are out of the MVP, so
+ * they are dropped on load.
  */
 function loadInitialState(): PersistedState {
   try {
@@ -80,9 +72,7 @@ function loadInitialState(): PersistedState {
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== 'object' || parsed === null) return INITIAL_STATE;
     const saved = parsed as Partial<Record<keyof PersistedState, unknown>>;
-    const savedUser = saved.user as { language?: unknown } | undefined;
     return {
-      user: { ...INITIAL_STATE.user, language: savedUser?.language === 'Lithuanian' ? 'Lithuanian' : 'English' },
       topupBalance: numberOr(saved.topupBalance, 0),
       bonusBalance: numberOr(saved.bonusBalance, 0),
       cashbackBalance: numberOr(saved.cashbackBalance, 0),
@@ -105,14 +95,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [headerLoading, setHeaderLoading] = useState(false);
   const [simulateNetworkError, setSimulateNetworkError] = useState(false);
 
-  const triggerBriefReload = () => {
-    setCatalogLoading(true);
-    setHeaderLoading(true);
-    window.setTimeout(() => {
-      setCatalogLoading(false);
-      setHeaderLoading(false);
-    }, 550);
-  };
   const [categoriesDrawerOpen, setCategoriesDrawerOpen] = useState(false);
   const [cartPopoverOpen, setCartPopoverOpen] = useState(false);
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
@@ -171,20 +153,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   };
 
-  const updateUserProfile = (patch: Partial<UserState>) => {
-    setState((s) => ({
-      ...s,
-      user: {
-        ...s.user,
-        ...patch,
-        country: 'Lithuania',
-        currency: 'EUR',
-        language: patch.language === 'Lithuanian' ? 'Lithuanian' : patch.language === 'English' ? 'English' : s.user.language,
-      },
-    }));
-    showToast('Preferences saved');
-  };
-
   const joinEnebiumClub = () => {
     showToast('Enebium membership requires backend account integration (/api/enebium/join)');
   };
@@ -195,7 +163,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const value: AppContextValue = {
-    user: state.user,
     topupBalance: state.topupBalance,
     bonusBalance: state.bonusBalance,
     cashbackBalance: state.cashbackBalance,
@@ -219,14 +186,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSlowNetwork,
     setCatalogLoading,
     setHeaderLoading,
-    triggerBriefReload,
     setSimulateNetworkError,
     showToast,
     topUpWallet,
     transferBonusToWallet,
     claimAllPendingCashback,
     redeemGiftCard,
-    updateUserProfile,
     joinEnebiumClub,
     spinEnebiumReward,
   };

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from '@/shared/i18n/router';
 import { ApiError, setUnauthorizedHandler } from '@/shared/api/client';
 import { SessionContext, type AuthState, type Session, type User } from '@/shared/session/session';
 import { useApp } from '@/shared/state/AppContext';
