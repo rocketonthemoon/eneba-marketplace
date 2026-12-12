@@ -28,6 +28,10 @@ import (
 
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/auth"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/catalog"
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/orders"
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/payment"
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/payment/mock"
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/payment/stripetest"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/config"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database/migrate"
@@ -146,12 +150,16 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		return err
 	}
 
+	signedIn := func(h http.Handler) http.Handler { return authService.Authenticate(auth.RequireUser(h)) }
 	rt := httpserver.NewRouter()
 	authService.Register(rt)
 	catalogService.Register(rt)
-	wishlist.New(pool, catalogService, logger).Register(rt, func(h http.Handler) http.Handler {
-		return authService.Authenticate(auth.RequireUser(h))
-	})
+	wishlist.New(pool, catalogService, logger).Register(rt, signedIn)
+	orders.New(pool, orders.Config{
+		Provider:       newPaymentProvider(cfg),
+		FrontendOrigin: cfg.FrontendOrigin,
+		Logger:         logger,
+	}).Register(rt, signedIn)
 	rt.HandleFunc("GET /healthz", health.Live)
 	rt.Handle("GET /readyz", health.Ready(pool))
 	diag.Register(rt) // temporary: removed after the live Render checks (with PR 19)
@@ -183,4 +191,13 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		return fmt.Errorf("serve: %w", err)
 	}
 	return nil
+}
+
+// newPaymentProvider builds the adapter PAYMENT_PROVIDER names; config has
+// already refused mock in production and anything but stripe or mock.
+func newPaymentProvider(cfg config.Config) payment.PaymentProvider {
+	if cfg.PaymentProvider == "stripe" {
+		return stripetest.New(stripetest.Config{SecretKey: cfg.StripeSecretKey, WebhookSecret: cfg.PaymentWebhookSecret})
+	}
+	return mock.New(cfg.PaymentWebhookSecret)
 }
