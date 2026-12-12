@@ -30,8 +30,8 @@ Abandoned checkouts must give their keys back within a minute of expiry, even ri
 
 ## Steps
 - [x] Save this plan
-- [ ] Tests first (real Postgres): open session → expired at the provider, keys released; paid session, no webhook → `COMPLETED`; provider down → skipped, then expired after `expires_at + 32 min` with an alert; two sweepers at once → one runs; old sessions and webhook rows deleted, fresh ones kept; not-yet-expired orders untouched; the startup run frees keys at once; the "paid while expiring" race
-- [ ] Code: `orders/sweeper.go`, `cmd/api` wiring
+- [x] Tests first (real Postgres): open session → expired at the provider, keys released; paid session, no webhook → `COMPLETED`; provider down → skipped, then expired after `expires_at + 32 min` with an alert; two sweepers at once → one runs; old sessions and webhook rows deleted, fresh ones kept; not-yet-expired orders untouched; the startup run frees keys at once; the "paid while expiring" race
+- [x] Code: `orders/sweeper.go`, `cmd/api` wiring (with a serve test: the startup run cleans up at once)
 - [ ] Checks, security reviews, spec-compliance review
 - [ ] Push, open the PR, changelog, watch CI, merge
 
