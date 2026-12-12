@@ -1,16 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { PRODUCTS } from '../mocks/catalog';
-import type { CartItem, Order, Product, UserState, WalletTx } from '../types';
+import type { CartItem, Order, ProductSummary, UserState, WalletTx } from '../types';
 
 interface AppContextValue {
-  products: Product[];
-  setProducts: React.Dispatch<React.SetStateAction<Product[]>>;
   user: UserState;
   profileCompletionPct: number;
   cart: CartItem[];
   promoCode: string;
   promoDiscountPct: number;
-  wishlistIds: string[];
   orders: Order[];
   latestOrder: Order | null;
   topupBalance: number;
@@ -39,9 +35,7 @@ interface AppContextValue {
   triggerBriefReload: () => void;
   setSimulateNetworkError: (v: boolean) => void;
   showToast: (msg: string) => void;
-  toggleWishlist: (productId: string) => void;
-  clearWishlist: () => void;
-  addToCart: (product: Product, offerId?: string) => void;
+  addToCart: (product: ProductSummary) => void;
   updateCartQty: (productId: string, offerId: string, delta: number) => void;
   removeFromCart: (productId: string, offerId: string) => void;
   applyPromoCode: (code: string) => boolean;
@@ -68,7 +62,6 @@ interface PersistedState {
   user: UserState;
   cart: CartItem[];
   promoCode: string;
-  wishlistIds: string[];
   orders: Order[];
   topupBalance: number;
   bonusBalance: number;
@@ -103,7 +96,6 @@ const INITIAL_STATE: PersistedState = {
   },
   cart: [],
   promoCode: '',
-  wishlistIds: [],
   orders: [],
   topupBalance: 0,
   bonusBalance: 0,
@@ -147,7 +139,6 @@ function loadInitialState(): PersistedState {
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [products, setProducts] = useState<Product[]>(PRODUCTS);
   const [state, setState] = useState<PersistedState>(loadInitialState);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [slowNetwork, setSlowNetwork] = useState(false);
@@ -204,39 +195,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const promoDiscountPct = 0;
 
-  const toggleWishlist = (productId: string) => {
-    setState((s) => {
-      const exists = s.wishlistIds.includes(productId);
-      const next = exists
-        ? s.wishlistIds.filter((id) => id !== productId)
-        : [productId, ...s.wishlistIds];
-      const title = products.find((p) => p.id === productId)?.title ?? 'Product';
-      showToast(exists ? `Removed "${title}" from Wishlist` : `Saved "${title}" to Wishlist`);
-      return { ...s, wishlistIds: next };
-    });
-  };
-
-  const clearWishlist = () => {
-    setState((s) => ({ ...s, wishlistIds: [] }));
-    showToast('Wishlist cleared');
-  };
-
-  const addToCart = (product: Product, offerId?: string) => {
-    if (product.soldOut) {
+  // Prototype cart until the cart PR: one line per product, no sellers.
+  const addToCart = (product: ProductSummary) => {
+    if (product.availableCount <= 0) {
       showToast('This item is currently out of stock');
       return;
     }
-    const chosenOffer =
-      product.offers.find((o) => o.id === offerId) ??
-      product.offers[0] ?? {
-        id: `${product.id}-default`,
-        sellerName: 'Verified Seller',
-        price: product.price,
-        originalPrice: product.originalPrice,
-        cashbackPct: product.cashbackPct,
-      };
-
-    const cb = Number(((chosenOffer.price * chosenOffer.cashbackPct) / 100).toFixed(2));
+    const chosenOffer = { id: `${product.id}-default`, sellerName: 'Eneba', price: product.priceCents / 100, originalPrice: product.originalPriceCents === null ? undefined : product.originalPriceCents / 100 };
     setState((s) => {
       const idx = s.cart.findIndex(
         (c) => c.productId === product.id && c.offerId === chosenOffer.id
@@ -260,7 +225,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             coverUrl: product.coverUrl,
             unitPrice: chosenOffer.price,
             originalPrice: chosenOffer.originalPrice,
-            cashbackAmt: cb,
+            cashbackAmt: 0,
             quantity: 1,
           },
         ],
@@ -392,14 +357,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const value: AppContextValue = {
-    products,
-    setProducts,
     user: state.user,
     profileCompletionPct,
     cart: state.cart,
     promoCode: state.promoCode,
     promoDiscountPct,
-    wishlistIds: state.wishlistIds,
     orders: state.orders,
     latestOrder: state.orders[0] ?? null,
     topupBalance: state.topupBalance,
@@ -428,8 +390,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     triggerBriefReload,
     setSimulateNetworkError,
     showToast,
-    toggleWishlist,
-    clearWishlist,
     addToCart,
     updateCartQty,
     removeFromCart,
