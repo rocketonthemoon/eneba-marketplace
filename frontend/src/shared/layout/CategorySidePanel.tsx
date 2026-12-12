@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CATEGORY_MENU_TREE, type CategoryMenuNode } from '../mocks/categoryMenu';
+import { CATEGORY_MENU_TREE, type CategoryMenuNode } from './categoryMenu';
 import { EnebaLogo } from '../ui/EnebaIcons';
 
 interface CategorySidePanelProps {

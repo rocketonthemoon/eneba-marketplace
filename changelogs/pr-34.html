@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #34 — Account, settings and hero on real data</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #34 — Account, settings and hero on real data</h1>
+  <p class="meta">2026-12-12 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/34">GitHub PR #34</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-34.md"><code>pr-plans/pr-34.md</code></a> · Roadmap PR 18b · <span class="pill">frontend</span> <span class="pill">docs</span></p>
+
+  <h2>Why</h2>
+  <p>The account page, the settings page and the home hero still showed prototype data. US-6.1 and US-6.2 need the real profile, and the roadmap says no mock data may be left. PR 18 is now split in three (user's choice): 18a orders (done), 18b this one, 18c the English/Lithuanian switch.</p>
+
+  <h2>What changed</h2>
+  <ul>
+    <li><strong>Account overview (<code>/account</code>):</strong> loads <code>GET /api/account</code>. It shows:
+      <ul>
+        <li>the avatar, or initials when there is none</li>
+        <li>the full name, the username (or a "Set a username" link), the email and the join date</li>
+        <li>links to settings and orders</li>
+      </ul>
+    </li>
+    <li><strong>My Details (<code>/settings</code>):</strong>
+      <ul>
+        <li>Full name and username are saved with <code>PATCH /api/account</code>, sending only the changed fields.</li>
+        <li>The username is lowercased as you type.</li>
+        <li>Errors show under the field they belong to and clear as soon as you edit it.</li>
+        <li>The header updates at once, without a reload.</li>
+        <li>The email is read-only. Country, currency, VAT and company fields are gone, because no spec has them.</li>
+      </ul>
+    </li>
+    <li><strong>Out-of-MVP parts stay visible but view-only:</strong> the Linked accounts, 2FA and Notifications tabs and the balance card, behind <code>MaintenanceZone</code>.</li>
+    <li><strong>Home hero:</strong> the top 10 best-sellers (<code>sort=popular</code>), swipeable (user's request):
+      <ul>
+        <li>Phones: CSS scroll snapping.</li>
+        <li>Desktop: drag the large slide; a drag never opens the product by mistake.</li>
+        <li>Dots everywhere.</li>
+      </ul>
+    </li>
+    <li><strong>Tidy-up:</strong>
+      <ul>
+        <li>The Wallet page moved to <code>deferred/</code>.</li>
+        <li>The navigation links left <code>shared/mocks/</code>, which is now gone.</li>
+        <li>The category menu's genre entries use the genre filter.</li>
+        <li>Prototype orders and profile toggles left the app state.</li>
+      </ul>
+    </li>
+  </ul>
+
+  <h2>Saving My Details</h2>
+  <div class="mermaid">
+sequenceDiagram
+  participant B as Buyer
+  participant S as Settings page
+  participant A as API
+  participant H as Header
+  B->>S: edits name / username (lowercased as typed)
+  B->>S: Save details
+  S->>A: PATCH /api/account (changed fields only)
+  alt saved
+    A-->>S: 200 user
+    S->>H: updateUser(user)
+    S-->>B: toast "Your details were saved"
+  else 409 USERNAME_TAKEN
+    A-->>S: 409
+    S-->>B: "Username already taken" under Username
+  else 400 VALIDATION_FAILED
+    A-->>S: 400 details.fields
+    S-->>B: a message under each bad field
+  end
+  </div>
+
+  <h2>Limits and the upgrade path</h2>
+  <ul>
+    <li>The hero asks for the top 10 on every home visit. That is one small indexed query (<code>sold_count</code>). If traffic grows, cache the list at the edge for a minute.</li>
+    <li>The language selector and the English/Lithuanian dictionaries come in 18c.</li>
+  </ul>
+
+  <h2>Screenshots</h2>
+  <figure class="shot"><img src="screenshots/pr-34/01-home-hero-best-sellers.png" alt="Desktop hero: the best seller large, the next three as strips, dots for all ten; drag the large slide to swipe"><figcaption>1. Desktop hero: the best seller large, the next three as strips, dots for all ten; drag the large slide to swipe</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-34/03-home-hero-mobile.png" alt="Phone hero: one slide per screen, swipe to the next"><figcaption>2. Phone hero: one slide per screen, swipe to the next</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-34/03b-home-hero-mobile-swiped.png" alt="Phone hero after swiping: the strip snaps to slide 5 and the dots follow"><figcaption>3. Phone hero after swiping: the strip snaps to slide 5 and the dots follow</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-34/02-home-hero-error-left-out.png" alt="If the best-sellers can't load, the hero is left out and the rest of the page works"><figcaption>4. If the best-sellers can't load, the hero is left out and the rest of the page works</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-34/04-account-overview.png" alt="/account from GET /api/account: profile, join date, links; the balance card is view-only"><figcaption>5. /account from GET /api/account: profile, join date, links; the balance card is view-only</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-34/05-account-no-username.png" alt="No username yet: a &quot;Set a username&quot; link to My Details"><figcaption>6. No username yet: a "Set a username" link to My Details</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-34/06-settings-saved.png" alt="My Details saved: toast, and the header initials change at once"><figcaption>7. My Details saved: toast, and the header initials change at once</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-34/07-settings-username-taken.png" alt="409 USERNAME_TAKEN: &quot;Username already taken&quot; under the field"><figcaption>8. 409 USERNAME_TAKEN: "Username already taken" under the field</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-34/08-settings-validation.png" alt="400 VALIDATION_FAILED: each bad field marked; nothing saved"><figcaption>9. 400 VALIDATION_FAILED: each bad field marked; nothing saved</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-34/09-settings-linked-maintenance.png" alt="Linked accounts (and 2FA, Notifications) are view-only: using them shows the maintenance notice"><figcaption>10. Linked accounts (and 2FA, Notifications) are view-only: using them shows the maintenance notice</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-34/10-account-load-error.png" alt="The account couldn't load: an error card with Try again"><figcaption>11. The account couldn't load: an error card with Try again</figcaption></figure>
+
+  <h2>Checks</h2>
+  <ul>
+    <li>Pure functions tested first, seen failing, then passing (12 of 12). They cover:
+      <ul>
+        <li>which fields change, username lowercasing and the error messages</li>
+        <li>the join date</li>
+        <li>the hero's 10 slides, the swipe step, wrap-around, the snapped slide and the three desktop strips</li>
+      </ul>
+    </li>
+    <li>Browser run: 40 of 40 checks pass. They cover the hero (drag, wrap, dots, phone swipe, error and empty), the overview, saving, the taken and invalid cases, and the view-only tabs.</li>
+    <li>Frontend lint, <code>tsc</code> and build; golangci-lint; <code>go test -race ./...</code>; Gitleaks, Trivy and Hadolint: all clean.</li>
+    <li>Security reviews (built-in and Sentry): no findings.</li>
+    <li>Spec-compliance review: PASS. Its nits were applied: field errors clear on edit, the full-name message names every refused character type, and the doc wording matches the code.</li>
+  </ul>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>

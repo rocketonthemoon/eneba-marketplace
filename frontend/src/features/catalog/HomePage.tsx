@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { GENRES, HERO_SLIDES, QUICK_CATEGORIES } from '../../shared/mocks/catalog';
+import { GENRES, QUICK_CATEGORIES } from './navigation';
+import { HeroStrip } from './HeroStrip';
 import { StoreHeader } from '../../shared/layout/Header';
 import { StoreFooterFull } from '../../shared/layout/Footer';
 import { ProductRow } from './ProductRow';
@@ -8,11 +9,7 @@ import { GenreIcon, QuickCategoryIcon } from '../../shared/ui/EnebaIcons';
 
 export function HomePage() {
   const navigate = useNavigate();
-  const [slideIdx, setSlideIdx] = useState(0);
   const qcatScrollRef = useRef<HTMLDivElement>(null);
-
-  const activeSlide = HERO_SLIDES[slideIdx] ?? HERO_SLIDES[0];
-  const sideSlides = HERO_SLIDES.map((s, idx) => ({ slide: s, idx })).filter((item) => item.idx !== slideIdx);
 
   const scrollQuickCats = (delta: number) => {
     qcatScrollRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
@@ -22,69 +19,9 @@ export function HomePage() {
     <div className="eneba-page" style={{ minHeight: '100vh' }}>
       <StoreHeader />
 
-      {/* Desktop Hero Strip (exact 1440px x 288px Weft proportions: active 1008px + 3x 144px strips) */}
+      {/* Hero (best sellers), then the quick categories */}
       <section style={{ width: '100%', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--color-bg-primary)' }}>
-        <div
-          className="eneba-desktop-only"
-          style={{ width: '100%', maxWidth: 1440, margin: '0 auto', height: 288, overflow: 'hidden' }}
-        >
-          <button
-            type="button"
-            aria-label={activeSlide.title}
-            onClick={() => navigate(`/store${activeSlide.targetQuery ? `?q=${activeSlide.targetQuery}` : ''}`)}
-            style={{ flex: 1, height: 288, padding: 0, border: 'none', overflow: 'hidden', display: 'block', background: '#1a0640' }}
-          >
-            <img
-              src={activeSlide.image}
-              alt={activeSlide.title}
-              style={{ width: '100%', height: 288, objectFit: 'cover', display: 'block' }}
-            />
-          </button>
-
-          {sideSlides.map(({ slide, idx }) => (
-            <button
-              key={slide.id}
-              type="button"
-              aria-label={slide.title}
-              onClick={() => setSlideIdx(idx)}
-              style={{
-                width: 144,
-                height: 288,
-                padding: 0,
-                border: 'none',
-                borderLeft: '1px solid rgba(255,255,255,0.08)',
-                overflow: 'hidden',
-                flexShrink: 0,
-                display: 'block',
-                background: '#1a0640',
-              }}
-            >
-              <img
-                src={slide.image}
-                alt={slide.title}
-                style={{ width: '100%', height: 288, objectFit: 'cover', display: 'block' }}
-              />
-            </button>
-          ))}
-        </div>
-
-        {/* Mobile Hero Strip (exact 390px x 168px 4-panel banner strip matching HomeMobile.tsx) */}
-        <div
-          className="eneba-mobile-only"
-          style={{ width: '100%', height: 168, overflow: 'hidden' }}
-        >
-          {HERO_SLIDES.map((s) => (
-            <button
-              key={`mob-${s.id}`}
-              type="button"
-              aria-label={s.title}
-              onClick={() => navigate(`/store${s.targetQuery ? `?q=${s.targetQuery}` : ''}`)}
-              style={{ flex: 1, height: 168, padding: 0, border: 'none', overflow: 'hidden', display: 'block', background: '#1a0640' }}
-            >
-              <img src={s.image} alt={s.title} style={{ width: '100%', height: 168, objectFit: 'cover', display: 'block' }} />
-            </button>
-          ))}
-        </div>
+        <HeroStrip />
 
         {/* Quick Categories Bar (Desktop: 1240px flanked by chevrons; Mobile: edge-to-edge scrollable) */}
         <div

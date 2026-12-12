@@ -253,12 +253,12 @@ frontend/
     │   └── providers.tsx        # router, app state, auth and cart providers (i18n joins later)
     ├── features/
     │   ├── auth/                # LoginPage, RequireAuth, useAuth, /api/auth calls
-    │   ├── catalog/             # HomePage, StorePage, ProductDetailPage, ProductCard, filters, autocomplete
+    │   ├── catalog/             # HomePage, HeroStrip, navigation links, StorePage, ProductDetailPage, ProductCard, filters, autocomplete
     │   ├── wishlist/            # WishlistPage, WishlistHeart
     │   ├── cart/                # CartPage, cart state (client-side, merges by product_id)
     │   ├── checkout/            # CheckoutPage, ConfirmationPage, waiver checkbox, Idempotency-Key
     │   ├── orders/              # OrdersPage, RevealedKeys + Copy button, api, types, display rules
-    │   └── account/             # AccountPage, SettingsPage, LanguageSelector
+    │   └── account/             # AccountPage, SettingsPage, profile rules, api; LanguageSelector (PR 18c)
     ├── shared/
     │   ├── api/                 # fetch client: 20 s timeout, 401 handling, error codes (api-conventions.md)
     │   ├── ui/                  # Button, Badge, Skeleton, icons, NetworkOverlay, StatusModal, MaintenanceZone
@@ -268,8 +268,7 @@ frontend/
     │   ├── i18n/                # en.ts, lt.ts, error-code → message maps
     │   ├── money/               # formatCents() — EUR from integer cents
     │   ├── types/               # types used by 2+ features (e.g. Product)
-    │   ├── state/               # temporary: prototype AppContext, split up later (§4.2)
-    │   └── mocks/               # temporary: prototype mock data, replaced by API calls
+    │   └── state/               # temporary: prototype AppContext, split up later (§4.2)
     └── styles/                  # tokens.css, globals.css
 ```
 
@@ -338,16 +337,16 @@ flowchart TD
 | `pages/HomePage.tsx`, `StoreCatalogPage.tsx`, `ProductDetailPage.tsx`, `components/catalog/ProductCard.tsx` | `features/catalog/` |
 | `pages/WishlistPage.tsx` | `features/wishlist/WishlistPage.tsx` |
 | `pages/CartCheckoutPages.tsx` | `features/checkout/CartCheckoutPages.tsx` |
-| `pages/PortalPages.tsx` | `features/account/PortalPages.tsx` |
+| `pages/PortalPages.tsx` | `features/account/PortalPages.tsx`, then split (§4.2) |
 | `pages/LoadingErrorPage.tsx`, `components/common/NetworkOverlay.tsx`, `components/icons/EnebaIcons.tsx` | `shared/ui/` |
 | `components/common/LocaleModal.tsx` | `shared/i18n/LocaleModal.tsx` |
 | `components/layout/*` | `shared/layout/` |
-| `data/catalog.ts`, `data/categoryMenu.ts` | `shared/mocks/` — mock data, replaced by API calls later |
+| `data/catalog.ts`, `data/categoryMenu.ts` | `shared/mocks/`, then (PR 18b) `features/catalog/navigation.ts` and `shared/layout/categoryMenu.ts`: static store links. The hard-coded hero slides were replaced by best-sellers from the API |
 | `types/index.ts` | `shared/types/index.ts` |
 | `pages/EnebiumPage.tsx` | `deferred/EnebiumPage.tsx` — out of MVP scope, kept for later |
 | `weft/*` (design-tool screen exports), `ScreenViewer.tsx` | Removed — design exports were bloat and only fed a `/design-system` showcase page |
 
-**Deferred pages are view-only.** The Enebium page and the signed-in Wallet view still render, but their content is wrapped in `shared/ui/MaintenanceZone`. Any click, key press, or focus inside it is blocked and shows an "under maintenance" warning. The warning reuses `shared/ui/StatusModal`, the same design as the network-error modal. The header, footer, and side menu keep working. **This is temporary:** when a deferred feature is actually built, remove its `MaintenanceZone` wrapper (and `MaintenanceZone` itself once no page uses it).
+**Deferred pages are view-only.** The Enebium page, the signed-in Wallet view, the account overview's balance card and the Linked accounts, Security and Notifications tabs of Settings still render, but their content is wrapped in `shared/ui/MaintenanceZone`. Any click, key press, or focus inside it is blocked and shows an "under maintenance" warning. The warning reuses `shared/ui/StatusModal`, the same design as the network-error modal. The header, footer, and side menu keep working. **This is temporary:** when a deferred feature is actually built, remove its `MaintenanceZone` wrapper (and `MaintenanceZone` itself once no page uses it).
 
 `features/cart/`, `features/orders/`, `shared/api/` and `shared/money/` started empty (`.gitkeep`) and are filled in as their code is written.
 
@@ -357,15 +356,16 @@ These are **splits**, not moves. They change code, so they happen feature by fea
 
 | File | Split into |
 |:--|:--|
-| `features/account/PortalPages.tsx` | `features/account/` (overview, settings); the Wallet page moves to `deferred/` (out of MVP scope). The orders part is done (PR 18a) |
-| `shared/state/AppContext.tsx` | `features/auth` (user), `shared/i18n` (language). The cart part is done (PR 15) |
+| `shared/state/AppContext.tsx` | `shared/i18n` (language, PR 18c). What is left after that is the deferred wallet and Enebium state and the UI toggles. The cart (PR 15), the user (PR 9) and the prototype orders and profile toggles (PR 18b) are done |
 | Each feature | Add its `index.ts` public API and switch imports to it |
 
 **Done:** `features/checkout/CartCheckoutPages.tsx` was split in PR 15 into `features/cart/CartPage.tsx`, `features/checkout/CheckoutPage.tsx` + `ConfirmationPage.tsx`, and `features/orders/KeyRevealPage.tsx` (the prototype reveal page). The prototype cart left `AppContext`.
 
 **Done:** PR 18a replaced the prototype orders page in `PortalPages.tsx` with `features/orders/OrdersPage.tsx` on the real API, and turned `KeyRevealPage.tsx` into `RevealedKeys.tsx`. `/key-reveal` now redirects to `/orders`.
 
-**Temporary exception:** `shared/mocks/` and `shared/state/` exist only because the prototype's single context and mock data are used everywhere. Both go away once the splits above are done and the API is live.
+**Done:** PR 18b split `PortalPages.tsx`: `features/account/AccountPage.tsx` (overview) and `SettingsPage.tsx` on `GET`/`PATCH /api/account`, and the Wallet page moved to `deferred/WalletPage.tsx`. `shared/mocks/` is gone (see the table above).
+
+**Temporary exception:** `shared/state/` exists only because the prototype's single context is still used by the header, footer and deferred pages. It goes away once the split above is done.
 
 ---
 

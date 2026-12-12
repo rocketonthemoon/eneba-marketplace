@@ -15,6 +15,7 @@ import {
   LogoutIcon,
   MenuIcon,
   SearchIcon,
+  SettingsCogIcon,
   UserIcon,
   WalletIcon,
 } from '../ui/EnebaIcons';
@@ -23,7 +24,6 @@ export function StoreHeader() {
   const navigate = useNavigate();
   const {
     user,
-    profileCompletionPct,
     topupBalance,
     bonusBalance,
     isHeaderLoading,
@@ -276,37 +276,10 @@ export function StoreHeader() {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAvatarMenuOpen(false);
-                        navigate('/settings');
-                      }}
-                      style={{
-                        padding: '14px 20px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        background: 'transparent',
-                        border: 'none',
-                        borderBottom: '1px solid var(--color-border-subtle)',
-                        color: '#fff',
-                        textAlign: 'left',
-                      }}
-                    >
-                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        <span style={{ fontSize: 13, fontWeight: 800 }}>Complete your profile ({profileCompletionPct}%)</span>
-                        <div style={{ width: '100%', height: 7, backgroundColor: 'rgba(255,255,255,0.2)' }}>
-                          <div style={{ width: `${profileCompletionPct}%`, height: 7, backgroundColor: 'var(--color-yellow)' }} />
-                        </div>
-                        <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>Click to finish setup in Settings</span>
-                      </div>
-                      <span style={{ marginLeft: 8, fontWeight: 800 }}>›</span>
-                    </button>
-
                     {[
                       { label: 'Wishlist', path: '/wishlist', icon: <HeartIcon size={18} /> },
                       { label: 'My account', path: '/account', icon: <UserIcon size={18} /> },
+                      { label: 'Settings', path: '/settings', icon: <SettingsCogIcon size={18} /> },
                       { label: 'Balance', path: '/wallet', icon: <WalletIcon size={18} />, badge: `€${totalWallet.toFixed(2)}` },
                       { label: 'Enebium', path: '/enebium', icon: <GemIcon size={18} /> },
                       { label: 'Cashback', path: '/wallet', icon: <CashbackPlusIcon size={18} /> },

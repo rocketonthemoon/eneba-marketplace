@@ -41,7 +41,7 @@ The PRs follow the four milestones in [scope.md](./scope.md#milestones).
 | 16 | Reveal + Account | Orders and key reveal backend | US-5.1–5.3 |
 | 17 | Reveal + Account | Account backend | US-6.1–6.3 |
 | 17b | Reveal + Account | Genre filter (catalog, store, home tiles) | US-2.3 |
-| 18 | Reveal + Account | Frontend: orders, reveal, account, settings (18a orders and reveal, 18b account, settings, language) | US-5.x, US-6.x |
+| 18 | Reveal + Account | Frontend: orders, reveal, account, settings (18a orders and reveal, 18b account and settings, 18c language) | US-5.x, US-6.x |
 | 19 | Deploy | Deploy automation and Playwright end-to-end test | US-7.2 |
 | S | Stretch | Nightly backup | — |
 
@@ -77,11 +77,12 @@ flowchart LR
     P6 --> P17[17 Account]
     P15 --> P18a[18a FE orders/reveal]
     P16 --> P18a
-    P17 --> P18b[18b FE account/settings/i18n]
+    P17 --> P18b[18b FE account/settings]
     P10 --> P17b[17b Genre filter]
     P17b --> P18b
     P18a --> P18b
-    P18b --> P19[19 Deploy automation + e2e]
+    P18b --> P18c[18c FE en/lt language]
+    P18c --> P19[19 Deploy automation + e2e]
 ```
 
 ### Live services come last (decision of 2026-12-11)
@@ -340,16 +341,16 @@ Added after PR 18a (user's choice): the home page genre tiles open real filtered
 
 ### PR 18 — Frontend: orders, reveal, account, settings
 
-Shipped as two PRs (user's choice), each with its own screenshots:
+Shipped as three PRs (user's choice), each with its own screenshots:
 
-| | 18a — orders and reveal | 18b — account, settings, language |
-|:--|:--|:--|
-| **Goal** | Orders page, key reveal and copy on real data | Account and settings on real data; the en/lt switch across the MVP screens; home hero slides from the most-bought products (`sort=popular`) |
-| **Main files** | `frontend/src/features/orders` | `frontend/src/features/account`, `frontend/src/shared/i18n`, `features/catalog/HomePage.tsx` |
-| **Covers** | US-5.x; edge cases 6.4, 6.5, 7.3 | US-6.x; edge case 7.2 |
-| **Review fixes** | `Order.status` covers every state from orders.md; branded order and product IDs | — |
-| **Depends on** | 15, 16 | 17, 17b, 18a |
-| **Done when** | Orders and reveal work in the browser; screenshots taken | No mock data is left in the app; screenshots taken |
+| | 18a — orders and reveal | 18b — account and settings | 18c — language |
+|:--|:--|:--|:--|
+| **Goal** | Orders page, key reveal and copy on real data | Account and settings on real data; home hero slides from the 10 most-bought products (`sort=popular`), swipeable (user's choice); static navigation out of `shared/mocks` | The en/lt dictionaries and the language switch across the MVP screens |
+| **Main files** | `frontend/src/features/orders` | `frontend/src/features/account`, `features/catalog/HomePage.tsx` | `frontend/src/shared/i18n` |
+| **Covers** | US-5.x; edge cases 6.4, 6.5, 7.3 | US-6.1, US-6.2 | US-6.3; edge case 7.2 |
+| **Review fixes** | `Order.status` covers every state from orders.md; branded order and product IDs | — | — |
+| **Depends on** | 15, 16 | 17, 17b, 18a | 18b |
+| **Done when** | Orders and reveal work in the browser; screenshots taken | No mock account or product data is left in the app (the deferred wallet and Enebium state stay, view-only); the extra Settings tabs (linked accounts, 2FA, notifications) are view-only behind `MaintenanceZone` (user's choice); screenshots taken | Every MVP screen switches language at once and the choice is saved; screenshots taken |
 
 ### PR 19 — Deploy automation and Playwright end-to-end test
 
@@ -359,7 +360,7 @@ Shipped as two PRs (user's choice), each with its own screenshots:
 | **Main files** | `.github/workflows/deploy.yml`, `frontend/e2e/` |
 | **Covers** | US-7.2, [operations.md §3, §6](./operations.md) (deploy hooks, `/readyz` polling, uptime monitor, Sentry), [ci.md §3–4](./ci.md) (Playwright; Hadolint is already in PR 3) |
 | **Tests first** | Playwright: sign in → browse → checkout (mock) → reveal key, against Testcontainers Postgres |
-| **Depends on** | 18a, 18b |
+| **Depends on** | 18a, 18b, 18c |
 | **New dependencies** | `@playwright/test`, `testcontainers` (Node), Sentry SDKs — need approval in the PR plan |
 | **Done when** | `main` deploys through `deploy.yml` and the `e2e` CI job is green |
 

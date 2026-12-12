@@ -1,30 +1,4 @@
-
-export const HERO_SLIDES = [
-  {
-    id: 'marketplace-home',
-    title: 'The Game Awards · Best of the Best',
-    image: '/assets/001e7c58.jpg',
-    targetQuery: '',
-  },
-  {
-    id: 'mega-giveaway',
-    title: 'Eneba Marketplace Deals',
-    image: '/assets/d8a39778.png',
-    targetQuery: 'game',
-  },
-  {
-    id: 'instant-delivery',
-    title: 'Instant Key Delivery',
-    image: '/assets/8cbab248.png',
-    targetQuery: '',
-  },
-  {
-    id: 'wallet-cashback',
-    title: 'Gift Cards & Cashback',
-    image: '/assets/9553ff99.png',
-    targetQuery: 'gift',
-  },
-];
+// Static home-page navigation: links into the store, not product data.
 
 // Links into the store: platforms and types are the API's own values (search.md).
 export const QUICK_CATEGORIES = [

@@ -1,11 +1,8 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import type { Order, UserState, WalletTx } from '../types';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import type { UserState, WalletTx } from '../types';
 
 interface AppContextValue {
   user: UserState;
-  profileCompletionPct: number;
-  orders: Order[];
-  latestOrder: Order | null;
   topupBalance: number;
   bonusBalance: number;
   cashbackBalance: number;
@@ -37,9 +34,6 @@ interface AppContextValue {
   claimAllPendingCashback: () => void;
   redeemGiftCard: (code: string) => { ok: boolean; message: string };
   updateUserProfile: (patch: Partial<UserState>) => void;
-  toggleLinkedProvider: (provider: string) => void;
-  toggleTwoFactor: () => void;
-  toggleNotification: (key: keyof UserState['notifications']) => void;
   joinEnebiumClub: () => void;
   spinEnebiumReward: () => number;
 }
@@ -48,7 +42,6 @@ const STORAGE_KEY = 'eneba_marketplace_state_v1';
 
 interface PersistedState {
   user: UserState;
-  orders: Order[];
   topupBalance: number;
   bonusBalance: number;
   cashbackBalance: number;
@@ -62,25 +55,7 @@ const INITIAL_STATE: PersistedState = {
     country: 'Lithuania',
     currency: 'EUR',
     language: 'English',
-    vatCode: '',
-    companyCode: '',
-    twoFactorEnabled: false,
-    linkedProviders: {
-      Google: false,
-      Steam: false,
-      Facebook: false,
-      'X-twitter': false,
-      Twitch: false,
-      Discord: false,
-      Apple: false,
-    },
-    notifications: {
-      wishlistDrops: true,
-      cashbackExpiry: true,
-      dealsNewsletter: false,
-    },
   },
-  orders: [],
   topupBalance: 0,
   bonusBalance: 0,
   cashbackBalance: 0,
@@ -89,36 +64,31 @@ const INITIAL_STATE: PersistedState = {
   transactions: [],
 };
 
-// The prototype kept who was signed in here. That now comes only from
-// GET /api/auth/me (features/auth), so old copies are dropped on load.
-const OLD_SIGN_IN_KEYS = ['signedIn', 'username', 'email', 'avatarInitials', 'fullName'];
-
-function withoutSignInData(user: unknown): Partial<UserState> {
-  if (typeof user !== 'object' || user === null) return {};
-  return Object.fromEntries(Object.entries(user).filter(([key]) => !OLD_SIGN_IN_KEYS.includes(key)));
+function numberOr(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
+/**
+ * Reads back only what this context still keeps. Older copies also held the
+ * signed-in user, the cart, prototype orders and profile toggles: those now
+ * come from the API (or are out of the MVP), so they are dropped on load.
+ */
 function loadInitialState(): PersistedState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return INITIAL_STATE;
-    const parsed = JSON.parse(raw);
-    const savedLang = parsed?.user?.language === 'Lithuanian' ? 'Lithuanian' : 'English';
-    // The cart moved to features/cart (its own storage, per user); the
-    // prototype's cart and promo code are dropped here.
-    const rest = { ...(parsed ?? {}) };
-    delete rest.cart;
-    delete rest.promoCode;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) return INITIAL_STATE;
+    const saved = parsed as Partial<Record<keyof PersistedState, unknown>>;
+    const savedUser = saved.user as { language?: unknown } | undefined;
     return {
-      ...INITIAL_STATE,
-      ...rest,
-      user: {
-        ...INITIAL_STATE.user,
-        ...withoutSignInData(parsed?.user),
-        country: 'Lithuania',
-        currency: 'EUR',
-        language: savedLang,
-      },
+      user: { ...INITIAL_STATE.user, language: savedUser?.language === 'Lithuanian' ? 'Lithuanian' : 'English' },
+      topupBalance: numberOr(saved.topupBalance, 0),
+      bonusBalance: numberOr(saved.bonusBalance, 0),
+      cashbackBalance: numberOr(saved.cashbackBalance, 0),
+      enebiumBalance: numberOr(saved.enebiumBalance, 0),
+      enebiumJoined: saved.enebiumJoined === true,
+      transactions: Array.isArray(saved.transactions) ? (saved.transactions as WalletTx[]) : [],
     };
   } catch {
     return INITIAL_STATE;
@@ -163,24 +133,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }, 3200);
   }, []);
 
-  const pendingCashback = useMemo(
-    () =>
-      state.orders.reduce(
-        (sum, ord) =>
-          sum + ord.items.reduce((s, it) => (it.cashbackClaimed ? s : s + it.cashbackAmt), 0),
-        0
-      ),
-    [state.orders]
-  );
-
-  // Prototype only: the settings PR replaces this with the real profile.
-  const profileCompletionPct = useMemo(() => {
-    let tasks = 2;
-    if (state.user.twoFactorEnabled) tasks += 1;
-    if (state.user.linkedProviders.Steam) tasks += 1;
-    if (state.user.vatCode.trim() || state.user.companyCode.trim()) tasks += 1;
-    return Math.min(100, Math.round((tasks / 6) * 100));
-  }, [state.user]);
+  // The wallet is out of the MVP: there is no cashback to claim.
+  const pendingCashback = 0;
 
   const topUpWallet = (amount: number, method: string) => {
     showToast(`Wallet top-up (€${amount.toFixed(2)} via ${method}) requires backend Stripe/payment webhook`);
@@ -231,36 +185,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     showToast('Preferences saved');
   };
 
-  const toggleLinkedProvider = (provider: string) => {
-    setState((s) => {
-      const next = !s.user.linkedProviders[provider];
-      return {
-        ...s,
-        user: {
-          ...s.user,
-          linkedProviders: { ...s.user.linkedProviders, [provider]: next },
-        },
-      };
-    });
-  };
-
-  const toggleTwoFactor = () => {
-    setState((s) => ({
-      ...s,
-      user: { ...s.user, twoFactorEnabled: !s.user.twoFactorEnabled },
-    }));
-  };
-
-  const toggleNotification = (key: keyof UserState['notifications']) => {
-    setState((s) => ({
-      ...s,
-      user: {
-        ...s.user,
-        notifications: { ...s.user.notifications, [key]: !s.user.notifications[key] },
-      },
-    }));
-  };
-
   const joinEnebiumClub = () => {
     showToast('Enebium membership requires backend account integration (/api/enebium/join)');
   };
@@ -272,9 +196,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value: AppContextValue = {
     user: state.user,
-    profileCompletionPct,
-    orders: state.orders,
-    latestOrder: state.orders[0] ?? null,
     topupBalance: state.topupBalance,
     bonusBalance: state.bonusBalance,
     cashbackBalance: state.cashbackBalance,
@@ -306,9 +227,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     claimAllPendingCashback,
     redeemGiftCard,
     updateUserProfile,
-    toggleLinkedProvider,
-    toggleTwoFactor,
-    toggleNotification,
     joinEnebiumClub,
     spinEnebiumReward,
   };

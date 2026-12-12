@@ -26,6 +26,8 @@ export interface Session {
   signIn: (returnTo?: string) => void;
   /** Ends the session on the server and in every tab, then goes home. */
   signOut: () => Promise<void>;
+  /** Replaces the signed-in user after a saved profile change, so the header updates at once. */
+  updateUser: (user: User) => void;
 }
 
 export const SessionContext = createContext<Session | null>(null);
