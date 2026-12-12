@@ -32,9 +32,15 @@ services:
       # The static site's URL, e.g. https://eneba-web.onrender.com (no trailing slash).
       - key: FRONTEND_ORIGIN
         sync: false
-      # Production refuses "mock". Stripe keys arrive with the payment PRs.
+      # Production refuses "mock".
       - key: PAYMENT_PROVIDER
         value: stripe
+      # Stripe's webhook signing secret, and a test-mode key (sk_test_ or
+      # rk_test_); both also kept in the team password manager.
+      - key: PAYMENT_WEBHOOK_SECRET
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
       # 0 until measured with GET /api/diag/forwarded (runbook, check 2).
       - key: TRUSTED_PROXY_HOPS
         value: "0"

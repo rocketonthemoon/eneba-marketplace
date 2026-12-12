@@ -16,6 +16,8 @@ func validEnv() map[string]string {
 		"FRONTEND_ORIGIN":    "http://localhost:5173",
 		"PAYMENT_PROVIDER":   "mock",
 		"TRUSTED_PROXY_HOPS": "0",
+		// Any random string with the mock, which signs with it too.
+		"PAYMENT_WEBHOOK_SECRET": "whsec_dev_example",
 		// Test-only secrets: 32 bytes of 0x01 and 0x02.
 		"KEY_ENCRYPTION_SECRET":  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
 		"KEY_ENCRYPTION_VERSION": "1",
@@ -46,6 +48,7 @@ func TestLoad_Valid(t *testing.T) {
 		DatabaseURL:          "postgres://eneba:eneba@localhost:5432/eneba?sslmode=disable",
 		FrontendOrigin:       "http://localhost:5173",
 		PaymentProvider:      "mock",
+		PaymentWebhookSecret: "whsec_dev_example",
 		TrustedProxyHops:     0,
 		Port:                 "8080",
 		RateLimitPerMinute:   60,
@@ -105,6 +108,13 @@ func TestLoad_Rejects(t *testing.T) {
 		{name: "missing DATABASE_URL", change: map[string]string{"DATABASE_URL": ""}, wantErr: []string{"DATABASE_URL"}},
 		{name: "missing FRONTEND_ORIGIN", change: map[string]string{"FRONTEND_ORIGIN": ""}, wantErr: []string{"FRONTEND_ORIGIN"}},
 		{name: "missing PAYMENT_PROVIDER", change: map[string]string{"PAYMENT_PROVIDER": ""}, wantErr: []string{"PAYMENT_PROVIDER"}},
+		{name: "missing PAYMENT_WEBHOOK_SECRET", change: map[string]string{"PAYMENT_WEBHOOK_SECRET": ""}, wantErr: []string{"PAYMENT_WEBHOOK_SECRET"}},
+		{name: "stripe without STRIPE_SECRET_KEY", change: map[string]string{"PAYMENT_PROVIDER": "stripe"}, wantErr: []string{"STRIPE_SECRET_KEY"}},
+		{
+			name:    "a live Stripe key (test mode only in the MVP)",
+			change:  map[string]string{"PAYMENT_PROVIDER": "stripe", "STRIPE_SECRET_KEY": "sk_live_abc"},
+			wantErr: []string{"STRIPE_SECRET_KEY", "test-mode"},
+		},
 		{name: "missing TRUSTED_PROXY_HOPS", change: map[string]string{"TRUSTED_PROXY_HOPS": ""}, wantErr: []string{"TRUSTED_PROXY_HOPS"}},
 		{
 			name:    "every missing variable is listed at once",
@@ -212,6 +222,7 @@ func TestLoad_ProductionAccepted(t *testing.T) {
 		env := validEnv()
 		env["APP_ENV"] = "production"
 		env["PAYMENT_PROVIDER"] = "stripe"
+		env["STRIPE_SECRET_KEY"] = "sk_test_abc"
 		env["FRONTEND_ORIGIN"] = "https://eneba.example"
 		env["DATABASE_URL"] = "postgres://u:p@db/x?sslmode=" + mode
 		env["KEY_ENCRYPTION_SECRET"] = "q83vASNFZ4mrze8BI0VniavN7wEjRWeJq83vASNFZ4k=" // not one repeated byte
@@ -232,14 +243,43 @@ func TestLoad_ErrorHidesSecrets(t *testing.T) {
 	env["APP_ENV"] = "production"
 	env["PAYMENT_PROVIDER"] = "stripe"
 	env["DATABASE_URL"] = "postgres://u:supersecret@db/x?sslmode=disable"
-	env["KEY_ENCRYPTION_SECRET"] = "c3VwZXJzZWNyZXRrZXk=" // base64, but the wrong length
-	env["KEY_HASH_SECRET"] = "supersecret!"               // not base64
-	env["OAUTH_STATE_SECRET"] = "supersecret?"            // not base64
-	env["GOOGLE_CLIENT_SECRET"] = "googlesecret"          // valid, never echoed
+	env["KEY_ENCRYPTION_SECRET"] = "c3VwZXJzZWNyZXRrZXk="    // base64, but the wrong length
+	env["KEY_HASH_SECRET"] = "supersecret!"                  // not base64
+	env["OAUTH_STATE_SECRET"] = "supersecret?"               // not base64
+	env["GOOGLE_CLIENT_SECRET"] = "googlesecret"             // valid, never echoed
+	env["STRIPE_SECRET_KEY"] = "not-a-test-key-stripesecret" // refused, never echoed
+	env["PAYMENT_WEBHOOK_SECRET"] = "whsec_hooksecret"       // valid, never echoed
 	env["OAUTH_CALLBACK_URL"] = "not a url"
 	_, err := config.Load(getenv(env))
 	if err == nil || strings.Contains(err.Error(), "supersecret") || strings.Contains(err.Error(), "c3VwZXJz") ||
-		strings.Contains(err.Error(), "googlesecret") {
+		strings.Contains(err.Error(), "googlesecret") || strings.Contains(err.Error(), "stripesecret") ||
+		strings.Contains(err.Error(), "hooksecret") {
 		t.Fatalf("error = %v; want an error without the password", err)
+	}
+}
+
+func TestLoad_StripeKeys(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		key  string
+	}{
+		{name: "secret test key", key: "sk_test_abc"},
+		{name: "restricted test key", key: "rk_test_abc"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			env := validEnv()
+			env["PAYMENT_PROVIDER"] = "stripe"
+			env["STRIPE_SECRET_KEY"] = tt.key
+			cfg, err := config.Load(getenv(env))
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+			if cfg.StripeSecretKey != tt.key {
+				t.Errorf("StripeSecretKey = %q, want %q", cfg.StripeSecretKey, tt.key)
+			}
+		})
 	}
 }

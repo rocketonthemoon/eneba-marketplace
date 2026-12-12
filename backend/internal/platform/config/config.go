@@ -24,12 +24,16 @@ const (
 
 // Config is the validated configuration.
 type Config struct {
-	AppEnv           string
-	DatabaseURL      string
-	FrontendOrigin   string // exact origin for the CSRF Origin check
-	PaymentProvider  string // "stripe" or "mock"
-	TrustedProxyHops int    // proxies that append to X-Forwarded-For before the API
-	Port             string
+	AppEnv          string
+	DatabaseURL     string
+	FrontendOrigin  string // exact origin for the CSRF Origin check
+	PaymentProvider string // "stripe" or "mock"
+	// PaymentWebhookSecret verifies webhook signatures for both adapters;
+	// StripeSecretKey is set with "stripe" only, and must be a test-mode key.
+	PaymentWebhookSecret string
+	StripeSecretKey      string
+	TrustedProxyHops     int // proxies that append to X-Forwarded-For before the API
+	Port                 string
 	// RateLimitPerMinute is the per-IP limit on /api routes (api-conventions.md §5).
 	RateLimitPerMinute int
 	// Key secrets (operations.md §1). KeyEncryptionSecretPrevious is set only
@@ -70,6 +74,14 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	if c.required("PAYMENT_PROVIDER", cfg.PaymentProvider) && !oneOf(cfg.PaymentProvider, "stripe", "mock") {
 		c.problem("PAYMENT_PROVIDER", "must be stripe or mock")
+	}
+	cfg.PaymentWebhookSecret = getenv("PAYMENT_WEBHOOK_SECRET")
+	c.required("PAYMENT_WEBHOOK_SECRET", cfg.PaymentWebhookSecret)
+	if cfg.PaymentProvider == "stripe" {
+		cfg.StripeSecretKey = getenv("STRIPE_SECRET_KEY")
+		if c.required("STRIPE_SECRET_KEY", cfg.StripeSecretKey) && !isStripeTestKey(cfg.StripeSecretKey) {
+			c.problem("STRIPE_SECRET_KEY", "must be a test-mode key (sk_test_ or rk_test_) in the MVP")
+		}
 	}
 	if hops := getenv("TRUSTED_PROXY_HOPS"); c.required("TRUSTED_PROXY_HOPS", hops) {
 		n, err := strconv.Atoi(hops)
@@ -188,6 +200,12 @@ func (c *checker) productionBasics(dsn string, keys keySecrets) {
 	if isRepeatedByte(keys.hash) {
 		c.problem("KEY_HASH_SECRET", "looks like the example value; generate a real one in production")
 	}
+}
+
+// isStripeTestKey reports whether key is a Stripe test-mode secret or
+// restricted key; the MVP never takes real payments.
+func isStripeTestKey(key string) bool {
+	return strings.HasPrefix(key, "sk_test_") || strings.HasPrefix(key, "rk_test_")
 }
 
 func oneOf(v string, allowed ...string) bool {

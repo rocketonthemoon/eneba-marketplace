@@ -81,6 +81,8 @@ func serveEnv(dsn, port string) map[string]string {
 		"PAYMENT_PROVIDER":   "mock",
 		"TRUSTED_PROXY_HOPS": "0",
 		"PORT":               port,
+		// Any string works with the mock.
+		"PAYMENT_WEBHOOK_SECRET": "test-webhook-secret",
 		// Test-only secrets: 32 bytes of 0x01 and 0x02.
 		"KEY_ENCRYPTION_SECRET":  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
 		"KEY_ENCRYPTION_VERSION": "1",
