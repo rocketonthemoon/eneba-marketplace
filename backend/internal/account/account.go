@@ -21,7 +21,7 @@ import (
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/httpserver"
 )
 
-// CodeUsernameTaken: another buyer has the username, in any letter case
+// CodeUsernameTaken: another buyer already has this username
 // (api-contracts.md "Account", edge case 7.1).
 const CodeUsernameTaken = "USERNAME_TAKEN"
 
