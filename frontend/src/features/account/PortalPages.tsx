@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { displayName, initials } from '@/shared/session/session';
 import { useApp } from '../../shared/state/AppContext';
@@ -240,6 +240,14 @@ export function AccountOverviewPage() {
   );
 }
 
+const WALLET_TABS = ['overview', 'cashback', 'transactions', 'giftcard'] as const;
+
+/** The `?tab=` value when it names a known tab, else the first tab. */
+function tabFrom<T extends string>(params: URLSearchParams, tabs: readonly T[]): T {
+  const raw = params.get('tab');
+  return tabs.find((t) => t === raw) ?? tabs[0];
+}
+
 export function WalletPage() {
   const {
     topupBalance,
@@ -256,15 +264,8 @@ export function WalletPage() {
   const { state: auth, signIn } = useAuth();
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialWalletTab = (searchParams.get('tab') as 'overview' | 'cashback' | 'transactions' | 'giftcard') || 'overview';
-  const [tab, setTab] = useState<'overview' | 'cashback' | 'transactions' | 'giftcard'>(initialWalletTab);
-
-  useEffect(() => {
-    const qTab = searchParams.get('tab');
-    if (qTab === 'overview' || qTab === 'cashback' || qTab === 'transactions' || qTab === 'giftcard') {
-      setTab(qTab);
-    }
-  }, [searchParams]);
+  // The tab lives in the URL only, so back/forward and shared links work.
+  const tab = tabFrom(searchParams, WALLET_TABS);
   const [topupAmount, setTopupAmount] = useState<number>(25);
   const [topupMethod, setTopupMethod] = useState<string>('Stripe Test Card (4242)');
   const [txFilter, setTxFilter] = useState<'all' | 'topup' | 'purchase' | 'cashback' | 'giftcard'>('all');
@@ -324,7 +325,6 @@ export function WalletPage() {
             type="button"
             onClick={() => {
               const nextTab = item.id as typeof tab;
-              setTab(nextTab);
               setSearchParams({ tab: nextTab });
             }}
             style={{
@@ -739,19 +739,13 @@ export function OrdersKeysPage() {
   );
 }
 
+const SETTINGS_TABS = ['details', 'linked', 'security', 'notifications'] as const;
+
 export function SettingsPage() {
   const { user, updateUserProfile, toggleLinkedProvider, toggleTwoFactor, toggleNotification } = useApp();
   const me = useCurrentUser();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialSettingsTab = (searchParams.get('tab') as 'details' | 'linked' | 'security' | 'notifications') || 'details';
-  const [tab, setTab] = useState<'details' | 'linked' | 'security' | 'notifications'>(initialSettingsTab);
-
-  useEffect(() => {
-    const qTab = searchParams.get('tab');
-    if (qTab === 'details' || qTab === 'linked' || qTab === 'security' || qTab === 'notifications') {
-      setTab(qTab);
-    }
-  }, [searchParams]);
+  const tab = tabFrom(searchParams, SETTINGS_TABS);
 
   const [country, setCountry] = useState(user.country);
   const [currency, setCurrency] = useState(user.currency);
@@ -773,7 +767,6 @@ export function SettingsPage() {
             type="button"
             onClick={() => {
               const nextTab = item.id as typeof tab;
-              setTab(nextTab);
               setSearchParams({ tab: nextTab });
             }}
             style={{
