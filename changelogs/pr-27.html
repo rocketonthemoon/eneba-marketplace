@@ -113,6 +113,8 @@ flowchart TD
     <li>Spec-compliance review: PASS once its one finding was fixed (an alert for every unknown order).</li>
     <li>No screenshots: backend only.</li>
   </ul>
+  <h2>Push 2 — CodeQL log alerts</h2>
+  <p>CodeQL flagged the webhook's two log lines because they contain values from the request body: the event id, event type and order reference. Those values are read only after the signature has been verified, and the JSON logger already escapes them, so this was not exploitable. On the owner's choice, the webhook now removes <code>\r</code> and <code>\n</code> from them before logging (<code>oneLine</code> in <code>payment/webhook.go</code>), with a test that sends a signed event containing line breaks.</p>
 </main>
 <script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
 </body>
