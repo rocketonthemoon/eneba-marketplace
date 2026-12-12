@@ -18,7 +18,9 @@
 - **Settings, other tabs:** Linked accounts, Security (2FA) and Notifications stay visible but view-only behind `MaintenanceZone` (user's choice), like the Wallet and Enebium pages.
 - **Wallet page:** moves to `deferred/WalletPage.tsx` with `git mv` (project-structure.md §4). Overview and settings become `features/account/AccountPage.tsx` and `SettingsPage.tsx`.
 - **Session:** `Session` gets `updateUser(user)`, so a saved profile updates the header without reloading.
-- **Home hero:** the slides are the most-bought products (`GET /api/products?sort=popular&per_page=4`, ranked by `sold_count`). Each shows its cover, title and price, and links to the product page.
+- **Home hero:** the slides are the top 10 most-bought products (`GET /api/products?sort=popular&per_page=10`, ranked by `sold_count`). Each shows its cover, title and price, and links to the product page.
+  - It can be swiped. On phones one slide fills the width and the strip snaps from slide to slide (CSS scroll snapping, no new dependency). On desktop the large slide can be dragged left or right, and the next three slides sit beside it as strips.
+  - Dots show which of the 10 is current, and pick one.
   - While loading, a skeleton strip shows.
   - On an error or an empty catalogue the hero is left out; the rows below already show their own errors.
 - **Static navigation out of mocks:**
@@ -41,15 +43,16 @@
 | Linked accounts, 2FA, notifications tabs | Visible, view-only behind `MaintenanceZone` (user) |
 | Language selector in Settings | In 18c with the dictionaries, so picking Lithuanian changes the UI at once (US-6.3) |
 | Hero when the API fails or the catalogue is empty | Left out; no fallback images |
+| Hero size and behaviour | Top 10, swipeable (user) |
 | Where static navigation lives | Next to its only reader: `features/catalog/navigation.ts`, `shared/layout/categoryMenu.ts`; no new folder |
 
 ## Steps
-- [ ] Save this plan; split PR 18 in implementation.md
-- [ ] Pure functions first: the PATCH body holds only changed fields; username lowercasing; error code → field messages; join date text; hero slides from a product list
-- [ ] Account API calls, overview page, settings page, `updateUser` in the session
-- [ ] Wallet to `deferred/`; routes
-- [ ] Home hero from best-sellers; navigation files moved; menu genre links
-- [ ] AppContext and header leftovers removed; specs updated
+- [x] Save this plan; split PR 18 in implementation.md
+- [x] Pure functions first: the PATCH body holds only changed fields; username lowercasing; error code → field messages; join date text; hero slides from a product list
+- [x] Account API calls, overview page, settings page, `updateUser` in the session
+- [x] Wallet to `deferred/`; routes
+- [x] Home hero from best-sellers; navigation files moved; menu genre links
+- [x] AppContext and header leftovers removed; specs updated
 - [ ] Real browser run; screenshots; **show the user and wait for approval before pushing**
 - [ ] Checks: frontend lint + tsc + build, Go lint + `go test -race`, Gitleaks, Trivy, Hadolint
 - [ ] Security reviews (built-in + Sentry) and spec-compliance review
@@ -57,3 +60,4 @@
 
 ## Approval
 - 2026-12-12: the user chose "Split: 18b + 18c (Recommended)" and "Maintenance zone (Recommended)" for the extra Settings tabs; standing instruction "Approved, continue always".
+- 2026-12-12: change approved — after seeing the screenshots the user asked for the hero to be swipeable and to hold the top 10, not four.
