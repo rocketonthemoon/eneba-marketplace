@@ -104,7 +104,7 @@ The user stories and UML diagrams used to name fields in different ways (`produc
 | `GET /api/orders/:id` | — | `200 { "order": Order }` | `404 ORDER_NOT_FOUND` |
 | `POST /api/orders/:id/keys/reveal` | `{ "orderItemId": "…" }` | `200` — see [orders.md §7](./orders.md) | `400 ORDER_NOT_COMPLETED`, `404 ORDER_NOT_FOUND`, `429` |
 
-**`OrderSummary`:** `{ "id", "orderNumber", "status", "totalCents", "itemCount", "createdAt" }`.
+**`OrderSummary`:** `{ "id", "orderNumber", "status", "totalCents", "itemCount", "createdAt" }`. `itemCount` is the number of keys bought: the sum of the lines' quantities.
 
 **`Order`** (one order, also used by the confirmation page):
 
