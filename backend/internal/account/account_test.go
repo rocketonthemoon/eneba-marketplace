@@ -6,12 +6,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -254,21 +256,14 @@ func TestEmailAndAvatarAreIgnored(t *testing.T) {
 	}
 }
 
-// Edge case 7.1: the unique index decides, in any letter case.
+// Edge case 7.1: another buyer's name is refused, and the refused request
+// saves nothing.
 func TestUsernameTaken(t *testing.T) {
 	e := newEnv(t)
 	ada := e.signIn("ada")
 	bob := e.signIn("bob")
 	if r := e.patch(ada, `{"username":"keyhunter"}`); r.code != http.StatusOK {
 		t.Fatalf("ada = %d %s", r.code, r.body)
-	}
-	// A name stored with capitals (from before the rule, or by hand) still blocks.
-	if _, err := e.pool.Exec(context.Background(), `UPDATE users SET username = NULL WHERE email = 'ada@example.com'`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.pool.Exec(context.Background(),
-		`INSERT INTO users (id, email, username) VALUES (gen_random_uuid(), 'carol@example.com', 'keyhunter')`); err != nil {
-		t.Fatal(err)
 	}
 
 	r := e.patch(bob, `{"username":"keyhunter","language":"lt"}`)
@@ -281,6 +276,40 @@ func TestUsernameTaken(t *testing.T) {
 	// Nothing in the refused request was saved.
 	if u := e.do(http.MethodGet, "", bob).user(t); u.Username != nil || u.Language != "en" {
 		t.Errorf("bob after 409: %+v", u)
+	}
+}
+
+// Edge case 7.1: two buyers racing for one name. The lower(username) index
+// decides, so exactly one wins; there is no check-then-update gap.
+func TestUsernameRace(t *testing.T) {
+	e := newEnv(t)
+	const buyers = 8
+	cookies := make([]*http.Cookie, buyers)
+	for i := range cookies {
+		cookies[i] = e.signIn(fmt.Sprintf("racer%d", i))
+	}
+	codes := make([]int, buyers)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i, c := range cookies {
+		wg.Go(func() {
+			<-start
+			codes[i] = e.patch(c, `{"username":"keyhunter"}`).code
+		})
+	}
+	close(start)
+	wg.Wait()
+	won, lost := 0, 0
+	for _, code := range codes {
+		switch code {
+		case http.StatusOK:
+			won++
+		case http.StatusConflict:
+			lost++
+		}
+	}
+	if won != 1 || lost != buyers-1 {
+		t.Errorf("codes = %v, want one 200 and the rest 409", codes)
 	}
 }
 

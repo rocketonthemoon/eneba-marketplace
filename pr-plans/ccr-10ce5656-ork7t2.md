@@ -7,7 +7,7 @@
 - **`PATCH` rules** (api-contracts.md "Account", US-6.2, US-6.3):
   - Any of `fullName`, `username` and `language`. Fields left out are unchanged. `email`, `avatarUrl` and unknown fields are ignored.
   - `username` must match `^[a-z0-9_]{3,30}$`. A name another buyer has in any letter case gives `409 USERNAME_TAKEN`. The database's `UNIQUE (lower(username))` decides, so there is no check-then-update race (edge case 7.1). Keeping your own name is fine.
-  - `fullName` is trimmed. It must be 1–100 characters, with no `<` or `>` (no HTML, US-6.2 and edge case 7.1) and no control characters such as newlines.
+  - `fullName` is trimmed. It must be 1–100 characters, with no `<` or `>` (no HTML, US-6.2 and edge case 7.1), no control characters such as newlines, and no invisible format characters (Unicode Cf, such as a right-to-left override or a zero-width space).
   - `language` is `en` or `lt`.
   - Every bad field is listed in `VALIDATION_FAILED` `details.fields` with reason `format` (api-conventions.md §2). Error bodies carry codes only, never text (edge case 7.2).
   - One `UPDATE … RETURNING`, so the answer is the saved row.
@@ -34,3 +34,4 @@ The account and settings pages (roadmap PR 18) need real data to read and save.
 
 ## Approval
 - 2026-12-12: plan approved under the standing instruction "Continue always". Backend only, so no screenshots.
+- 2026-12-12: added under the same standing instruction, from the security review's hardening note: `fullName` also refuses invisible format characters (Unicode Cf), so one name can't be made to look like another (edge case 7.1). Reported to the user with the PR.

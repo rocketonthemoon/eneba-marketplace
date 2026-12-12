@@ -146,7 +146,7 @@ Fields left out of the `PATCH` body are not changed. `email` and `avatarUrl` com
 
 - **No clearing:** a field sent as `null` is `400 VALIDATION_FAILED`, never "unchanged". `{}` returns the user as it is.
 - **`fullName`:** surrounding spaces are trimmed before the 1–100 character check. `<`, `>`, control characters (newlines, tabs) and invisible format characters (a right-to-left override, a zero-width space) are refused, so one name can't be made to look like another.
-- **`username`:** the pattern is lowercase only. `KeyHunter` is refused with `400`, so the browser lowercases as the buyer types. `409 USERNAME_TAKEN` comes from the `UNIQUE (lower(username))` index, so a name stored as `KeyHunter` blocks `keyhunter` too. Keeping your own username is not a conflict.
+- **`username`:** the pattern is lowercase only. `KeyHunter` is refused with `400`, so the browser lowercases as the buyer types. `409 USERNAME_TAKEN` comes from the `UNIQUE (lower(username))` index. Stored names are always lowercase (a database `CHECK`), so the index is the backstop that decides a race between two buyers: there is no check-then-update. Keeping your own username is not a conflict.
 - **Errors:** `details.fields` lists every bad field at once, each with reason `format`. A refused request saves nothing.
 
 ---
