@@ -48,9 +48,9 @@ eneba-marketplace/
 ├── .github/
 │   ├── workflows/        # ci.yml, codeql.yml now; deploy.yml, backup.yml later (see ci.md)
 │   └── dependabot.yml    # weekly dependency update PRs
-├── compose.yaml          # local Postgres for running the app (not used by tests)
+├── compose.yaml          # local stack: Postgres 19 + internal backend + frontend Nginx (:5173)
 ├── render.yaml           # Render Blueprint: API, static site, Postgres (deploy-runbook.md)
-├── .dockerignore         # allowlist: only backend/ and db/migrations/ reach the image build
+├── .dockerignore         # allowlist: only backend/, db/migrations/ and frontend/ source reach image builds
 ├── .env.example          # local defaults for Compose + backend (env var table: operations.md)
 ├── .gitleaks.toml        # Gitleaks: default rules + one allowlisted skill example (skills.md §5)
 ├── skills-lock.json      # exact commit of every installed skill
@@ -239,6 +239,9 @@ sql:
 ```text
 frontend/
 ├── index.html
+├── Dockerfile                   # multi-stage; Node build -> unprivileged Nginx (:8080, /api proxy + SPA fallback)
+├── nginx.conf                   # Nginx vhost: proxies /api/* to backend:8080, serves dist/ with cache headers
+├── security-headers.conf        # security headers (CSP, HSTS, nosniff, Referrer-Policy) matching api-conventions.md §9
 ├── package.json
 ├── vite.config.ts
 ├── tsconfig.json

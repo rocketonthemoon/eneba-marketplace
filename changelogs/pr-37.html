@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #37 — Containerize frontend and wire full stack in compose.yaml</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #37 — Containerize frontend and wire full stack in compose.yaml</h1>
+  <p class="meta">2026-12-13 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/37">GitHub PR #37</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-37.md"><code>pr-plans/pr-37.md</code></a> · <span class="pill">frontend</span> <span class="pill">backend</span> <span class="pill">compose</span> <span class="pill">docs</span></p>
+
+  <h2>Why</h2>
+  <p><code>compose.yaml</code> previously ran only Postgres 19 while waiting for containers for both apps. <code>backend/Dockerfile</code> already existed; this PR adds a multi-stage unprivileged container for the React/TypeScript SPA and wires <code>postgres</code>, <code>backend</code> (internal-only), and <code>frontend</code> together in <code>compose.yaml</code> so the full stack boots cleanly with one <code>docker compose up</code> or <code>podman compose up</code> command.</p>
+
+  <h2>What changed</h2>
+  <ul>
+    <li><strong>Frontend container (<code>frontend/Dockerfile</code>):</strong> Multi-stage build pinned by SHA-256 digest (<code>node:26.15.0-alpine</code> → <code>nginxinc/nginx-unprivileged:1.31.7-alpine-slim</code>), running as non-root <code>USER 101:101</code> on container port <code>8080</code>.</li>
+    <li><strong>Nginx reverse proxy &amp; security headers (<code>frontend/nginx.conf</code>, <code>frontend/security-headers.conf</code>):</strong>
+      <ul>
+        <li>Proxies <code>/api/*</code> to internal <code>http://backend:8080</code>, keeping session cookies first-party (no CORS needed) and forwarding <code>X-Forwarded-For</code> / <code>Host</code>.</li>
+        <li>Serves built static assets with SPA fallback (<code>/* → /index.html</code>) and exact cache/security headers from <code>specification/api-conventions.md</code> §9 (CSP, HSTS, <code>nosniff</code>, <code>Referrer-Policy</code>, <code>no-cache</code> on <code>index.html</code>, and <code>immutable</code> on <code>/assets/*</code> and <code>/fonts/*</code>).</li>
+      </ul>
+    </li>
+    <li><strong>Build context allowlist (<code>.dockerignore</code>):</strong> Updated allowlist to include <code>frontend/</code> source while keeping <code>frontend/node_modules/</code>, <code>frontend/dist/</code>, <code>frontend/e2e/</code>, <code>**/.env*</code>, and Go tests/fixtures out of container build contexts.</li>
+    <li><strong>Full Compose stack (<code>compose.yaml</code>, <code>.env.example</code>, <code>.github/dependabot.yml</code>, <code>specification/project-structure.md</code>):</strong>
+      <ul>
+        <li>Starts <code>postgres</code> (<code>127.0.0.1:5432</code>), internal-only <code>backend</code> (<code>expose: ["8080"]</code>, no host port binding, <code>TRUSTED_PROXY_HOPS=1</code> behind Nginx), and <code>frontend</code> (<code>127.0.0.1:5173 → 8080</code>) by default; <code>compose up postgres</code> remains usable standalone.</li>
+        <li>Added weekly Dependabot <code>docker</code> updates for <code>/frontend</code> matching <code>/backend</code>.</li>
+      </ul>
+    </li>
+  </ul>
+
+  <h2>Compose topology</h2>
+  <div class="mermaid">
+flowchart LR
+    browser["Browser<br/>http://localhost:5173"] -->|127.0.0.1:5173 -> :8080| fe["frontend<br/>nginx-unprivileged (UID 101)"]
+    fe -->|"/assets/*, /* -> /index.html"| spa["Static Vite SPA<br/>dist/"]
+    fe -->|"/api/* proxy_pass"| be["backend<br/>distroless Go API :8080 (internal only)"]
+    be -->|DATABASE_URL postgres:5432| db["postgres:19<br/>pgdata volume (127.0.0.1:5432)"]
+  </div>
+
+  <h2>Choices</h2>
+  <table>
+    <tr><th>Question</th><th>Decision</th></tr>
+    <tr><td>Default services on <code>compose up</code></td><td><code>postgres</code>, <code>backend</code>, and <code>frontend</code> start together by default</td></tr>
+    <tr><td>Backend port exposure</td><td>Internal Compose network only (<code>expose: ["8080"]</code>); browser talks exclusively through <code>frontend</code> <code>/api/*</code></td></tr>
+    <tr><td>Frontend port &amp; Compose file</td><td>Keep <code>compose.yaml</code>; bind <code>frontend</code> to <code>127.0.0.1:${FRONTEND_PORT:-5173}:8080</code></td></tr>
+  </table>
+
+  <h2>Push 2</h2>
+  <ul>
+    <li><strong>Frontend image security patch upgrade (<code>frontend/Dockerfile</code>):</strong> Added <code>RUN apk upgrade --no-cache</code> (temporarily as <code>USER 0</code> before restoring <code>USER 101:101</code>) so <code>busybox</code>, <code>libcrypto3</code>, <code>libssl3</code>, <code>musl</code>, and <code>zlib</code> pick up Alpine 3.24 security fixes flagged by Trivy image scan.</li>
+  </ul>
+
+  <h2>Checks</h2>
+  <ul>
+    <li><strong>End-to-end Podman Compose verification:</strong> <code>podman compose up -d --build</code> built both <code>backend/Dockerfile</code> and <code>frontend/Dockerfile</code> cleanly, confirmed <code>backend</code> has no host port binding, and verified <code>200 OK</code> responses from <code>http://127.0.0.1:5173/</code> (with CSP, HSTS, and <code>Cache-Control: no-cache</code>), <code>/en/store</code> (SPA fallback), and <code>/api/products</code> (proxied to internal <code>backend:8080</code> + migrated Postgres 19).</li>
+    <li><strong>CI Dockerfile discovery:</strong> <code>git ls-files '*Dockerfile' '*Dockerfile.*'</code> returns only <code>backend/Dockerfile</code> and <code>frontend/Dockerfile</code>.</li>
+    <li><strong>CodeScene MCP:</strong> <code>pre_commit_code_health_safeguard</code> passed (0 regressions).</li>
+    <li><strong>Spec-compliance review:</strong> Subagent verified <code>COMPLIANT</code> against <code>specification/</code> (<code>api-conventions.md</code> §3/§9, <code>operations.md</code>, <code>ci.md</code>, <code>project-structure.md</code>) and <code>CLAUDE.md</code>.</li>
+  </ul>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>
