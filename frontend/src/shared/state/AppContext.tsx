@@ -1,12 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import type { CartItem, Order, ProductSummary, UserState, WalletTx } from '../types';
+import type { Order, UserState, WalletTx } from '../types';
 
 interface AppContextValue {
   user: UserState;
   profileCompletionPct: number;
-  cart: CartItem[];
-  promoCode: string;
-  promoDiscountPct: number;
   orders: Order[];
   latestOrder: Order | null;
   topupBalance: number;
@@ -35,15 +32,6 @@ interface AppContextValue {
   triggerBriefReload: () => void;
   setSimulateNetworkError: (v: boolean) => void;
   showToast: (msg: string) => void;
-  addToCart: (product: ProductSummary) => void;
-  updateCartQty: (productId: string, offerId: string, delta: number) => void;
-  removeFromCart: (productId: string, offerId: string) => void;
-  applyPromoCode: (code: string) => boolean;
-  placeOrderStripeTest: (opts: {
-    useWallet: boolean;
-    useCashback: boolean;
-    paymentMethodLabel: string;
-  }) => Order | null;
   topUpWallet: (amount: number, method: string) => void;
   transferBonusToWallet: () => void;
   claimAllPendingCashback: () => void;
@@ -60,8 +48,6 @@ const STORAGE_KEY = 'eneba_marketplace_state_v1';
 
 interface PersistedState {
   user: UserState;
-  cart: CartItem[];
-  promoCode: string;
   orders: Order[];
   topupBalance: number;
   bonusBalance: number;
@@ -94,8 +80,6 @@ const INITIAL_STATE: PersistedState = {
       dealsNewsletter: false,
     },
   },
-  cart: [],
-  promoCode: '',
   orders: [],
   topupBalance: 0,
   bonusBalance: 0,
@@ -120,9 +104,14 @@ function loadInitialState(): PersistedState {
     if (!raw) return INITIAL_STATE;
     const parsed = JSON.parse(raw);
     const savedLang = parsed?.user?.language === 'Lithuanian' ? 'Lithuanian' : 'English';
+    // The cart moved to features/cart (its own storage, per user); the
+    // prototype's cart and promo code are dropped here.
+    const rest = { ...(parsed ?? {}) };
+    delete rest.cart;
+    delete rest.promoCode;
     return {
       ...INITIAL_STATE,
-      ...parsed,
+      ...rest,
       user: {
         ...INITIAL_STATE.user,
         ...withoutSignInData(parsed?.user),
@@ -192,81 +181,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (state.user.vatCode.trim() || state.user.companyCode.trim()) tasks += 1;
     return Math.min(100, Math.round((tasks / 6) * 100));
   }, [state.user]);
-
-  const promoDiscountPct = 0;
-
-  // Prototype cart until the cart PR: one line per product, no sellers.
-  const addToCart = (product: ProductSummary) => {
-    if (product.availableCount <= 0) {
-      showToast('This item is currently out of stock');
-      return;
-    }
-    const chosenOffer = { id: `${product.id}-default`, sellerName: 'Eneba', price: product.priceCents / 100, originalPrice: product.originalPriceCents === null ? undefined : product.originalPriceCents / 100 };
-    setState((s) => {
-      const idx = s.cart.findIndex(
-        (c) => c.productId === product.id && c.offerId === chosenOffer.id
-      );
-      if (idx >= 0) {
-        const nextCart = [...s.cart];
-        nextCart[idx] = { ...nextCart[idx], quantity: nextCart[idx].quantity + 1 };
-        return { ...s, cart: nextCart };
-      }
-      return {
-        ...s,
-        cart: [
-          ...s.cart,
-          {
-            productId: product.id,
-            offerId: chosenOffer.id,
-            sellerName: chosenOffer.sellerName,
-            title: product.title,
-            region: product.region,
-            platform: product.platform,
-            coverUrl: product.coverUrl,
-            unitPrice: chosenOffer.price,
-            originalPrice: chosenOffer.originalPrice,
-            cashbackAmt: 0,
-            quantity: 1,
-          },
-        ],
-      };
-    });
-    showToast(`Added ${product.title} to cart`);
-  };
-
-  const updateCartQty = (productId: string, offerId: string, delta: number) => {
-    setState((s) => ({
-      ...s,
-      cart: s.cart
-        .map((c) =>
-          c.productId === productId && c.offerId === offerId
-            ? { ...c, quantity: Math.max(0, c.quantity + delta) }
-            : c
-        )
-        .filter((c) => c.quantity > 0),
-    }));
-  };
-
-  const removeFromCart = (productId: string, offerId: string) => {
-    setState((s) => ({
-      ...s,
-      cart: s.cart.filter((c) => !(c.productId === productId && c.offerId === offerId)),
-    }));
-  };
-
-  const applyPromoCode = (code: string) => {
-    if (!code.trim()) {
-      showToast('Enter a promo code');
-      return false;
-    }
-    showToast('Promo validation requires the backend API (/api/promotions/validate)');
-    return false;
-  };
-
-  const placeOrderStripeTest = (): Order | null => {
-    showToast('Checkout requires the Go backend & Stripe PaymentIntent endpoint (/api/checkout)');
-    return null;
-  };
 
   const topUpWallet = (amount: number, method: string) => {
     showToast(`Wallet top-up (€${amount.toFixed(2)} via ${method}) requires backend Stripe/payment webhook`);
@@ -359,9 +273,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const value: AppContextValue = {
     user: state.user,
     profileCompletionPct,
-    cart: state.cart,
-    promoCode: state.promoCode,
-    promoDiscountPct,
     orders: state.orders,
     latestOrder: state.orders[0] ?? null,
     topupBalance: state.topupBalance,
@@ -390,11 +301,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     triggerBriefReload,
     setSimulateNetworkError,
     showToast,
-    addToCart,
-    updateCartQty,
-    removeFromCart,
-    applyPromoCode,
-    placeOrderStripeTest,
     topUpWallet,
     transferBonusToWallet,
     claimAllPendingCashback,

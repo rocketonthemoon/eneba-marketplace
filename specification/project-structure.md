@@ -250,7 +250,7 @@ frontend/
     ├── app/
     │   ├── App.tsx              # providers + router
     │   ├── routes.tsx           # every route in one list, lazy-loaded per feature, incl. guarded ones (api-conventions.md §6)
-    │   └── providers.tsx        # router, app state and auth providers (cart and i18n join later)
+    │   └── providers.tsx        # router, app state, auth and cart providers (i18n joins later)
     ├── features/
     │   ├── auth/                # LoginPage, RequireAuth, useAuth, /api/auth calls
     │   ├── catalog/             # HomePage, StorePage, ProductDetailPage, ProductCard, filters, autocomplete
@@ -264,6 +264,7 @@ frontend/
     │   ├── ui/                  # Button, Badge, Skeleton, icons, NetworkOverlay, StatusModal, MaintenanceZone
     │   ├── layout/              # Header, Footer, CheckoutLayout, PortalLayout
     │   ├── session/             # who is signed in, as the shared layout reads it; features/auth provides it
+    │   ├── cart/                # the cart as the header and product cards read it; features/cart provides it
     │   ├── i18n/                # en.ts, lt.ts, error-code → message maps
     │   ├── money/               # formatCents() — EUR from integer cents
     │   ├── types/               # types used by 2+ features (e.g. Product)
@@ -316,7 +317,7 @@ flowchart TD
     features --> shared
 ```
 
-1. **`shared/` never imports from `features/`.** If a "shared" component needs feature logic, it is not shared — move it into the feature. The one shape of exception is data the shared layout must *show*: `shared/session` declares who is signed in and `features/auth` provides it, so the arrow still points one way.
+1. **`shared/` never imports from `features/`.** If a "shared" component needs feature logic, it is not shared — move it into the feature. The one shape of exception is data the shared layout must *show*: `shared/session` declares who is signed in and `features/auth` provides it; `shared/cart` declares the cart the header badge and "Add to cart" button use and `features/cart` provides it. The arrow still points one way.
 2. **Features import each other only through `index.ts`.**
 3. **Something moves to `shared/` only when a second feature needs it.** Until then it stays in its feature.
 4. **No `utils.ts` or `helpers/`.** Name the folder after what it does (`money/`, `i18n/`) — the same rule as the Go guide.
@@ -348,7 +349,7 @@ flowchart TD
 
 **Deferred pages are view-only.** The Enebium page and the signed-in Wallet view still render, but their content is wrapped in `shared/ui/MaintenanceZone`. Any click, key press, or focus inside it is blocked and shows an "under maintenance" warning. The warning reuses `shared/ui/StatusModal`, the same design as the network-error modal. The header, footer, and side menu keep working. **This is temporary:** when a deferred feature is actually built, remove its `MaintenanceZone` wrapper (and `MaintenanceZone` itself once no page uses it).
 
-`features/cart/`, `features/orders/`, `shared/api/` and `shared/money/` exist but are empty (`.gitkeep`) until their code is written.
+`features/cart/`, `features/orders/`, `shared/api/` and `shared/money/` started empty (`.gitkeep`) and are filled in as their code is written.
 
 ### 4.2 Still to do (when each feature is built)
 
@@ -356,10 +357,11 @@ These are **splits**, not moves. They change code, so they happen feature by fea
 
 | File | Split into |
 |:--|:--|
-| `features/checkout/CartCheckoutPages.tsx` | `features/cart/CartPage.tsx`, `features/checkout/CheckoutPage.tsx`, `features/orders/KeyRevealPage.tsx` |
 | `features/account/PortalPages.tsx` | `features/account/` (overview, settings), `features/orders/OrdersPage.tsx`; the Wallet page moves to `deferred/` (out of MVP scope) |
-| `shared/state/AppContext.tsx` | `features/auth` (user), `features/cart` (cart), `shared/i18n` (language) |
+| `shared/state/AppContext.tsx` | `features/auth` (user), `shared/i18n` (language). The cart part is done (PR 15) |
 | Each feature | Add its `index.ts` public API and switch imports to it |
+
+**Done:** `features/checkout/CartCheckoutPages.tsx` was split in PR 15 into `features/cart/CartPage.tsx`, `features/checkout/CheckoutPage.tsx` + `ConfirmationPage.tsx`, and `features/orders/KeyRevealPage.tsx` (the prototype reveal page, replaced in PR 18). The prototype cart left `AppContext`.
 
 **Temporary exception:** `shared/mocks/` and `shared/state/` exist only because the prototype's single context and mock data are used everywhere. Both go away once the splits above are done and the API is live.
 

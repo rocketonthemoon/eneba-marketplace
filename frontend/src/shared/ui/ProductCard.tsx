@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { discountPercent, formatCents } from '../money/money';
 import { useSession } from '../session/session';
-import { useApp } from '../state/AppContext';
+import { useCart } from '../cart/cart';
 import type { ProductSummary } from '../types';
 import { CartIcon } from './EnebaIcons';
 import { SignInPrompt } from './SignInPrompt';
@@ -16,7 +16,7 @@ export type HeartSlot = (layout: 'desktop' | 'mobile') => ReactNode;
  */
 export function ProductCard({ product, large = false, heart }: { product: ProductSummary; large?: boolean; heart?: HeartSlot }) {
   const navigate = useNavigate();
-  const { addToCart } = useApp();
+  const { add: addToCart } = useCart();
   const { state } = useSession();
   const [prompt, setPrompt] = useState(false);
   const outOfStock = product.availableCount <= 0;

@@ -1,4 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
+import { useCart } from '../cart/cart';
+import { formatCents } from '../money/money';
 import { displayName, initials, useSession } from '../session/session';
 import { useApp } from '../state/AppContext';
 import { CategorySidePanel } from './CategorySidePanel';
@@ -22,7 +24,6 @@ export function StoreHeader() {
   const {
     user,
     profileCompletionPct,
-    cart,
     topupBalance,
     bonusBalance,
     isHeaderLoading,
@@ -33,8 +34,8 @@ export function StoreHeader() {
     setCartPopoverOpen,
     setAvatarMenuOpen,
     setLocaleModalOpen,
-    removeFromCart,
   } = useApp();
+  const { lines: cart, count: cartCount, remove: removeFromCart } = useCart();
   const { Search } = useHeaderSlots();
   const { state: auth, signOut } = useSession();
   const me = auth.status === 'signedIn' ? auth.user : null;
@@ -44,8 +45,7 @@ export function StoreHeader() {
   };
 
   const totalWallet = topupBalance + bonusBalance;
-  const cartCount = cart.reduce((sum, i) => sum + i.quantity, 0);
-  const cartSubtotal = cart.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+  const cartSubtotalCents = cart.reduce((sum, i) => sum + i.unitPriceCents * i.quantity, 0);
 
   return (
     <>
@@ -162,7 +162,7 @@ export function StoreHeader() {
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 220, overflowY: 'auto' }}>
                         {cart.map((item) => (
                           <div
-                            key={`${item.productId}-${item.offerId}`}
+                            key={item.productId}
                             style={{ display: 'flex', alignItems: 'center', gap: 10, backgroundColor: 'var(--color-bg-section-alt)', padding: 8 }}
                           >
                             <img src={item.coverUrl} alt={item.title} style={{ width: 38, height: 50, objectFit: 'cover' }} />
@@ -174,10 +174,10 @@ export function StoreHeader() {
                                 {item.region} · Qty {item.quantity}
                               </span>
                             </div>
-                            <span style={{ fontSize: 13, fontWeight: 800 }}>€{(item.unitPrice * item.quantity).toFixed(2)}</span>
+                            <span style={{ fontSize: 13, fontWeight: 800 }}>{formatCents(item.unitPriceCents * item.quantity)}</span>
                             <button
                               type="button"
-                              onClick={() => removeFromCart(item.productId, item.offerId)}
+                              onClick={() => removeFromCart(item.productId)}
                               style={{ background: 'transparent', border: 'none', color: 'var(--color-danger-bright)', fontSize: 12 }}
                             >
                               ✕
@@ -187,7 +187,7 @@ export function StoreHeader() {
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6, borderTop: '1px solid var(--color-border-subtle)' }}>
                         <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Subtotal</span>
-                        <span style={{ fontSize: 18, fontWeight: 800 }}>€{cartSubtotal.toFixed(2)}</span>
+                        <span style={{ fontSize: 18, fontWeight: 800 }}>{formatCents(cartSubtotalCents)}</span>
                       </div>
                       <div style={{ display: 'flex', gap: 8 }}>
                         <button
