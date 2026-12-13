@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Link, useNavigate } from '@/shared/i18n/router';
+import type { MessageKey } from '@/shared/i18n/en';
 import { useI18n } from '@/shared/i18n/i18n';
+import { pluralForm } from '@/shared/i18n/translate';
 import { WishlistHeart } from '@/features/wishlist';
 import { ApiError } from '@/shared/api/client';
 import { StoreFooterFull } from '@/shared/layout/Footer';
@@ -18,7 +20,12 @@ import { genreLabel } from './storeQuery';
 
 type Load = { status: 'loading' } | { status: 'notFound' } | { status: 'error' } | { status: 'ready'; product: ProductDetail };
 
-const TYPE_LABELS: Record<string, string> = { game: 'Game', dlc: 'DLC', giftcard: 'Gaming eCard', egift: 'eGift Card' };
+const TYPE_LABELS: Record<string, MessageKey> = {
+  game: 'type.game',
+  dlc: 'type.dlc',
+  giftcard: 'type.giftcard',
+  egift: 'type.egift',
+};
 
 function classifyProductError(err: unknown): 'notFound' | 'error' {
   if (err instanceof ApiError) {
@@ -29,8 +36,12 @@ function classifyProductError(err: unknown): 'notFound' | 'error' {
 }
 
 function ProductUnavailableSection({ status, onRetry }: { status: 'notFound' | 'error'; onRetry: () => void }) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const notFound = status === 'notFound';
+
+  useEffect(() => {
+    document.title = t(notFound ? 'title.notFound' : 'title.product');
+  }, [notFound, lang, t]);
 
   return (
     <section className="eneba-section" style={{ paddingTop: 48, paddingBottom: 64 }}>
@@ -103,18 +114,19 @@ function Fact({ label, value }: { label: string; value: string | null }) {
 }
 
 function ProductHero({ product }: { product: ProductDetail }) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const outOfStock = product.availableCount <= 0;
   const stockLabel = outOfStock
-    ? 'Out of stock'
-    : `● ${product.availableCount} ${product.availableCount === 1 ? 'key' : 'keys'} available`;
+    ? t('card.outOfStock')
+    : t(`product.keysAvailable.${pluralForm(lang, product.availableCount)}` as const, { count: product.availableCount });
+  const typeKey = TYPE_LABELS[product.productType] ?? 'product.type.digitalKey';
 
   return (
     <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
       <img src={product.coverUrl} alt={product.title} loading="lazy" style={{ width: 210, maxWidth: '100%', height: 290, objectFit: 'cover', flexShrink: 0 }} />
       <div style={{ flex: 1, minWidth: 'min(240px, 100%)', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-          <span className="eneba-badge-deal">{TYPE_LABELS[product.productType] ?? 'Digital key'}</span>
+          <span className="eneba-badge-deal">{t(typeKey)}</span>
           <WishlistHeart productId={product.id} title={product.title} layout="detail" />
         </div>
         <h1 style={{ fontSize: 'clamp(22px, 4vw, 26px)', fontWeight: 800, lineHeight: 1.28, margin: 0 }}>{product.title}</h1>
@@ -161,7 +173,7 @@ function ProductDescription({ product }: { product: ProductDetail }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>{t('product.description')}</h2>
       <p style={{ margin: 0, fontSize: 14, lineHeight: '22px', color: 'var(--color-text-secondary)', whiteSpace: 'pre-line' }}>
-        {product.description ?? 'No description yet.'}
+        {product.description ?? t('product.noDescription')}
       </p>
       <div style={{ display: 'flex', gap: 32, flexWrap: 'wrap', paddingTop: 14, borderTop: '1px solid var(--color-border-subtle)' }}>
         <Fact label={t('product.releaseDate')} value={product.releaseDate} />
@@ -173,11 +185,12 @@ function ProductDescription({ product }: { product: ProductDetail }) {
 }
 
 function ProductActivationSteps({ platform, steps }: { platform: string; steps: string[] }) {
+  const { t } = useI18n();
   if (steps.length === 0) return null;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>How to activate on {platform}</h2>
+      <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>{t('product.activateHeading', { platform })}</h2>
       <ol style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 10 }}>
         {steps.map((step, i) => (
           <li key={i} style={{ padding: 12, backgroundColor: 'var(--color-bg-section-alt)', border: '1px solid var(--color-border-subtle)', fontSize: 13, color: 'var(--color-text-secondary)' }}>
@@ -239,15 +252,19 @@ function ProductView({ product }: { product: ProductDetail }) {
   const { add: addToCart } = useCart();
   const { state } = useSession();
   const [prompt, setPrompt] = useState(false);
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
+
+  useEffect(() => {
+    document.title = `${product.title} — Eneba`;
+  }, [product.title, lang]);
 
   const add = (thenCheckout: boolean) => {
     if (state.status !== 'signedIn') {
       setPrompt(true);
       return;
     }
-    addToCart(product);
-    if (thenCheckout) navigate('/checkout');
+    const added = addToCart(product);
+    if (thenCheckout && added) navigate('/checkout');
   };
 
   return (

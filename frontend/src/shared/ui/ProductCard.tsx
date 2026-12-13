@@ -46,10 +46,11 @@ function DesktopProductCard({ product, large = false, heart, outOfStock, discoun
               padding: '4px 10px',
               fontSize: 10,
               fontWeight: 800,
+              textTransform: 'uppercase',
               zIndex: 5,
             }}
           >
-            OUT OF STOCK
+            {t('card.outOfStock')}
           </div>
         )}
       </div>

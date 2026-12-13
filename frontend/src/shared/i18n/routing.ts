@@ -39,3 +39,13 @@ export function withLang(path: string, lang: Lang): string {
 export function swapLang(pathWithQuery: string, lang: Lang): string {
   return withLang(pathWithQuery, lang);
 }
+
+/** Builds a safe /login link preserving the current in-app return path when not already home/login. */
+export function loginHref(from: string): string {
+  if (!from.startsWith('/')) return '/login';
+  if (from.startsWith('//')) return '/login';
+  if (from.startsWith('/\\')) return '/login';
+  const inApp = stripLang(from);
+  if (inApp === '/' || inApp.startsWith('/login')) return '/login';
+  return `/login?return_to=${encodeURIComponent(inApp)}`;
+}

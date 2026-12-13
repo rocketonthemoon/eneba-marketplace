@@ -70,16 +70,46 @@ function labelOf<Id extends string>(options: readonly { id: Id; label: MessageKe
   return option ? t(option.label) : id;
 }
 
+type PriceCheck =
+  | { ok: true; minCents: number | null; maxCents: number | null }
+  | { ok: false; error: 'store.priceInvalid' | 'store.priceOrder' };
+
+function parseOptionalPrice(raw: string): number | null | 'invalid' {
+  const trimmed = raw.trim();
+  if (trimmed === '') return null;
+  return eurosToCents(trimmed) ?? 'invalid';
+}
+
+function validatePriceRange(minRaw: string, maxRaw: string): PriceCheck {
+  const minCents = parseOptionalPrice(minRaw);
+  const maxCents = parseOptionalPrice(maxRaw);
+  if (minCents === 'invalid') return { ok: false, error: 'store.priceInvalid' };
+  if (maxCents === 'invalid') return { ok: false, error: 'store.priceInvalid' };
+  if (minCents === null) return { ok: true, minCents: null, maxCents };
+  if (maxCents === null) return { ok: true, minCents, maxCents: null };
+  if (minCents > maxCents) return { ok: false, error: 'store.priceOrder' };
+  return { ok: true, minCents, maxCents };
+}
+
 /** Text and price boxes: typed freely, applied on Enter or the Apply button. */
 function DraftFields({ filters, apply }: { filters: StoreFilters; apply: ApplyFilters }) {
   const [q, setQ] = useState(filters.q);
   const { t } = useI18n();
   const [min, setMin] = useState(filters.minCents === null ? '' : centsToEuroInput(filters.minCents));
   const [max, setMax] = useState(filters.maxCents === null ? '' : centsToEuroInput(filters.maxCents));
+  const [priceError, setPriceError] = useState<'store.priceInvalid' | 'store.priceOrder' | null>(null);
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    apply({ q: q.trim().slice(0, MAX_QUERY), minCents: eurosToCents(min), maxCents: eurosToCents(max) });
+    const check = validatePriceRange(min, max);
+    if (!check.ok) {
+      setPriceError(check.error);
+      return;
+    }
+    setPriceError(null);
+    apply({ q: q.trim().slice(0, MAX_QUERY), minCents: check.minCents, maxCents: check.maxCents });
   };
+
   return (
     <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13, fontWeight: 800 }}>
@@ -89,10 +119,37 @@ function DraftFields({ filters, apply }: { filters: StoreFilters; apply: ApplyFi
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <span style={{ fontSize: 13, fontWeight: 800 }}>{t('store.price')}</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <input aria-label={t('store.minPrice')} inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} placeholder={t('store.min')} style={{ ...inputStyle, width: 80 }} />
+          <input
+            aria-label={t('store.minPrice')}
+            aria-invalid={priceError ? true : undefined}
+            inputMode="decimal"
+            value={min}
+            onChange={(e) => {
+              setMin(e.target.value);
+              setPriceError(null);
+            }}
+            placeholder={t('store.min')}
+            style={{ ...inputStyle, width: 80, borderColor: priceError ? 'var(--color-danger)' : undefined }}
+          />
           <span>–</span>
-          <input aria-label={t('store.maxPrice')} inputMode="decimal" value={max} onChange={(e) => setMax(e.target.value)} placeholder={t('store.max')} style={{ ...inputStyle, width: 80 }} />
+          <input
+            aria-label={t('store.maxPrice')}
+            aria-invalid={priceError ? true : undefined}
+            inputMode="decimal"
+            value={max}
+            onChange={(e) => {
+              setMax(e.target.value);
+              setPriceError(null);
+            }}
+            placeholder={t('store.max')}
+            style={{ ...inputStyle, width: 80, borderColor: priceError ? 'var(--color-danger)' : undefined }}
+          />
         </div>
+        {priceError && (
+          <div role="alert" style={{ fontSize: 12, fontWeight: 700, lineHeight: '18px', color: 'var(--color-danger-bright)' }}>
+            {t(priceError)}
+          </div>
+        )}
       </div>
       <button type="submit" className="eneba-btn-outline eneba-btn-outline--full" style={{ height: 36, fontSize: 13 }}>
         {t('store.apply')}

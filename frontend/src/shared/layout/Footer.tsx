@@ -82,7 +82,7 @@ export function StoreFooterFull() {
                   fontWeight: 800,
                 }}
               >
-                <img src="/assets/0d979506.svg" alt="LT" style={{ width: 16, height: 12, borderRadius: 999, objectFit: 'cover' }} />
+                <img src="/assets/0d979506.svg" alt="" aria-hidden="true" style={{ width: 16, height: 12, borderRadius: 999, objectFit: 'cover' }} />
                 <span>{t('footer.locale', { language })}</span>
               </button>
             </div>

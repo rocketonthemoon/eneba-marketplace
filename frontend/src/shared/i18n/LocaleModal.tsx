@@ -36,7 +36,7 @@ function LocaleFields({
         {t('locale.region')}
         <div style={{ ...fieldBoxStyle, padding: '0 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <img src="/assets/0d979506.svg" alt={t('locale.lithuania')} style={{ width: 20, height: 14, borderRadius: 2, objectFit: 'cover' }} />
+            <img src="/assets/0d979506.svg" alt="" aria-hidden="true" style={{ width: 20, height: 14, borderRadius: 2, objectFit: 'cover' }} />
             <span>{t('locale.lithuania')}</span>
           </div>
           <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>▾</span>

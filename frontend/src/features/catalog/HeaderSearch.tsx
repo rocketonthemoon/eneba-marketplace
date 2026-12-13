@@ -171,7 +171,7 @@ export function HeaderSearch() {
             );
           })}
           <button type="submit" style={{ padding: '10px 14px', backgroundColor: 'var(--color-bg-section-alt)', border: 'none', color: 'var(--color-yellow)', fontSize: 12, fontWeight: 800, textAlign: 'center' }}>
-            See all results for “{trimmed}” →
+            {t('search.seeAll', { query: trimmed })}
           </button>
         </div>
       )}

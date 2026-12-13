@@ -96,6 +96,12 @@ export function CheckoutPage() {
                 )}
               </div>
             )}
+            {latest.status === 'loading' && (
+              <div className="eneba-panel" role="status" aria-live="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: '12px 16px' }}>
+                <div className="eneba-spinner eneba-spinner--sm" aria-hidden="true" />
+                <span style={{ fontSize: 13 }}>{t('cart.checking')}</span>
+              </div>
+            )}
             {latest.status === 'error' && (
               <div className="eneba-panel" role="alert" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                 <span style={{ fontSize: 13 }}>{t('cart.checkFailed')}</span>

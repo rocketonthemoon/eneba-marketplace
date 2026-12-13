@@ -54,7 +54,7 @@ export function CheckoutLayout({ step, children }: { step: 1 | 2 | 3; children: 
             className="eneba-desktop-only"
             style={{ alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, background: 'transparent', border: 'none', color: '#fff' }}
           >
-            <img src="/assets/0d979506.svg" alt="LT" style={{ width: 16, height: 12, borderRadius: 999 }} />
+            <img src="/assets/0d979506.svg" alt="" aria-hidden="true" style={{ width: 16, height: 12, borderRadius: 999 }} />
             <span>{t('header.localeShort', { language: t(lang === 'lt' ? 'language.lt' : 'language.en') })}</span>
           </button>
         </div>
