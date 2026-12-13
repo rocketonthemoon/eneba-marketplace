@@ -189,7 +189,20 @@ Paste this table, filled in, into the conversation. The next PRs use it.
 
 ---
 
-## Day-to-day deploys (until `deploy.yml`)
+## Turning on `deploy.yml` (roadmap PR 19b)
+
+[`deploy.yml`](../.github/workflows/deploy.yml) skips with a notice until these exist (GitHub → repository **Settings → Secrets and variables → Actions**):
+
+| Name | Kind | Where it comes from |
+|:--|:--|:--|
+| `RENDER_DEPLOY_HOOK_API` | Secret | `eneba-api` → Settings → **Deploy Hook** |
+| `RENDER_DEPLOY_HOOK_WEB` | Secret | `eneba-web` → Settings → **Deploy Hook** |
+| `API_PUBLIC_URL` | Variable | `https://eneba-api.onrender.com` (or the API's custom domain), used for the `/readyz` check |
+
+- A deploy hook URL is a credential: anyone who has it can start a deploy. Keep it only in GitHub secrets and the team password manager; if it leaks, regenerate it in Render.
+- Leave Render's **Auto-Deploy** off, so only green `main` deploys.
+
+## Day-to-day deploys (by hand, until `deploy.yml` is on)
 
 1. Merge to `main` and wait for CI to go green.
 2. `eneba-api` → **Manual Deploy** → **Deploy latest commit**. Watch the log for `migrations applied`, then check `/readyz`.
@@ -206,4 +219,4 @@ Paste this table, filled in, into the conversation. The next PRs use it.
 | Services sleep after ~15 min idle | First request after idle takes up to a minute | Real buyers → a paid instance (always on) |
 | No pre-deploy command | Migrations run at startup instead ([operations.md §2](./operations.md)) | Paid plan → move `api migrate` to the pre-deploy command |
 | Free Postgres deleted after 30 days | Data loss unless rebuilt from migrations + seed | Before real data → paid Postgres, plus the nightly backup ([operations.md §4](./operations.md)) |
-| Manual deploys | A human starts each deploy | Roadmap PR 19 → `deploy.yml` calls deploy hooks on green `main` |
+| Deploy hooks start a deploy of the newest commit, not a chosen one | `deploy.yml` checks `main` is still the green commit first; a push in the seconds between that check and the hook could still deploy an untested commit | More than one deploy a day → Render's API with an API key, which can deploy a given commit and report its status |

@@ -244,9 +244,10 @@ frontend/
 ├── security-headers.conf        # security headers (CSP, HSTS, nosniff, Referrer-Policy) matching api-conventions.md §9
 ├── package.json
 ├── vite.config.ts
+├── playwright.config.ts         # end-to-end test: Chromium, Vite on :5173 as webServer, global setup in e2e/
 ├── tsconfig.json
 ├── public/                      # fonts, static images served as-is
-├── e2e/                         # Playwright: login → browse → checkout → reveal (specs.md §8, Phase 4); DB via Testcontainers
+├── e2e/                         # Playwright: sign in → browse → checkout (mock) → reveal; global-setup.ts starts Postgres (Testcontainers), the API and the seed
 └── src/
     ├── main.tsx                 # Vite entry — renders <App />
     ├── deferred/                # out-of-MVP prototype pages, kept for later

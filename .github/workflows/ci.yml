@@ -125,6 +125,46 @@ jobs:
         working-directory: backend
         run: go run ./cmd/api migrate -dir ../db/migrations
 
+  # The buyer journey end to end in a real browser (ci.md §3): sign in →
+  # browse → checkout (mock payment) → reveal key. The test's global setup
+  # starts Postgres with Testcontainers and builds the API from source.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Type check the test
+        run: npm run e2e:typecheck
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Run the end-to-end test
+        run: npm run e2e
+      - name: Upload the trace and report (only on failure)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-report
+          path: |
+            frontend/test-results/
+            frontend/playwright-report/
+          retention-days: 7
+
   security:
     runs-on: ubuntu-latest
     timeout-minutes: 10

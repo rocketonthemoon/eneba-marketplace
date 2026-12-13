@@ -42,7 +42,7 @@ The PRs follow the four milestones in [scope.md](./scope.md#milestones).
 | 17 | Reveal + Account | Account backend | US-6.1–6.3 |
 | 17b | Reveal + Account | Genre filter (catalog, store, home tiles) | US-2.3 |
 | 18 | Reveal + Account | Frontend: orders, reveal, account, settings (18a orders and reveal, 18b account and settings, 18c language) | US-5.x, US-6.x |
-| 19 | Deploy | Deploy automation and Playwright end-to-end test | US-7.2 |
+| 19 | Deploy | Deploy automation and Playwright end-to-end test (19a code now, 19b live setup) | US-7.2 |
 | S | Stretch | Nightly backup | — |
 
 ### Order of work
@@ -358,11 +358,12 @@ Shipped as three PRs (user's choice), each with its own screenshots:
 |:--|:--|
 | **Goal** | Deploy only green `main`, and prove the full journey works |
 | **Main files** | `.github/workflows/deploy.yml`, `frontend/e2e/` |
-| **Covers** | US-7.2, [operations.md §3, §6](./operations.md) (deploy hooks, `/readyz` polling, uptime monitor, Sentry), [ci.md §3–4](./ci.md) (Playwright; Hadolint is already in PR 3) |
+| **Covers** | US-7.2, [operations.md §3, §6](./operations.md) (deploy hooks, `/readyz` polling, uptime monitor, alerts as log lines), [ci.md §3–4](./ci.md) (Playwright; Hadolint is already in PR 3) |
 | **Tests first** | Playwright: sign in → browse → checkout (mock) → reveal key, against Testcontainers Postgres |
 | **Depends on** | 18a, 18b, 18c |
-| **New dependencies** | `@playwright/test`, `testcontainers` (Node), Sentry SDKs — need approval in the PR plan |
-| **Done when** | `main` deploys through `deploy.yml` and the `e2e` CI job is green |
+| **New dependencies** | `@playwright/test`, `testcontainers` (Node), dev only (approved 2026-12-13). No Sentry: dropped on 2026-12-13 because it needs a subscription ([operations.md §6](./operations.md)) |
+| **Split (2026-12-13)** | **19a:** the e2e test, the `e2e` CI job and `deploy.yml`, which skips until its secrets exist. **19b:** once the user has set up Render, Google, Stripe and R2: the hook secrets, the runbook's live checks and the "Live services come last" table above |
+| **Done when** | 19a: the `e2e` CI job is green and `deploy.yml` skips cleanly. 19b: `main` deploys through `deploy.yml` |
 
 ### Stretch — Nightly backup
 

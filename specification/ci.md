@@ -24,8 +24,8 @@ For this project the stakes are concrete:
 
 | Phase | What | Trigger to add it |
 |:--|:--|:--|
-| **Now** | Build, lint, type check, Go tests with race detector (integration tests via Testcontainers), migrations, secret scan, dependency vulnerability scans (incl. Trivy), container build + Trivy image scan, CodeQL, Dependabot, branch protection | Immediately — all of these work on the code that exists today |
-| **When code exists** | Vitest, `sqlc diff`, Playwright smoke test | The first test / `sqlc.yaml` / runnable checkout flow |
+| **Now** | Build, lint, type check, Go tests with race detector (integration tests via Testcontainers), Playwright end-to-end test, migrations, secret scan, dependency vulnerability scans (incl. Trivy), container build + Trivy image scan, CodeQL, Dependabot, branch protection | Immediately — all of these work on the code that exists today |
+| **When code exists** | Vitest, `sqlc diff` (the Playwright test is done, PR 19a) | The first frontend unit test / the first `sqlc.yaml` |
 | **Later (scale)** | Deploy and backup workflows, path filters, coverage, merge queue | Deploy secrets exist, CI gets slow, or team grows |
 
 ```mermaid
@@ -35,12 +35,14 @@ flowchart LR
     pr --> mig[migrations job]
     pr --> sec[security job]
     pr --> ctr[container job]
+    pr --> e2e[e2e job]
     pr --> cql[CodeQL workflow]
     fe --> gate{All green?}
     be --> gate
     mig --> gate
     sec --> gate
     ctr --> gate
+    e2e --> gate
     cql --> gate
     gate -- Yes --> merge([Merge allowed])
     gate -- No --> block([Merge blocked<br/>branch protection])
@@ -215,7 +217,7 @@ Each of these is wired in by the PR that creates its trigger.
 |:--|:--|:--|:--|
 | **Vitest** (`npm test`) | First frontend unit test | Hooks and components (e.g. optimistic wishlist, cart merge) | `frontend` |
 | **`sqlc diff`** | First `backend/sqlc.yaml` | Generated Go code matches each feature's `queries.sql` — no hand edits, no stale code | `backend` |
-| **Playwright smoke test** | Backend has the mock payment adapter + seed data | Login → browse → checkout → key reveal end to end (specs.md §7, §8). Database via Testcontainers (§2.3) | new `e2e` job; upload traces only on failure |
+| ~~**Playwright smoke test**~~ | Backend has the mock payment adapter + seed data | **Done in roadmap PR 19a** — `frontend/e2e/`: sign-in start → signed in → browse → checkout (mock) → key reveal. Global setup starts Postgres with Testcontainers (§2.3), runs `api migrate` and the seed, and builds the API from source; Playwright starts Vite. Google's half of sign-in runs server to server, so the test checks the redirect to Google and then uses a session row like the one the callback creates | `e2e` job; uploads the trace and report only on failure |
 | ~~**Hadolint**~~ | First Dockerfile | **Done in roadmap PR 3** — now part of the `container` job (§2.6) | `container` |
 
 ---
@@ -224,7 +226,7 @@ Each of these is wired in by the PR that creates its trigger.
 
 | Add | Trigger | Notes |
 |:--|:--|:--|
-| **`deploy.yml`** | Render deploy hook URLs stored as GitHub secrets | Runs on green `main` only; calls the frontend and backend deploy hooks (specs.md §7) |
+| **`deploy.yml`** | **Written in roadmap PR 19a**; active once the Render deploy hook URLs are GitHub secrets (19b) | Runs after `CI` succeeds for a push to `main`; skips if `main` has moved on; calls the API hook, waits for `/readyz` = 200, then the static-site hook ([operations.md §3](./operations.md)). Skips with a notice until its secrets exist |
 | **`backup.yml`** | R2 credentials + `DATABASE_URL` stored as secrets | Nightly `pg_dump \| gzip` → R2 `backups/pg-YYYY-MM-DD.sql.gz` (specs.md §7). Stretch goal in [scope.md](./scope.md) |
 | **Path filters** | CI takes more than ~5 minutes | Run only the `frontend` or `backend` job when only that side changed |
 | **Coverage report** | Team agrees on a coverage target | Upload `go test -coverprofile` / Vitest coverage as an artifact or PR comment |
@@ -242,6 +244,7 @@ Some checks need Claude and can't run in GitHub Actions; some are too slow or ne
 | Go race + integration tests | ✅ needs Docker running (Testcontainers) | ✅ always |
 | CodeQL | — | ✅ |
 | Migrations on fresh DB | — | ✅ |
+| Playwright end-to-end test | ✅ `npm run e2e` in `frontend/` (needs Docker and Go) | ✅ `e2e` job |
 | Gitleaks | ✅ | ✅ |
 | Dependency vulnerabilities | Trivy `fs` | Trivy `fs` + `govulncheck` + `npm audit` |
 | Container image scan | Trivy `image` (when a Dockerfile exists) | ✅ `container` job |
