@@ -66,6 +66,14 @@ flowchart LR
     <li><strong>Spec compliance:</strong> one stale line in US-7.3, fixed in this PR.</li>
     <li><strong>Not run locally:</strong> golangci-lint, gitleaks and trivy (not installed). CI runs them.</li>
   </ul>
+
+  <h2>Push 2: seed scripts</h2>
+  <p>Running the seed meant setting ten variables by hand. Two scripts now read them from <code>.env.prod</code> (or <code>.env</code> for a local database) and run it.</p>
+  <ul>
+    <li><code>scripts/seed.sh [--env-file FILE] [--yes]</code> for Bash, <code>scripts\seed.ps1 [-EnvFile FILE] [-Yes]</code> for PowerShell.</li>
+    <li>Only the seed's variables are read. A value already set in the terminal wins over the file.</li>
+    <li>Before seeding, they show the environment, database host and bucket (no secrets) and ask <code>Seed this database? [y/N]</code>.</li>
+  </ul>
 </main>
 <script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
 </body>

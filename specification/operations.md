@@ -115,6 +115,21 @@ The MVP holds only seed and test data, so nothing real is lost — but the date 
 | 4. Re-seed | `go run ./cmd/seed` with the **same** `KEY_ENCRYPTION_SECRET` from the password manager. The seed also adds a buyer that can't sign in and one completed mock order holding the sold test keys; remove both before real buyers |
 | 5. Check | `/readyz` is 200, the catalog loads, a test checkout works |
 
+### Running the seed
+
+**Why a script:** the seed needs ten variables (table in section 1), and typing them by hand is easy to get wrong. Two scripts read them from an env file and run `go run ./cmd/seed` in `backend/`:
+
+```text
+scripts/seed.sh   [--env-file .env] [--yes]   # macOS, Linux, Git Bash
+scripts\seed.ps1  [-EnvFile .env] [-Yes]      # Windows PowerShell
+```
+
+- **Default file:** `.env.prod` in the repo root, the production values. Pass `.env` for a local database. Both are git-ignored; never commit them.
+- **Only the seed's variables** are read. The file is parsed, never run as a script.
+- **The shell wins:** a variable already set in the terminal is not replaced by the file.
+- **Confirms first:** it prints `APP_ENV`, the database host and the R2 bucket (no passwords or secrets) and asks `Seed this database? [y/N]`. `--yes` / `-Yes` skips the question.
+- **Same secrets as the API:** for production, the `KEY_*` values must match the Render `eneba-api` service, or the keys it seeds can't be decrypted.
+
 **Before real buyers:** backups become **required**, along with a paid Postgres plan.
 
 ---

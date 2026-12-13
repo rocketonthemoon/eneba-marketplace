@@ -43,6 +43,7 @@ eneba-marketplace/
 ├── specification/        # Source of truth: specs, user stories, ER
 │   └── UML/              # Activity + sequence diagrams derived from the specs
 ├── changelogs/           # index.html + one pr-<number>.html page per pull request
+├── scripts/              # seed.sh + seed.ps1: run cmd/seed with values from .env.prod (operations.md §4)
 ├── .claude/
 │   └── skills/           # Claude Code skills, vendored and pinned (see skills.md)
 ├── .github/
