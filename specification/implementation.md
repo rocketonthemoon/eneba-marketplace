@@ -89,14 +89,14 @@ flowchart LR
 
 **Why:** building features doesn't need the real Render, Google or Stripe accounts, and setting them up once, at the end, is less work than keeping them in step with every PR.
 
-| Live service | Until it is set up | When it is set up (with PR 19) |
+| Live service | Until it is set up | When it is set up (with PR 19b) |
 |:--|:--|:--|
 | Render (PR 3's runbook) | `TRUSTED_PROXY_HOPS` stays configurable, Postgres stays at 19 in CI, compose and `dbtest`, and the temporary `/api/diag/*` endpoints stay | Run the runbook's checks; set the measured hops; pin Postgres to Render's major; remove `/api/diag/*` |
 | Google OAuth (PR 6) | Tests use a fake Google server (`httptest`) | Create the OAuth app; set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OAUTH_CALLBACK_URL` |
 | Stripe (PR 11) | Tests use a fake Stripe server and locally signed webhooks; local runs use `PAYMENT_PROVIDER=mock` | Create the account; set the keys and the webhook secret |
-| Cloudflare R2 (PR 5) | Tests use a fake R2 server; local seeds without `R2_*` skip the covers | Create the bucket and an API token limited to it; set the `R2_*` variables. Also set `R2_PUBLIC_BASE_URL` to the bucket's public URL and add it to the CSP `img-src` (the API has required it since PR 7; until PR 19 any absolute URL lets it start); run the seed against production |
+| Cloudflare R2 (PR 5) | Tests use a fake R2 server; local seeds without `R2_*` skip the covers | Create the bucket and an API token limited to it; set the `R2_*` variables. Also set `R2_PUBLIC_BASE_URL` to the bucket's public URL and add it to the CSP `img-src` (the API has required it since PR 7; until PR 19b any absolute URL lets it start); run the seed against production |
 
-PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result) are built and tested now; the live check is done with PR 19.
+PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result) are built and tested now; the live check is done with PR 19b.
 
 ---
 
@@ -148,7 +148,7 @@ PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result
 | **Main files** | Render config (static site + web service + Postgres), `backend/Dockerfile` or Render native build, SPA shell |
 | **Covers** | [operations.md §3](./operations.md): auto-deploy off, health check on `/healthz`, the migrate step at startup (`api` runs it before serving), the two static-site rewrites and headers; [api-conventions.md §3](./api-conventions.md) same-origin cookies |
 | **Checks on the live stack** | A test endpoint's `Set-Cookie` reaches the browser through the `/api/*` rewrite and comes back; the measured `X-Forwarded-For` chain sets `TRUSTED_PROXY_HOPS`; the Postgres major Render offers is pinned in CI, `compose.yaml` and `dbtest` ([ci.md](./ci.md), open decision 1). Steps: [deploy-runbook.md](./deploy-runbook.md) |
-| **Temporary endpoints** | `GET /api/diag/cookie` and `GET /api/diag/forwarded` (`internal/platform/diag`) exist only for these checks. They echo only the caller's own request. They stay until the runbook's checks are run, with PR 19 (see "Live services come last") |
+| **Temporary endpoints** | `GET /api/diag/cookie` and `GET /api/diag/forwarded` (`internal/platform/diag`) exist only for these checks. They echo only the caller's own request. They stay until the runbook's checks are run, with PR 19b (see "Live services come last") |
 | **Depends on** | 2 |
 | **Done when** | The deployed SPA shell loads, `/healthz` and `/readyz` are green, and the cookie check passes — or the custom domain is promoted to an MVP requirement |
 
@@ -160,7 +160,7 @@ PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result
 | **Main files** | `backend/internal/platform/httpserver` (middleware) |
 | **Covers** | US-7.5, edge case 8.5, [api-conventions.md §5](./api-conventions.md) (limits table and client-IP rule) |
 | **Tests first** | 61st request in a minute from one IP → `429 RATE_LIMITED` with `Retry-After`; a forged leftmost `X-Forwarded-For` entry doesn't change the bucket; per-user limiter ready for checkout and reveal (mounted in PRs 12 and 16); webhook and health routes are never limited |
-| **Depends on** | 3 (merge order; the hops are measured later, with PR 19) |
+| **Depends on** | 3 (merge order; the hops are measured later, with PR 19b) |
 | **Done when** | Middleware is mounted on all `/api` routes |
 
 ### PR 5 — Keyvault and seed CLI
@@ -188,7 +188,7 @@ PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result
 | **Main files** | `backend/internal/auth` |
 | **Covers** | US-1.1–1.3; edge cases 1.1, 1.2, 1.5, 1.6; [api-conventions.md §3–4](./api-conventions.md) (PKCE, nonce, `email_verified`, no merging by email, `__Host-session`, 90-day cap, fresh session per sign-in, safe return path) |
 | **Tests first** | Callback creates the user and session; state mismatch is rejected; unverified email is rejected; a new Google id with an existing email is refused; expired, over-90-day, version-bumped or banned sessions → 401; logout deletes the session; `return_to=//evil.example` falls back to `/` |
-| **Depends on** | 3 (merge order; built against a fake Google, and the real callback URL and cookie check come with PR 19) |
+| **Depends on** | 3 (merge order; built against a fake Google, and the real callback URL and cookie check come with PR 19b) |
 | **New dependencies** | `golang.org/x/oauth2` (replaces `goth`, decision of 2026-12-12: `goth` can't do PKCE, the nonce or the `email_verified` check that §4 requires) |
 | **Done when** | `/api/auth/google`, the callback, `/api/auth/me` and logout work locally and on Render |
 
@@ -378,4 +378,4 @@ Shipped as three PRs (user's choice), each with its own screenshots:
 | PRs are mostly sequential | One or two developers; the graph above still allows some parallel work | With a bigger team, split by milestone and build frontend and backend PRs in parallel against [api-contracts.md](./api-contracts.md) |
 | Frontend has no test runner | Adding Vitest is a new dependency ([CLAUDE.md](../CLAUDE.md)); logic stays in small pure functions | Propose Vitest in PR 9 or 10 if frontend logic grows |
 | Stripe Test only | The MVP never takes real money | Before launch, revisit [Payment-provider.md](./Payment-provider.md) |
-| One plan for the MVP only | Deferred features (merchants, admin, GDPR erasure) are designed but not scheduled | After PR 19, write a second plan for the post-MVP phase ([specs.md §8](./specs.md)) |
+| One plan for the MVP only | Deferred features (merchants, admin, GDPR erasure) are designed but not scheduled | After PR 19b, write a second plan for the post-MVP phase ([specs.md §8](./specs.md)) |

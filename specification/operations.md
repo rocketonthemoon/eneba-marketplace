@@ -83,7 +83,7 @@ The migration step is a small subcommand of the backend binary (`api migrate`) t
 - `main` is always deployable. Render deploys the frontend (static site) and backend (web service) from it.
 - **Render auto-deploy is off.** Otherwise Render would deploy every push to `main` before CI is green. Deploys are started by [`deploy.yml`](../.github/workflows/deploy.yml) (or by hand from the dashboard until its secrets exist, [deploy-runbook.md](./deploy-runbook.md)):
   1. It runs only after the `CI` workflow succeeds for a push to `main`, one deploy at a time.
-  2. A deploy hook deploys the newest commit on `main`, so it first checks that `main` is still the green commit. If not, it skips: the newer commit's own CI run deploys it.
+  2. A deploy hook deploys the newest commit on `main`, so before each hook it checks that `main` is still the green commit. If not, it skips: the newer commit's own CI run deploys it.
   3. It calls the API's hook, waits 90 s, then polls `/readyz` for up to 10 minutes and fails loudly if it never returns 200. Then it calls the static site's hook.
   - **Limit:** Render keeps the old instance serving until the new one is healthy, so a 200 from `/readyz` shows the service is up, not which commit answered. **Upgrade path:** read the deploy's status from Render's API (needs a Render API key as a secret), or have `/healthz` report the commit.
 - Order on each backend deploy (free plan): **build → start → `api` runs the migrate step before it listens (section 2) → `/readyz` returns 200** → traffic switches.
@@ -131,7 +131,7 @@ The MVP holds only seed and test data, so nothing real is lost — but the date 
 
 ## 6. Monitoring and alerts
 
-**Why:** on the free tier nobody watches a dashboard, and some failures cost money (`NEEDS_FULFILLMENT`, a payment for an unknown order). They must reach a person, not just a log line.
+**Why:** on the free tier nobody watches a dashboard, and some failures cost money (`NEEDS_FULFILLMENT`, a payment for an unknown order). They are logged with `"alert": true` and their facts are kept in the database, so they can always be found; telling a person in real time waits for an error tracker (see Alerts below).
 
 ### Logs
 

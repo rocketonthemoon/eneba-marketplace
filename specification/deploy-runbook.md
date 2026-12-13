@@ -142,13 +142,13 @@ curl -s https://eneba-web.onrender.com/api/diag/forwarded
 curl -s -H 'X-Forwarded-For: 198.51.100.1' https://eneba-api.onrender.com/api/diag/forwarded
 ```
 
-**Why the second one matters:** if calling the API directly gives a *smaller* count, a client could skip the static site and have the fake entry treated as their IP, which would let them dodge the rate limiter (handled with PR 19, see "What happens next").
+**Why the second one matters:** if calling the API directly gives a *smaller* count, a client could skip the static site and have the fake entry treated as their IP, which would let them dodge the rate limiter (handled with PR 19b, see "What happens next").
 
 Then set the measured value: `eneba-api` → Environment → `TRUSTED_PROXY_HOPS` → Save (Render redeploys).
 
 ### Check 3 — The Postgres version
 
-`eneba-db` → **Info** shows the PostgreSQL version. Write down the **major** number (e.g. `17`). CI, `compose.yaml` and `dbtest` use 19 today and are pinned to Render's major with PR 19 ([ci.md, open decision 1](./ci.md)).
+`eneba-db` → **Info** shows the PostgreSQL version. Write down the **major** number (e.g. `17`). CI, `compose.yaml` and `dbtest` use 19 today and are pinned to Render's major with PR 19b ([ci.md, open decision 1](./ci.md)).
 
 ### Check 4 — Response headers
 
@@ -184,14 +184,14 @@ Paste this table, filled in, into the conversation. The next PRs use it.
 
 | PR | Uses |
 |:--|:--|
-| The deploy work with roadmap PR 19 (live services come last, [implementation.md](./implementation.md)) | Sets the measured `TRUSTED_PROXY_HOPS`; handles the direct-call finding in the rate limiter; pins CI, `compose.yaml` and `dbtest` to the Postgres major; removes `/api/diag/*` |
+| The deploy work with roadmap PR 19b (live services come last, [implementation.md](./implementation.md)) | Sets the measured `TRUSTED_PROXY_HOPS`; handles the direct-call finding in the rate limiter; pins CI, `compose.yaml` and `dbtest` to the Postgres major; removes `/api/diag/*` |
 | Auth (roadmap PR 6, already built against a fake Google) | The cookie result; if it failed, the custom domain becomes a requirement |
 
 ---
 
 ## Turning on `deploy.yml` (roadmap PR 19b)
 
-[`deploy.yml`](../.github/workflows/deploy.yml) skips with a notice until these exist (GitHub → repository **Settings → Secrets and variables → Actions**):
+[`deploy.yml`](../.github/workflows/deploy.yml) skips with a notice until these exist. Create a GitHub environment first: repository **Settings → Environments → New environment** `production`, with **Deployment branches** limited to `main`. Then add, in that environment:
 
 | Name | Kind | Where it comes from |
 |:--|:--|:--|
@@ -199,7 +199,7 @@ Paste this table, filled in, into the conversation. The next PRs use it.
 | `RENDER_DEPLOY_HOOK_WEB` | Secret | `eneba-web` → Settings → **Deploy Hook** |
 | `API_PUBLIC_URL` | Variable | `https://eneba-api.onrender.com` (or the API's custom domain), used for the `/readyz` check |
 
-- A deploy hook URL is a credential: anyone who has it can start a deploy. Keep it only in GitHub secrets and the team password manager; if it leaks, regenerate it in Render.
+- A deploy hook URL is a credential: anyone who has it can start a deploy. Keep it only in the `production` environment's secrets (so only the deploy job on `main` can read it) and the team password manager; if it leaks, regenerate it in Render.
 - Leave Render's **Auto-Deploy** off, so only green `main` deploys.
 
 ## Day-to-day deploys (by hand, until `deploy.yml` is on)
@@ -219,4 +219,4 @@ Paste this table, filled in, into the conversation. The next PRs use it.
 | Services sleep after ~15 min idle | First request after idle takes up to a minute | Real buyers → a paid instance (always on) |
 | No pre-deploy command | Migrations run at startup instead ([operations.md §2](./operations.md)) | Paid plan → move `api migrate` to the pre-deploy command |
 | Free Postgres deleted after 30 days | Data loss unless rebuilt from migrations + seed | Before real data → paid Postgres, plus the nightly backup ([operations.md §4](./operations.md)) |
-| Deploy hooks start a deploy of the newest commit, not a chosen one | `deploy.yml` checks `main` is still the green commit first; a push in the seconds between that check and the hook could still deploy an untested commit | More than one deploy a day → Render's API with an API key, which can deploy a given commit and report its status |
+| Deploy hooks start a deploy of the newest commit, not a chosen one | `deploy.yml` checks `main` is still the green commit right before each hook; a push in the seconds between that check and the hook could still deploy an untested commit | More than one deploy a day → Render's API with an API key, which can deploy a given commit and report its status |

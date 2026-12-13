@@ -94,7 +94,7 @@ backend/
         │   └── dbtest/          # test helper: Testcontainers Postgres, one migrated DB per test
         ├── httpserver/          # router, Origin (CSRF) check, rate limit, request ID, error-code responses
         ├── health/              # /healthz, /readyz
-        ├── diag/                # TEMPORARY (roadmap PR 3 → removed after the live Render checks, with PR 19): live-stack cookie and X-Forwarded-For checks
+        ├── diag/                # TEMPORARY (roadmap PR 3 → removed after the live Render checks, with PR 19b): live-stack cookie and X-Forwarded-For checks
         └── storage/             # Cloudflare R2 client (covers for the seed CLI)
 ```
 

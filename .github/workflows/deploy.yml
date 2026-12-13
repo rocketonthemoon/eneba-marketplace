@@ -2,7 +2,8 @@
 # Runs only after the CI workflow succeeds for a push to main. Render's own
 # auto-deploy stays off, so nothing reaches production without green CI.
 #
-# Needs (repository Settings → Secrets and variables → Actions):
+# Needs, in the "production" environment (Settings → Environments → production,
+# deployment branches limited to main):
 #   secret   RENDER_DEPLOY_HOOK_API   deploy hook URL of eneba-api
 #   secret   RENDER_DEPLOY_HOOK_WEB   deploy hook URL of eneba-web
 #   variable API_PUBLIC_URL           https://<eneba-api host>, for the /readyz check
@@ -28,6 +29,7 @@ jobs:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    environment: production
     env:
       API_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_API }}
       WEB_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_WEB }}
@@ -56,7 +58,7 @@ jobs:
       - name: Deploy only if main is still the green commit
         id: fresh
         if: steps.setup.outputs.go == 'true'
-        run: |
+        run: &fresh |
           head="$(gh api "repos/$REPO/commits/main" --jq .sha)"
           if [ "$head" != "$GREEN_SHA" ]; then
             echo "::notice::Deploy skipped: main is now $head, newer than the green $GREEN_SHA; its own CI run deploys it."
@@ -87,6 +89,13 @@ jobs:
           echo "::error::/readyz did not return 200 within 10 minutes of the API deploy. Check eneba-api's logs on Render; roll back from the dashboard if needed (deploy-runbook.md)."
           exit 1
 
-      - name: Deploy the static site
+      # Checked again: the /readyz wait takes minutes, and the site's hook would
+      # deploy whatever is newest on main by then.
+      - name: Check again that main is still the green commit
+        id: fresh_web
         if: steps.fresh.outputs.go == 'true'
+        run: *fresh
+
+      - name: Deploy the static site
+        if: steps.fresh_web.outputs.go == 'true'
         run: curl --fail --silent --show-error --max-time 30 -X POST "$WEB_HOOK" -o /dev/null
