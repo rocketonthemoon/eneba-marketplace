@@ -7,8 +7,9 @@
 // "Pay now" is a new purchase.
 
 import type { CartLine } from '@/shared/cart/cart';
+import { CHECKOUT_IDEMPOTENCY_STORAGE_KEY } from '@/shared/session/session';
 
-const STORAGE_KEY = 'eneba_checkout_key_v1';
+const STORAGE_KEY = CHECKOUT_IDEMPOTENCY_STORAGE_KEY;
 
 /** The part of the cart the server hashes: product, quantity, shown price. */
 export function cartSignature(lines: readonly CartLine[]): string {

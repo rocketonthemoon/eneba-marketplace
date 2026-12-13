@@ -28,5 +28,7 @@ export function AddLang() {
   const { preferred } = useI18n();
   if (state.status === 'loading') return <PageSkeleton />;
   const lang = state.status === 'signedIn' && isLang(state.user.language) ? state.user.language : preferred;
-  return <Navigate to={withLang(location.pathname + location.search + location.hash, lang)} replace />;
+  const raw = location.pathname + location.search + location.hash;
+  const safePath = /^[a-z][a-z0-9+.-]*:/i.test(raw) || /^\/[\\/]/.test(raw) ? '/' : raw;
+  return <Navigate to={withLang(safePath, lang)} replace />;
 }

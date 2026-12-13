@@ -13,7 +13,7 @@ export interface CheckoutAnswer {
  * POST /api/orders/checkout. Retried automatically with the same key
  * (api-conventions.md §7): the server returns the same order for it.
  */
-export function startCheckout(lines: readonly CartLine[], idempotencyKey: string): Promise<CheckoutAnswer> {
+export function startCheckout(lines: readonly CartLine[], idempotencyKey: string, signal?: AbortSignal): Promise<CheckoutAnswer> {
   return apiRequest<CheckoutAnswer>('/orders/checkout', {
     method: 'POST',
     headers: { 'Idempotency-Key': idempotencyKey },
@@ -22,6 +22,7 @@ export function startCheckout(lines: readonly CartLine[], idempotencyKey: string
       waiverAccepted: true,
     },
     retry: true,
+    signal,
   });
 }
 

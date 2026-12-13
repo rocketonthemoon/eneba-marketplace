@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from '@/shared/i18n/router';
 import { StatusBadge, statusesOf, totalCents, useCartEditor, useLatest } from '@/features/cart';
+import type { CartLine } from '@/shared/cart/cart';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useI18n } from '@/shared/i18n/i18n';
 import { CheckoutLayout } from '@/shared/layout/CheckoutLayout';
@@ -9,6 +10,20 @@ import { startCheckout } from './api';
 import { cartSignature, forgetKey, keyFor } from './idempotency';
 import { rememberPendingOrder } from './pendingOrder';
 import { failureOutcome, GENERIC_FAILURE, needsNewKey, safeCheckoutUrl, type Outcome } from './outcome';
+
+function requestCheckoutOutcome(lines: readonly CartLine[], signal: AbortSignal, onDone: (outcome: Outcome) => void): void {
+  startCheckout(lines, keyFor(cartSignature(lines)), signal)
+    .then((answer) => {
+      if (signal.aborted) return;
+      const url = safeCheckoutUrl(answer.checkoutUrl);
+      onDone(url ? { kind: 'redirect', url, orderId: answer.orderId } : { kind: 'message', key: GENERIC_FAILURE });
+    })
+    .catch((err: unknown) => {
+      if (signal.aborted) return;
+      if (needsNewKey(err)) forgetKey();
+      onDone(failureOutcome(err));
+    });
+}
 
 type Notice = { key: MessageKey; link?: 'orders' } | null;
 
@@ -26,6 +41,10 @@ export function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const [short, setShort] = useState<ReadonlyMap<string, number>>(new Map());
+  const submittingRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   if (lines.length === 0 && !submitting) return <Navigate to="/cart" replace />;
 
@@ -62,23 +81,20 @@ export function CheckoutPage() {
         setNotice({ key: outcome.key, link: outcome.link });
         break;
     }
+    submittingRef.current = false;
     setSubmitting(false);
   };
 
   const pay = () => {
-    if (submitting || !waiver || blocked) return;
+    if (submittingRef.current || submitting) return;
+    if (!waiver || blocked) return;
+    submittingRef.current = true;
+    const controller = new AbortController();
+    abortRef.current = controller;
     setSubmitting(true); // edge case 5.2: one click, one order
     setNotice(null);
     setShort(new Map());
-    startCheckout(lines, keyFor(cartSignature(lines)))
-      .then((answer) => {
-        const url = safeCheckoutUrl(answer.checkoutUrl);
-        apply(url ? { kind: 'redirect', url, orderId: answer.orderId } : { kind: 'message', key: GENERIC_FAILURE });
-      })
-      .catch((err: unknown) => {
-        if (needsNewKey(err)) forgetKey();
-        apply(failureOutcome(err));
-      });
+    requestCheckoutOutcome(lines, controller.signal, apply);
   };
 
   return (

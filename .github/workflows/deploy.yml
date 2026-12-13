@@ -50,6 +50,14 @@ jobs:
             https://*) ;;
             *) echo "::error::API_PUBLIC_URL must start with https://"; exit 1 ;;
           esac
+          case "$API_HOOK" in
+            https://*) ;;
+            *) echo "::error::RENDER_DEPLOY_HOOK_API must start with https://"; exit 1 ;;
+          esac
+          case "$WEB_HOOK" in
+            https://*) ;;
+            *) echo "::error::RENDER_DEPLOY_HOOK_WEB must start with https://"; exit 1 ;;
+          esac
           echo "go=true" >> "$GITHUB_OUTPUT"
 
       # A deploy hook deploys the newest commit on main. If main has moved on

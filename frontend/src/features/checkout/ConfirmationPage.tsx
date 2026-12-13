@@ -36,6 +36,7 @@ export function ConfirmationPage() {
   const { t } = useI18n();
 
   useEffect(() => {
+    cleared.current = false;
     const controller = new AbortController();
     const started = Date.now();
     let timer: number | undefined;

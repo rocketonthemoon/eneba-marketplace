@@ -18,7 +18,7 @@ interface LibraryEntry {
 type LibraryState =
   | { kind: 'loading' }
   | { kind: 'error' }
-  | { kind: 'ready'; entries: LibraryEntry[]; nextCursor: string | null; hasMore: boolean };
+  | { kind: 'ready'; entries: LibraryEntry[]; nextCursor: string | null; hasMore: boolean; more: 'idle' | 'loading' | 'error' };
 
 const muted = { fontSize: 12, fontWeight: 600, lineHeight: '18px', color: 'var(--color-portal-muted)' } as const;
 const outlineButton = {
@@ -73,12 +73,10 @@ function LibraryCardList({ entries }: { entries: LibraryEntry[] }) {
 
 function KeysLibraryBody({
   state,
-  loadingMore,
   onRetry,
   onLoadMore,
 }: {
   state: LibraryState;
-  loadingMore: boolean;
   onRetry: () => void;
   onLoadMore: () => void;
 }) {
@@ -101,7 +99,7 @@ function KeysLibraryBody({
     );
   }
 
-  if (state.entries.length === 0) {
+  if (state.entries.length === 0 && !state.hasMore) {
     return (
       <div className="eneba-portal-card" style={{ padding: 28, textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center' }}>
         <h2 style={{ fontSize: 16, fontWeight: 800, color: 'var(--color-portal-text)', margin: 0 }}>{t('keys.empty')}</h2>
@@ -118,11 +116,14 @@ function KeysLibraryBody({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <LibraryCardList entries={state.entries} />
+      {state.entries.length > 0 && <LibraryCardList entries={state.entries} />}
       {state.hasMore && (
-        <button type="button" style={{ ...outlineButton, alignSelf: 'center' }} disabled={loadingMore} onClick={onLoadMore}>
-          {t(loadingMore ? 'common.loading' : 'orders.loadMore')}
-        </button>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+          <button type="button" style={outlineButton} disabled={state.more === 'loading'} onClick={onLoadMore}>
+            {t(state.more === 'loading' ? 'common.loading' : 'orders.loadMore')}
+          </button>
+          {state.more === 'error' && <span role="alert" style={muted}>{t('orders.loadMoreFailed')}</span>}
+        </div>
       )}
     </div>
   );
@@ -133,13 +134,12 @@ export function KeysLibraryPage() {
   const { t } = useI18n();
   const [state, setState] = useState<LibraryState>({ kind: 'loading' });
   const [reload, setReload] = useState(0);
-  const [loadingMore, setLoadingMore] = useState(false);
   const moreController = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     fetchLibraryPage(null, controller.signal).then(
-      (res) => setState({ kind: 'ready', ...res }),
+      (res) => setState({ kind: 'ready', ...res, more: 'idle' }),
       () => {
         if (!controller.signal.aborted) setState({ kind: 'error' });
       },
@@ -151,28 +151,33 @@ export function KeysLibraryPage() {
   }, [reload]);
 
   const retry = () => {
+    moreController.current?.abort();
     setState({ kind: 'loading' });
     setReload((n) => n + 1);
   };
 
   const loadMore = () => {
-    if (loadingMore || state.kind !== 'ready') return;
+    if (state.kind !== 'ready' || state.more === 'loading') return;
     if (!state.nextCursor) return;
+    moreController.current?.abort();
     const controller = new AbortController();
     moreController.current = controller;
-    setLoadingMore(true);
-    fetchLibraryPage(state.nextCursor, controller.signal)
-      .then((res) => {
+    setState({ ...state, more: 'loading' });
+    fetchLibraryPage(state.nextCursor, controller.signal).then(
+      (res) => {
+        if (controller.signal.aborted) return;
         setState((prev) =>
           prev.kind === 'ready'
-            ? { kind: 'ready', entries: [...prev.entries, ...res.entries], nextCursor: res.nextCursor, hasMore: res.hasMore }
+            ? { kind: 'ready', entries: [...prev.entries, ...res.entries], nextCursor: res.nextCursor, hasMore: res.hasMore, more: 'idle' }
             : prev,
         );
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!controller.signal.aborted) setLoadingMore(false);
-      });
+      },
+      () => {
+        if (!controller.signal.aborted) {
+          setState((prev) => (prev.kind === 'ready' ? { ...prev, more: 'error' } : prev));
+        }
+      },
+    );
   };
 
   return (
@@ -181,7 +186,7 @@ export function KeysLibraryPage() {
         <h1 style={{ fontSize: 20, fontWeight: 800, color: 'var(--color-portal-text)', margin: 0 }}>{t('portal.keys')}</h1>
         <div style={muted}>{t('keys.hint')}</div>
       </div>
-      <KeysLibraryBody state={state} loadingMore={loadingMore} onRetry={retry} onLoadMore={loadMore} />
+      <KeysLibraryBody state={state} onRetry={retry} onLoadMore={loadMore} />
     </PortalLayout>
   );
 }

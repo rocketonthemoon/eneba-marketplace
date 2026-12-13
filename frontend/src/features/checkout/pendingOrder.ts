@@ -4,7 +4,9 @@
 // paid for here. Opening an older order's confirmation URL later (a bookmark,
 // the history) must not wipe a newer cart.
 
-const STORAGE_KEY = 'eneba_checkout_order_v1';
+import { PENDING_ORDER_STORAGE_KEY } from '@/shared/session/session';
+
+const STORAGE_KEY = PENDING_ORDER_STORAGE_KEY;
 
 /** Remember the order before leaving for the payment page. */
 export function rememberPendingOrder(orderId: string): void {

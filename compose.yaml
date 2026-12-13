@@ -43,6 +43,10 @@ services:
         condition: service_healthy
     expose:
       - "8080" # internal-only; browser reaches /api/* through the frontend proxy
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     environment:
       APP_ENV: ${APP_ENV:-dev}
       DATABASE_URL: postgres://${POSTGRES_USER:-eneba}:${POSTGRES_PASSWORD:-eneba}@postgres:5432/${POSTGRES_DB:-eneba}?sslmode=disable
@@ -75,6 +79,10 @@ services:
       - backend
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-5173}:8080"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   pgdata:

@@ -26,7 +26,7 @@ export function stripLang(path: string): string {
  * an app path (another site, "//host") is returned untouched.
  */
 export function withLang(path: string, lang: Lang): string {
-  if (/^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith('//')) return path;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(path) || /^\/[\\/]/.test(path)) return path;
   let rest = path.replace(PREFIX, '');
   if (rest === '' || rest === '/') return `/${lang}`;
   if (rest.startsWith('?') || rest.startsWith('#')) return `/${lang}${rest}`;

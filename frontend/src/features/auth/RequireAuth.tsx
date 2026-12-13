@@ -13,5 +13,5 @@ export function RequireAuth() {
   const location = useLocation();
   if (state.status === 'loading') return <PageSkeleton />;
   if (state.status === 'signedOut') return <Navigate to={loginPath(location.pathname + location.search)} replace />;
-  return <Outlet />;
+  return <Outlet key={state.user.id} />;
 }
