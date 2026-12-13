@@ -468,12 +468,11 @@ func TestBannedUserGetsNoSession(t *testing.T) {
 	e := newEnv(t)
 	e.signIn("", nil)
 	e.exec(`UPDATE users SET banned_at = now()`)
-	e.exec(`DELETE FROM sessions`)
 
 	resp := e.signIn("", nil)
 	wantRedirect(t, resp, "/login?error=account_suspended")
 	if n := e.count(`SELECT count(*) FROM sessions`); n != 0 || cookieNamed(resp, auth.SessionCookieName) != nil {
-		t.Error("a banned user got a session")
+		t.Error("a banned user got a session or retained old sessions")
 	}
 }
 
@@ -750,5 +749,36 @@ func TestRequireUserGuardsOtherRoutes(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/wishlist", nil))
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("signed out: %d, want 401", rec.Code)
+	}
+}
+
+func TestSignIn_SanitizesUnsafePictureAndNameClaims(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	session := cookieNamed(e.signIn("", func(c map[string]any) {
+		c["picture"] = "javascript:alert(1)"
+		c["name"] = "Ada<script>alert(1)</script>\nLovelace"
+	}), auth.SessionCookieName)
+	if session == nil {
+		t.Fatal("missing session cookie")
+	}
+	resp := e.get("/api/auth/me", session)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("/api/auth/me = %d", resp.StatusCode)
+	}
+	var payload struct {
+		User struct {
+			FullName  *string `json:"fullName"`
+			AvatarURL *string `json:"avatarUrl"`
+		} `json:"user"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.User.AvatarURL != nil {
+		t.Errorf("AvatarURL = %q, want nil for non-https picture claim", *payload.User.AvatarURL)
+	}
+	if payload.User.FullName == nil || strings.ContainsAny(*payload.User.FullName, "<>\n") {
+		t.Errorf("FullName = %v, want HTML/control chars stripped", payload.User.FullName)
 	}
 }

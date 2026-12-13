@@ -6,7 +6,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/url"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -34,34 +37,59 @@ func sessionHash(cookieValue string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// completeSignIn links the Google account to a user (creating one if the sub
-// is new), deletes the browser's previous session, and creates a fresh one.
-// It returns the new cookie value. All of it is one transaction.
+type newSession struct {
+	userID           uuid.UUID
+	version          int
+	cookie, previous string
+}
+
 func (s *Service) completeSignIn(ctx context.Context, c googleClaims, oldCookie string) (string, error) {
 	cookie := randomToken()
+	var bannedID uuid.UUID
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		userID, version, err := s.linkAccount(ctx, tx, c)
+		if errors.Is(err, errBanned) {
+			bannedID = userID
+			return err
+		}
 		if err != nil {
 			return err
 		}
-		if oldCookie != "" {
-			if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE id = $1`, sessionHash(oldCookie)); err != nil {
-				return fmt.Errorf("delete previous session: %w", err)
-			}
-		}
-		_, err = tx.Exec(ctx, `
-			INSERT INTO sessions (id, user_id, session_version, expires_at)
-			VALUES ($1, $2, $3, now() + make_interval(secs => $4))`,
-			sessionHash(cookie), userID, version, sessionTTL.Seconds())
-		if err != nil {
-			return fmt.Errorf("create session: %w", err)
-		}
-		return nil
+		return insertSession(ctx, tx, newSession{userID: userID, version: version, cookie: cookie, previous: oldCookie})
 	})
+	if errors.Is(err, errBanned) {
+		s.clearBannedSessions(ctx, bannedID)
+		return "", err
+	}
 	if err != nil {
 		return "", err
 	}
 	return cookie, nil
+}
+
+func insertSession(ctx context.Context, tx pgx.Tx, p newSession) error {
+	if p.previous != "" {
+		if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE id = $1`, sessionHash(p.previous)); err != nil {
+			return fmt.Errorf("delete previous session: %w", err)
+		}
+	}
+	_, err := tx.Exec(ctx, `
+		INSERT INTO sessions (id, user_id, session_version, expires_at)
+		VALUES ($1, $2, $3, now() + make_interval(secs => $4))`,
+		sessionHash(p.cookie), p.userID, p.version, sessionTTL.Seconds())
+	if err != nil {
+		return fmt.Errorf("create session: %w", err)
+	}
+	return nil
+}
+
+func (s *Service) clearBannedSessions(ctx context.Context, userID uuid.UUID) {
+	if userID == uuid.Nil {
+		return
+	}
+	if _, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, userID); err != nil {
+		s.logger.Error("delete banned user sessions failed", "user_id", userID.String(), "error", err)
+	}
 }
 
 // linkAccount finds or creates the user of a Google sub (accounts are linked
@@ -82,7 +110,7 @@ func (s *Service) linkAccount(ctx context.Context, tx pgx.Tx, c googleClaims) (u
 	switch {
 	case err == nil:
 		if banned {
-			return uuid.Nil, 0, errBanned
+			return userID, 0, errBanned
 		}
 		if email != c.Email {
 			s.updateEmail(ctx, tx, userID, c.Email)
@@ -111,7 +139,7 @@ func (s *Service) linkAccount(ctx context.Context, tx pgx.Tx, c googleClaims) (u
 	err = tx.QueryRow(ctx, `
 		INSERT INTO users (id, email, full_name, avatar_url)
 		VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''))
-		RETURNING session_version`, userID, c.Email, c.Name, c.Picture).Scan(&version)
+		RETURNING session_version`, userID, c.Email, sanitizeFullName(c.Name), safeAvatarURL(c.Picture)).Scan(&version)
 	if isUniqueViolation(err) {
 		// Another sign-in took the email between the check and the insert.
 		return uuid.Nil, 0, errEmailTaken
@@ -194,4 +222,50 @@ func (s *Service) lookupSession(ctx context.Context, q querier, cookie string) (
 type querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+func safeAvatarURL(raw string) string {
+	const maxAvatarURLBytes = 2048
+	raw = strings.TrimSpace(raw)
+	if raw == "" || len(raw) > maxAvatarURLBytes {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	if u.Scheme != "https" || u.Host == "" {
+		return ""
+	}
+	if u.User != nil {
+		return ""
+	}
+	return u.String()
+}
+
+func isAllowedNameRune(r rune) bool {
+	if r == '<' || r == '>' {
+		return false
+	}
+	if unicode.IsControl(r) {
+		return false
+	}
+	return !unicode.Is(unicode.Cf, r)
+}
+
+func sanitizeFullName(raw string) string {
+	const maxFullNameRunes = 100
+	var b strings.Builder
+	count := 0
+	for _, r := range strings.TrimSpace(raw) {
+		if !isAllowedNameRune(r) {
+			continue
+		}
+		if count >= maxFullNameRunes {
+			break
+		}
+		b.WriteRune(r)
+		count++
+	}
+	return strings.TrimSpace(b.String())
 }

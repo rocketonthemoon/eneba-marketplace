@@ -10,6 +10,7 @@ import (
 const (
 	readHeaderTimeout = 5 * time.Second
 	readTimeout       = 15 * time.Second
+	writeTimeout      = 30 * time.Second // covers the 25 s checkout deadline
 	idleTimeout       = 60 * time.Second
 	requestTimeout    = 15 * time.Second
 	checkoutTimeout   = 25 * time.Second // includes the 10 s provider call
@@ -56,6 +57,7 @@ func NewServer(addr string, h http.Handler) *http.Server {
 		Handler:           h,
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
+		WriteTimeout:      writeTimeout,
 		IdleTimeout:       idleTimeout,
 	}
 }

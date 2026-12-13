@@ -160,6 +160,8 @@ func TestLoad_RejectsCoreAndNetwork(t *testing.T) {
 		{name: "FRONTEND_ORIGIN with a path", change: map[string]string{"FRONTEND_ORIGIN": "http://localhost:5173/app"}, wantErr: []string{"FRONTEND_ORIGIN"}},
 		{name: "bad PORT", change: map[string]string{"PORT": "eighty"}, wantErr: []string{"PORT"}},
 		{name: "zero RATE_LIMIT_PER_MINUTE", change: map[string]string{"RATE_LIMIT_PER_MINUTE": "0"}, wantErr: []string{"RATE_LIMIT_PER_MINUTE"}},
+		{name: "excessive RATE_LIMIT_PER_MINUTE", change: map[string]string{"RATE_LIMIT_PER_MINUTE": "70000000000"}, wantErr: []string{"RATE_LIMIT_PER_MINUTE"}},
+		{name: "bare stripe key prefix", change: map[string]string{"PAYMENT_PROVIDER": "stripe", "STRIPE_SECRET_KEY": "sk_test_"}, wantErr: []string{"STRIPE_SECRET_KEY"}},
 		{name: "non-numeric RATE_LIMIT_PER_MINUTE", change: map[string]string{"RATE_LIMIT_PER_MINUTE": "lots"}, wantErr: []string{"RATE_LIMIT_PER_MINUTE"}},
 	})
 }
@@ -239,6 +241,30 @@ func TestLoad_RejectsProductionViolations(t *testing.T) {
 			change:  map[string]string{"APP_ENV": "production", "PAYMENT_PROVIDER": "stripe", "DATABASE_URL": "postgres://u:p@db/x?sslmode=prefer"},
 			wantErr: []string{"DATABASE_URL"},
 		},
+		{
+			name: "plain-http FRONTEND_ORIGIN in production",
+			change: map[string]string{"APP_ENV": "production", "PAYMENT_PROVIDER": "stripe", "DATABASE_URL": "postgres://u:p@db/x?sslmode=require",
+				"FRONTEND_ORIGIN": "http://eneba.example"},
+			wantErr: []string{"FRONTEND_ORIGIN", "https"},
+		},
+		{
+			name: "example webhook secret in production",
+			change: map[string]string{"APP_ENV": "production", "PAYMENT_PROVIDER": "stripe", "DATABASE_URL": "postgres://u:p@db/x?sslmode=require",
+				"PAYMENT_WEBHOOK_SECRET": "dev-only-mock-webhook-secret"},
+			wantErr: []string{"PAYMENT_WEBHOOK_SECRET", "example"},
+		},
+		{
+			name: "example google credentials in production",
+			change: map[string]string{"APP_ENV": "production", "PAYMENT_PROVIDER": "stripe", "DATABASE_URL": "postgres://u:p@db/x?sslmode=require",
+				"GOOGLE_CLIENT_ID": "dev-client-id", "GOOGLE_CLIENT_SECRET": "dev-client-secret"},
+			wantErr: []string{"GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "example"},
+		},
+		{
+			name: "repeated-byte previous key secret in production",
+			change: map[string]string{"APP_ENV": "production", "PAYMENT_PROVIDER": "stripe", "DATABASE_URL": "postgres://u:p@db/x?sslmode=require",
+				"KEY_ENCRYPTION_VERSION": "2", "KEY_ENCRYPTION_SECRET_PREVIOUS": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="},
+			wantErr: []string{"KEY_ENCRYPTION_SECRET_PREVIOUS", "example"},
+		},
 	})
 }
 
@@ -253,6 +279,8 @@ func TestLoad_ProductionAccepted(t *testing.T) {
 		env["DATABASE_URL"] = "postgres://u:p@db/x?sslmode=" + mode
 		env["KEY_ENCRYPTION_SECRET"] = "q83vASNFZ4mrze8BI0VniavN7wEjRWeJq83vASNFZ4k=" // not one repeated byte
 		env["KEY_HASH_SECRET"] = "ESIzRFVmd4iZqrvM3e7/ABEiM0RVZneImaq7zN3u/wA="
+		env["GOOGLE_CLIENT_ID"] = "prod-client-id"
+		env["GOOGLE_CLIENT_SECRET"] = "prod-client-secret"
 		env["OAUTH_STATE_SECRET"] = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 		env["OAUTH_CALLBACK_URL"] = "https://eneba.example/api/auth/google/callback"
 		env["R2_PUBLIC_BASE_URL"] = "https://pub-0123.r2.dev"

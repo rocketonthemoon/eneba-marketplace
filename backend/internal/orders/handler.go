@@ -61,8 +61,9 @@ func (req checkoutRequest) validate() ([]line, []fieldError) {
 			problems = append(problems, fieldError{Field: field + ".productId", Reason: "format"})
 		case seen[id]:
 			problems = append(problems, fieldError{Field: field + ".productId", Reason: "duplicate"})
+		default:
+			seen[id] = true
 		}
-		seen[id] = true
 		if it.Quantity < 1 || it.Quantity > MaxQuantity {
 			problems = append(problems, fieldError{Field: field + ".quantity", Reason: "range"})
 		}

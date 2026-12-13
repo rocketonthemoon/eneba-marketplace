@@ -223,6 +223,10 @@ func (s *Service) withConn(w http.ResponseWriter, r *http.Request, fn func(*pgxp
 }
 
 func (s *Service) fail(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, database.ErrBusy) {
+		httpserver.WriteError(w, r, http.StatusServiceUnavailable, httpserver.CodeServiceUnavailable, nil)
+		return
+	}
 	if r.Context().Err() == nil {
 		s.logger.Error("wishlist request failed", "error", err, "requestId", httpserver.RequestID(r))
 	}

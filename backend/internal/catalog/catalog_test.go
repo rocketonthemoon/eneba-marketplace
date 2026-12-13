@@ -661,3 +661,18 @@ func TestGenresMatchTheDatabase(t *testing.T) {
 		t.Errorf("database genres = %v, API genres = %v", inDB, want)
 	}
 }
+
+func TestCatalog_CacheControlHeaders(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, catalogue...)
+	for _, path := range []string{"/api/products", "/api/products/autocomplete?q=witch", "/api/products/" + w3} {
+		rec := httptest.NewRecorder()
+		e.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d", path, rec.Code)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "public, max-age=30" {
+			t.Errorf("%s: Cache-Control = %q, want public, max-age=30", path, got)
+		}
+	}
+}

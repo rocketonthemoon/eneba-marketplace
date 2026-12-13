@@ -186,6 +186,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	cookie, err := s.completeSignIn(r.Context(), claims, oldCookie)
 	switch {
 	case errors.Is(err, errBanned):
+		clearCookie(w, SessionCookieName)
 		s.logger.Info("sign-in refused", "reason", "account_suspended")
 		redirect(w, loginSuspended)
 		return
@@ -272,8 +273,20 @@ func me(w http.ResponseWriter, r *http.Request) {
 // even without a valid session, so signing out twice is harmless.
 func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(SessionCookieName); err == nil && c.Value != "" {
-		if _, err := s.pool.Exec(r.Context(), `DELETE FROM sessions WHERE id = $1`, sessionHash(c.Value)); err != nil {
+		conn, err := database.Acquire(r.Context(), s.pool)
+		if errors.Is(err, database.ErrBusy) {
+			httpserver.WriteError(w, r, http.StatusServiceUnavailable, httpserver.CodeServiceUnavailable, nil)
+			return
+		}
+		if err != nil {
 			s.logger.Error("logout failed", "error", err)
+			httpserver.WriteError(w, r, http.StatusInternalServerError, httpserver.CodeInternal, nil)
+			return
+		}
+		_, execErr := conn.Exec(r.Context(), `DELETE FROM sessions WHERE id = $1`, sessionHash(c.Value))
+		conn.Release()
+		if execErr != nil {
+			s.logger.Error("logout failed", "error", execErr)
 			httpserver.WriteError(w, r, http.StatusInternalServerError, httpserver.CodeInternal, nil)
 			return
 		}

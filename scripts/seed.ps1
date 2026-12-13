@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
 Runs the seed CLI (backend/cmd/seed) with its settings taken from an env file.
 
@@ -27,11 +27,14 @@ $seedVars = @('APP_ENV', 'DATABASE_URL', 'KEY_ENCRYPTION_SECRET', 'KEY_ENCRYPTIO
 
 $setHere = @()
 foreach ($line in Get-Content -LiteralPath $EnvFile) {
-    if ($line -match '^\s*(#|$)') { continue }
-    $line = $line -replace '^\s*export\s+', ''
-    if ($line -notmatch '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$') { continue }
+    $line = $line.TrimStart()
+    if ($line -match '^(#|$)') { continue }
+    $line = $line -replace '^export\s+', ''
+    if ($line -notmatch '^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$') { continue }
     $key = $Matches[1]; $value = $Matches[2]
-    if ($value -match '^"(.*)"$' -or $value -match "^'(.*)'$") { $value = $Matches[1] }
+    if ($value -match '^"([^"]*)"\s*(?:#.*)?$') { $value = $Matches[1] }
+    elseif ($value -match "^'([^']*)'\s*(?:#.*)?$") { $value = $Matches[1] }
+    else { $value = ($value -replace '\s+#.*$', '').TrimEnd() }
     if ($seedVars -notcontains $key) { continue }
     if ([Environment]::GetEnvironmentVariable($key)) { continue } # the session's value wins
     [Environment]::SetEnvironmentVariable($key, $value)
@@ -39,7 +42,15 @@ foreach ($line in Get-Content -LiteralPath $EnvFile) {
 }
 
 try {
-    $dbHost = "$env:DATABASE_URL" -replace '^.*@', '' -replace '\?.*$', ''
+    $dbHost = if (-not $env:DATABASE_URL) {
+        '<unset>'
+    } elseif ($env:DATABASE_URL -match '@([^?]+)') {
+        $Matches[1]
+    } elseif ($env:DATABASE_URL -match '(?:^|\s)host=([^\s]+)') {
+        $Matches[1]
+    } else {
+        '<set>'
+    }
     $bucket = if ($env:R2_BUCKET) { $env:R2_BUCKET } else { '<unset: covers are skipped outside production>' }
     Write-Host 'Seed target'
     Write-Host "  env file : $EnvFile"

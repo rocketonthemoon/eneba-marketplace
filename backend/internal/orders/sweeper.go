@@ -76,20 +76,40 @@ func (s *Service) Sweep(ctx context.Context) (bool, error) {
 	if err != nil {
 		return true, err
 	}
-	var failed error
-	for _, o := range orders {
-		if ctx.Err() != nil {
-			return true, ctx.Err()
-		}
-		// Each order on its own: one failure doesn't stop the others.
-		if err := s.sweepOrder(ctx, conn, o); err != nil {
-			failed = errors.Join(failed, fmt.Errorf("order %s: %w", o.id, err))
-		}
-	}
+	failed := s.sweepBatch(ctx, conn, orders)
 	if err := housekeeping(ctx, conn); err != nil {
 		failed = errors.Join(failed, err)
 	}
 	return true, failed
+}
+
+func (s *Service) sweepBatch(ctx context.Context, conn *pgxpool.Conn, orders []expiredOrder) error {
+	var failed error
+	providerDown := false
+	for _, o := range orders {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if providerDown && needsProviderCheck(o) {
+			continue
+		}
+		err := s.sweepOrder(ctx, conn, o)
+		if errors.Is(err, payment.ErrUnavailable) {
+			providerDown = true
+			continue
+		}
+		if err != nil {
+			failed = errors.Join(failed, fmt.Errorf("order %s: %w", o.id, err))
+		}
+	}
+	return failed
+}
+
+func needsProviderCheck(o expiredOrder) bool {
+	if o.checkoutID == nil {
+		return false
+	}
+	return !o.pastGrace
 }
 
 func expiredOrders(ctx context.Context, conn *pgxpool.Conn) ([]expiredOrder, error) {
@@ -133,8 +153,8 @@ func (s *Service) sweepOrder(ctx context.Context, conn *pgxpool.Conn, o expiredO
 	case errors.Is(err, payment.ErrNotFound):
 		return s.expireInTx(ctx, conn, o.id)
 	case errors.Is(err, payment.ErrUnavailable):
-		s.logger.WarnContext(ctx, "provider unreachable; order left for the next run", "order_id", o.id)
-		return nil
+		s.logger.WarnContext(ctx, "provider unreachable; deferring remaining open checks until next run", "order_id", o.id)
+		return payment.ErrUnavailable
 	case err != nil:
 		return err
 	}
@@ -161,8 +181,8 @@ func (s *Service) closeAndExpire(ctx context.Context, conn *pgxpool.Conn, orderI
 	_, err := s.provider.ExpireCheckoutSession(callCtx, checkoutID)
 	cancel()
 	if errors.Is(err, payment.ErrUnavailable) {
-		s.logger.WarnContext(ctx, "provider unreachable; order left for the next run", "order_id", orderID)
-		return nil
+		s.logger.WarnContext(ctx, "provider unreachable; deferring remaining open checks until next run", "order_id", orderID)
+		return payment.ErrUnavailable
 	}
 	if err == nil {
 		return s.expireInTx(ctx, conn, orderID)
@@ -184,29 +204,41 @@ func (s *Service) askProvider(ctx context.Context, checkoutID string) (payment.C
 }
 
 // expireInTx moves the order to EXPIRED and releases its keys, if it is still
-// PENDING (a webhook may have got there first).
+// PENDING (a webhook may have got there first). Runs with WithoutCancel so a
+// SIGTERM shutdown does not abort an order after the provider session closed.
 func (s *Service) expireInTx(ctx context.Context, conn *pgxpool.Conn, orderID uuid.UUID) error {
-	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-		_, err := expireOrder(ctx, tx, orderID)
+	dbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+	defer cancel()
+	return pgx.BeginFunc(dbCtx, conn, func(tx pgx.Tx) error {
+		_, err := expireOrder(dbCtx, tx, orderID)
 		return err
 	})
 }
 
 // paidInTx runs the success path, exactly as the webhook would (edge case 5.7d).
 func (s *Service) paidInTx(ctx context.Context, conn *pgxpool.Conn, orderID uuid.UUID, sess payment.CheckoutSession) error {
-	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-		return s.MarkPaid(ctx, tx, orderID, sess)
+	dbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+	defer cancel()
+	return pgx.BeginFunc(dbCtx, conn, func(tx pgx.Tx) error {
+		return s.MarkPaid(dbCtx, tx, orderID, sess)
 	})
 }
 
+const housekeepingBatch = 1000
+
 // housekeeping deletes ended sign-in sessions and webhook events past their
-// 90-day retention (orders.md §4).
+// 90-day retention (orders.md §4), batched to stay safely inside statement_timeout.
 func housekeeping(ctx context.Context, conn *pgxpool.Conn) error {
-	if _, err := conn.Exec(ctx, `DELETE FROM sessions WHERE expires_at < now()`); err != nil {
+	if _, err := conn.Exec(ctx, `
+		DELETE FROM sessions WHERE id IN (
+			SELECT id FROM sessions WHERE expires_at < now() LIMIT $1
+		)`, housekeepingBatch); err != nil {
 		return fmt.Errorf("delete ended sessions: %w", err)
 	}
-	if _, err := conn.Exec(ctx, `DELETE FROM webhook_events WHERE received_at < now() - $1 * interval '1 second'`,
-		int(webhookRetention.Seconds())); err != nil {
+	if _, err := conn.Exec(ctx, `
+		DELETE FROM webhook_events WHERE ctid IN (
+			SELECT ctid FROM webhook_events WHERE received_at < now() - $1 * interval '1 second' LIMIT $2
+		)`, int(webhookRetention.Seconds()), housekeepingBatch); err != nil {
 		return fmt.Errorf("delete old webhook events: %w", err)
 	}
 	return nil

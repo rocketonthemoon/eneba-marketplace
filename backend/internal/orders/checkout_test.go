@@ -780,3 +780,78 @@ func TestCheckout_RateLimitedPerUser(t *testing.T) {
 		t.Errorf("another user: status = %d, want 400 (not limited)", res.code)
 	}
 }
+
+type inProgressProvider struct {
+	*mock.Provider
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (p *inProgressProvider) CreateCheckoutSession(ctx context.Context, in payment.CheckoutRequest) (payment.CheckoutSession, error) {
+	p.once.Do(func() {
+		close(p.started)
+		<-p.release
+	})
+	return p.Provider.CreateCheckoutSession(ctx, in)
+}
+
+func TestCheckout_ConcurrentInFlightReplayDoesNotExpireOrder(t *testing.T) {
+	t.Parallel()
+	slow := &inProgressProvider{started: make(chan struct{}), release: make(chan struct{})}
+	e := newEnvWith(t, func(m *mock.Provider) payment.PaymentProvider {
+		slow.Provider = m
+		return slow
+	})
+	e.product(1, 1000, 2)
+	buyer := e.signIn("race-buyer")
+	key, req := newKey(), body(true, line{productID(1), 1, 1000})
+
+	var first, second response
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		first = e.checkout(buyer, key, req)
+	}()
+	<-slow.started
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		second = e.checkout(buyer, key, req)
+	}()
+	time.Sleep(50 * time.Millisecond)
+	close(slow.release)
+	wg.Wait()
+
+	if first.code != http.StatusCreated {
+		t.Fatalf("first = %d %s, want 201", first.code, first.body)
+	}
+	if second.code != http.StatusOK && second.code != http.StatusCreated {
+		t.Fatalf("second = %d %s, want 200/201", second.code, second.body)
+	}
+	if got := e.orderState(first.json(t)["orderId"].(string)); got.status != "PENDING" {
+		t.Fatalf("order status = %s, want PENDING", got.status)
+	}
+}
+
+type conflictProvider struct{ *mock.Provider }
+
+func (p conflictProvider) CreateCheckoutSession(context.Context, payment.CheckoutRequest) (payment.CheckoutSession, error) {
+	return payment.CheckoutSession{}, payment.ErrSessionInProgress
+}
+
+func TestCheckout_ErrSessionInProgressKeepsOrderPending(t *testing.T) {
+	t.Parallel()
+	e := newEnvWith(t, func(m *mock.Provider) payment.PaymentProvider { return conflictProvider{m} })
+	e.product(1, 1000, 2)
+	buyer := e.signIn("buyer")
+	res := e.checkout(buyer, newKey(), body(true, line{productID(1), 1, 1000}))
+	res.assertError(t, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE")
+	if n := e.count(`SELECT count(*) FROM orders WHERE status = 'PENDING'`); n != 1 {
+		t.Errorf("%d PENDING orders, want 1 (must not expire on ErrSessionInProgress)", n)
+	}
+	if n := e.count(`SELECT count(*) FROM digital_keys WHERE status = 'RESERVED'`); n != 1 {
+		t.Errorf("%d RESERVED keys, want 1", n)
+	}
+}

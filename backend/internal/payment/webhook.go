@@ -108,7 +108,7 @@ func (h *webhook) process(ctx context.Context, ev Event, body []byte) error {
 		var orderID *uuid.UUID
 		err := tx.QueryRow(ctx, `
 			INSERT INTO webhook_events (provider, event_id, event_type, order_id, payload)
-			VALUES ($1, $2, $3, (SELECT id FROM orders WHERE id = $4), $5::jsonb)
+			VALUES ($1, $2, $3, (SELECT id FROM orders WHERE id = $4 AND provider = $1), $5::jsonb)
 			ON CONFLICT (provider, event_id) DO NOTHING
 			RETURNING order_id`,
 			h.Provider.Name(), ev.ID, ev.Type, ref, string(body)).Scan(&orderID)
