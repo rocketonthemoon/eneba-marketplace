@@ -7,6 +7,7 @@ export const lt: Dictionary = {
   'common.close': 'Uždaryti',
   'common.loading': 'Įkeliama…',
   'common.seeAll': 'Žiūrėti visus',
+  'common.skipToContent': 'Pereiti prie pagrindinio turinio',
   'language.saveFailed': 'Kalba pakeista, bet nepavyko jos išsaugoti tavo paskyroje.',
   'language.en': 'English',
   'language.lt': 'Lietuvių',
@@ -378,7 +379,7 @@ export const lt: Dictionary = {
   'auth.sessionExpired': 'Sesija baigėsi — prisijunk iš naujo',
   // 09orders
   'orders.title': 'Užsakymai ir raktai',
-  'orders.hint': 'Tavo pirkiniai, naujausi viršuje. Atidaryk užsakymą, kad pamatytum jo raktus.',
+  'orders.hint': 'Tavo pirkiniai, naujausi viršuje. Atidaryk užsakymą, kad peržiūrėtum prekes ir būseną.',
   'orders.loading': 'Įkeliami tavo užsakymai…',
   'orders.loadFailed': 'Nepavyko įkelti tavo užsakymų.',
   'orders.empty': 'Užsakymų dar nėra',
@@ -409,4 +410,10 @@ export const lt: Dictionary = {
   'orders.reveal.rateLimited': 'Per trumpą laiką atskleidei daug raktų. Palauk minutę ir bandyk dar kartą.',
   'orders.reveal.network': 'Nepavyko susisiekti su serveriu. Patikrink ryšį ir bandyk dar kartą.',
   'orders.reveal.failed': 'Atskleidžiant raktą kažkas nepavyko. Bandyk dar kartą.',
+  'orders.openKeysLibrary': 'Peržiūrėti raktų bibliotekoje',
+  'keys.hint': 'Tavo įvykdytų užsakymų skaitmeniniai raktai, paruošti atskleisti ir nukopijuoti.',
+  'keys.loading': 'Įkeliami tavo raktai…',
+  'keys.loadFailed': 'Nepavyko įkelti raktų bibliotekos.',
+  'keys.empty': 'Tavo raktų bibliotekoje dar tuščia',
+  'keys.emptyHint': 'Įvykdyti pirkiniai atsiras čia po sėkmingo apmokėjimo.',
 };

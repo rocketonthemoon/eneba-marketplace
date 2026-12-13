@@ -120,7 +120,7 @@ function WalletOverviewTab({
   onTransferBonus,
 }: WalletOverviewTabProps) {
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 20 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: 20 }}>
       <div className="eneba-portal-card" style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
         <h2 style={{ fontSize: 18, fontWeight: 800, color: 'var(--color-portal-text)' }}>Wallet Breakdown</h2>
         <div style={{ padding: 16, backgroundColor: '#F3F4F6', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -146,7 +146,7 @@ function WalletOverviewTab({
                 type="button"
                 onClick={onTransferBonus}
                 style={{
-                  height: 28,
+                  height: 32,
                   padding: '0 10px',
                   border: '1px solid #4618AC',
                   backgroundColor: '#fff',
@@ -162,7 +162,7 @@ function WalletOverviewTab({
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', fontSize: 13, fontWeight: 700 }}>
           <span>Cashback ready</span>
-          <span style={{ color: '#059669' }}>&euro;{cashbackBalance.toFixed(2)}</span>
+          <span style={{ color: '#047857' }}>&euro;{cashbackBalance.toFixed(2)}</span>
         </div>
       </div>
 
@@ -227,7 +227,7 @@ function WalletCashbackTab({
         <div>
           <h2 style={{ fontSize: 18, fontWeight: 800, color: 'var(--color-portal-text)' }}>Eneba Cashback Program</h2>
           <p style={{ marginTop: 4, fontSize: 13, fontWeight: 600, color: 'var(--color-portal-muted)' }}>
-            Available: <strong style={{ color: '#059669' }}>&euro;{cashbackBalance.toFixed(2)}</strong> &bull; Pending:{' '}
+            Available: <strong style={{ color: '#047857' }}>&euro;{cashbackBalance.toFixed(2)}</strong> &bull; Pending:{' '}
             <strong>&euro;{pendingCashback.toFixed(2)}</strong>
           </p>
         </div>
@@ -240,7 +240,7 @@ function WalletCashbackTab({
             padding: '0 18px',
             border: 'none',
             backgroundColor: hasPending ? 'var(--color-cashback)' : '#E5E7EB',
-            color: hasPending ? '#000' : '#6B7280',
+            color: hasPending ? '#000' : '#374151',
             fontSize: 13,
             fontWeight: 800,
           }}
@@ -337,7 +337,7 @@ function WalletTransactionsTab({
               style={{
                 fontSize: 15,
                 fontWeight: 800,
-                color: tx.amount >= 0 ? '#059669' : '#1F2330',
+                color: tx.amount >= 0 ? '#047857' : '#1F2330',
               }}
             >
               {tx.amount >= 0 ? `+€${tx.amount.toFixed(2)}` : `-€${Math.abs(tx.amount).toFixed(2)}`}
@@ -436,6 +436,7 @@ export function WalletPage() {
 
   return (
     <PortalLayout breadcrumb="Balance">
+      <h1 className="eneba-portal-h1" style={{ marginBottom: 14 }}>Balance</h1>
       <MaintenanceZone>
         <WalletTabsBar
           tab={tab}

@@ -15,6 +15,7 @@ export function CheckoutLayout({ step, children }: { step: 1 | 2 | 3; children: 
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--color-bg-primary)', color: '#fff' }}>
+      <a href="#main-content" className="eneba-skip-link">{t('common.skipToContent')}</a>
       <header style={{ width: '100%', backgroundColor: 'var(--color-bg-section-alt)', borderBottom: '1px solid var(--color-border-subtle)' }}>
         <div
           className="eneba-container"
@@ -59,7 +60,7 @@ export function CheckoutLayout({ step, children }: { step: 1 | 2 | 3; children: 
         </div>
       </header>
 
-      <main style={{ flex: 1, width: '100%' }}>{children}</main>
+      <main id="main-content" tabIndex={-1} style={{ flex: 1, width: '100%' }}>{children}</main>
 
       <footer className="eneba-footer" style={{ padding: '24px 20px', textAlign: 'center', gap: 6 }}>
         <span style={{ fontSize: 13, fontWeight: 800 }}>{t('checkout.riskFree')}</span>

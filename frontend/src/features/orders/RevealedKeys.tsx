@@ -76,7 +76,7 @@ function CopyButton({ code }: { code: string }) {
       type="button"
       onClick={() => void copy()}
       aria-live="polite"
-      style={{ minWidth: 96, height: 34, fontSize: 13, fontWeight: 800, border: 'none', cursor: 'pointer', backgroundColor: state === 'copied' ? '#10B981' : '#4618AC', color: '#fff' }}
+      style={{ minWidth: 96, height: 36, fontSize: 13, fontWeight: 800, border: 'none', cursor: 'pointer', backgroundColor: state === 'copied' ? '#047857' : '#4618AC', color: '#fff' }}
     >
       {t(state === 'copied' ? 'orders.copied' : state === 'failed' ? 'orders.selectToCopy' : 'orders.copy')}
     </button>

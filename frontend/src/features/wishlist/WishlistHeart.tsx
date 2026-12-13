@@ -47,7 +47,7 @@ export function WishlistHeart({ productId, title, layout }: { productId: string;
           zIndex: 5,
         }
       : layout === 'mobile'
-        ? { width: 28, height: 28, background: 'transparent', border: 'none', color: saved ? 'var(--color-danger)' : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }
+        ? { width: 44, height: 44, background: 'transparent', border: 'none', color: saved ? 'var(--color-danger)' : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }
         : { width: 44, height: 44, background: 'transparent', border: '1px solid var(--color-border-white)', color: saved ? 'var(--color-danger)' : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' };
 
   return (

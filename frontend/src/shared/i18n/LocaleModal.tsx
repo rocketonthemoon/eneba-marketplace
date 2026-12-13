@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useApp } from '../state/AppContext';
+import { useDialogFocus } from '../ui/useDialogFocus';
 import { useI18n } from './i18n';
 import { isLang, LANGS, type Lang } from './translate';
 import { useChangeLanguage } from './useChangeLanguage';
@@ -11,13 +12,74 @@ export function LocaleModal() {
   return <LocaleDialog />;
 }
 
+const fieldBoxStyle = {
+  height: 44,
+  padding: '0 12px',
+  backgroundColor: 'rgba(20, 8, 56, 0.52)',
+  border: '1px solid var(--color-border-subtle)',
+  color: '#fff',
+  fontSize: 14,
+  fontWeight: 600,
+} as const;
+
+function LocaleFields({
+  language,
+  onLanguageChange,
+}: {
+  language: Lang;
+  onLanguageChange: (next: Lang) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 800 }}>
+        {t('locale.region')}
+        <div style={{ ...fieldBoxStyle, padding: '0 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <img src="/assets/0d979506.svg" alt={t('locale.lithuania')} style={{ width: 20, height: 14, borderRadius: 2, objectFit: 'cover' }} />
+            <span>{t('locale.lithuania')}</span>
+          </div>
+          <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>▾</span>
+        </div>
+      </label>
+
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 800 }}>
+        {t('locale.language')}
+        <select
+          aria-label={t('locale.language')}
+          value={language}
+          onChange={(e) => {
+            if (isLang(e.target.value)) onLanguageChange(e.target.value);
+          }}
+          style={fieldBoxStyle}
+        >
+          {LANGS.map((code) => (
+            <option key={code} value={code} style={{ backgroundColor: '#290e67', color: '#fff' }}>
+              {t(code === 'lt' ? 'language.lt' : 'language.en')}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 800 }}>
+        {t('locale.currency')}
+        <select aria-label={t('locale.currency')} value="EUR" disabled style={fieldBoxStyle}>
+          <option value="EUR">{t('locale.euro')}</option>
+        </select>
+      </label>
+    </>
+  );
+}
+
 function LocaleDialog() {
   const { setLocaleModalOpen } = useApp();
   const { lang, t } = useI18n();
   const changeLanguage = useChangeLanguage();
   // Mounted fresh on each open, so the choice starts at the current language.
   const [language, setLanguage] = useState<Lang>(lang);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const close = () => setLocaleModalOpen(false);
+  useDialogFocus({ open: true, containerRef: dialogRef, isModal: true, onClose: close });
 
   const handleSave = () => {
     close();
@@ -39,14 +101,17 @@ function LocaleDialog() {
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
+        aria-modal="true"
         aria-label={t('header.locale')}
         onClick={(e) => e.stopPropagation()}
         style={{
           width: 440,
           maxWidth: '100%',
           backgroundColor: '#4618AC',
-          border: '1px solid rgba(255,255,255,0.14)',
+          border: '1px solid var(--color-border-subtle)',
           boxShadow: 'var(--shadow-dropdown)',
           padding: 28,
           color: '#fff',
@@ -62,10 +127,10 @@ function LocaleDialog() {
           onClick={close}
           style={{
             position: 'absolute',
-            top: 16,
-            right: 16,
-            width: 32,
-            height: 32,
+            top: 12,
+            right: 12,
+            width: 40,
+            height: 40,
             background: 'transparent',
             border: 'none',
             color: '#fff',
@@ -77,108 +142,17 @@ function LocaleDialog() {
         </button>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingRight: 28 }}>
-          <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>
-            {t('locale.title')}
-          </h2>
-          <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.82)', lineHeight: '18px' }}>
-            {t('locale.subtitle')}
-          </span>
+          <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>{t('locale.title')}</h2>
+          <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.82)', lineHeight: '18px' }}>{t('locale.subtitle')}</span>
         </div>
 
-        {/* Region (Single: Lithuania) */}
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 800 }}>
-          {t('locale.region')}
-          <div
-            style={{
-              height: 44,
-              padding: '0 14px',
-              backgroundColor: 'rgba(20, 8, 56, 0.52)',
-              border: '1px solid rgba(255,255,255,0.28)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              fontSize: 14,
-              fontWeight: 600,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <img src="/assets/0d979506.svg" alt={t('locale.lithuania')} style={{ width: 20, height: 14, borderRadius: 2, objectFit: 'cover' }} />
-              <span>{t('locale.lithuania')}</span>
-            </div>
-            <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.65)' }}>▾</span>
-          </div>
-        </label>
+        <LocaleFields language={language} onLanguageChange={setLanguage} />
 
-        {/* Language (English or Lithuanian) */}
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 800 }}>
-          {t('locale.language')}
-          <select
-            aria-label={t('locale.language')}
-            value={language}
-            onChange={(e) => {
-              if (isLang(e.target.value)) setLanguage(e.target.value);
-            }}
-            style={{
-              height: 44,
-              padding: '0 12px',
-              backgroundColor: 'rgba(20, 8, 56, 0.52)',
-              border: '1px solid rgba(255,255,255,0.28)',
-              color: '#fff',
-              fontSize: 14,
-              fontWeight: 600,
-              outline: 'none',
-            }}
-          >
-            {LANGS.map((code) => (
-              <option key={code} value={code} style={{ backgroundColor: '#290e67', color: '#fff' }}>
-                {t(code === 'lt' ? 'language.lt' : 'language.en')}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        {/* Currency (Single: EUR) */}
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 800 }}>
-          {t('locale.currency')}
-          <select
-            aria-label={t('locale.currency')}
-            value="EUR"
-            disabled
-            style={{
-              height: 44,
-              padding: '0 12px',
-              backgroundColor: 'rgba(20, 8, 56, 0.52)',
-              border: '1px solid rgba(255,255,255,0.28)',
-              color: '#fff',
-              fontSize: 14,
-              fontWeight: 600,
-              outline: 'none',
-            }}
-          >
-            <option value="EUR">{t('locale.euro')}</option>
-          </select>
-        </label>
-
-        {/* Cancel + Save */}
         <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginTop: 6 }}>
-          <button
-            type="button"
-            onClick={close}
-            className="eneba-btn-outline"
-            style={{ width: 130, height: 42, fontSize: 14 }}
-          >
+          <button type="button" onClick={close} className="eneba-btn-outline" style={{ width: 130, height: 42, fontSize: 14 }}>
             {t('locale.cancel')}
           </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            className="eneba-btn-primary"
-            style={{
-              width: 140,
-              height: 42,
-              fontSize: 14,
-            }}
-          >
+          <button type="button" onClick={handleSave} className="eneba-btn-primary" style={{ width: 140, height: 42, fontSize: 14 }}>
             {t('locale.save')}
           </button>
         </div>

@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useDialogFocus } from './useDialogFocus';
 
 export type StatusModalAction = {
   label: string;
@@ -13,6 +14,7 @@ type StatusModalProps = {
   title: string;
   message: string;
   actions: StatusModalAction[];
+  onClose?: () => void;
 };
 
 /**
@@ -21,12 +23,16 @@ type StatusModalProps = {
  * the "under maintenance" warning so both use one design. Rendered into
  * document.body so page-section styles (e.g. the portal theme) can't leak in.
  */
-export function StatusModal({ icon, tag, title, message, actions }: StatusModalProps) {
+export function StatusModal({ icon, tag, title, message, actions, onClose }: StatusModalProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogFocus({ open: true, containerRef: panelRef, isModal: true, onClose });
+
   return createPortal(
     <div
       role="alertdialog"
       aria-modal="true"
       aria-label={title}
+      onClick={onClose}
       style={{
         position: 'fixed',
         inset: 0,
@@ -38,7 +44,13 @@ export function StatusModal({ icon, tag, title, message, actions }: StatusModalP
         padding: 20,
       }}
     >
-      <div className="eneba-panel" style={{ maxWidth: 500, width: '100%', alignItems: 'center', textAlign: 'center', borderColor: 'var(--color-danger)' }}>
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+        className="eneba-panel"
+        style={{ maxWidth: 500, width: '100%', alignItems: 'center', textAlign: 'center', borderColor: 'var(--color-danger)' }}
+      >
         <div style={{ width: 64, height: 64, backgroundColor: 'var(--color-bg-section-alt)', border: '1px solid var(--color-danger)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-danger-bright)' }}>
           {icon}
         </div>

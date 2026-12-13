@@ -85,7 +85,7 @@ function PortalMobileNav() {
     { id: 'overview', path: '/account', label: t('portal.overview') },
     { id: 'balance', path: '/wallet', label: t('portal.balance') },
     { id: 'orders', path: '/orders', label: t('portal.orders') },
-    { id: 'keys', path: '/orders', label: t('portal.keys') },
+    { id: 'keys', path: '/keys', label: t('portal.keys') },
     { id: 'settings', path: '/settings', label: t('portal.settings') },
   ];
 
@@ -101,14 +101,14 @@ function PortalMobileNav() {
       }}
     >
       {items.map((item) => {
-        const active = location.pathname === item.path && item.id !== 'keys';
+        const active = location.pathname === item.path;
         return (
           <button
             key={item.id}
             type="button"
             onClick={() => navigate(item.path)}
             style={{
-              height: 40,
+              minHeight: 44,
               padding: '0 12px',
               border: 'none',
               backgroundColor: active ? 'var(--color-yellow)' : 'var(--color-portal-sidebar-active)',
@@ -250,7 +250,7 @@ function PortalDesktopSidebar() {
         </div>
       </Link>
 
-      <Link to="/orders" className="eneba-portal-nav-item">
+      <Link to="/keys" className={`eneba-portal-nav-item ${location.pathname === '/keys' ? 'eneba-portal-nav-item--active' : ''}`}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <GamepadIcon size={18} />
           <span>{t('portal.keys')}</span>
@@ -286,6 +286,7 @@ export function PortalLayout({ breadcrumb, children }: { breadcrumb: string; chi
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--color-portal-bg)', color: 'var(--color-portal-text)' }}>
+      <a href="#main-content" className="eneba-skip-link">{t('common.skipToContent')}</a>
       <PortalTopbar />
       <PortalMobileNav />
 
@@ -293,7 +294,7 @@ export function PortalLayout({ breadcrumb, children }: { breadcrumb: string; chi
         <PortalDesktopSidebar />
 
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-          <main style={{ width: '100%', maxWidth: 1160, padding: '24px 32px 48px 32px', display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <main id="main-content" tabIndex={-1} className="eneba-portal-main" style={{ width: '100%', maxWidth: 1160, padding: '24px 32px 48px 32px', display: 'flex', flexDirection: 'column', gap: 20 }}>
             <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-portal-muted)' }}>{breadcrumb}</span>
             {children}
           </main>

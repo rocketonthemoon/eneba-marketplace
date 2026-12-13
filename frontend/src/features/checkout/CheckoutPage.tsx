@@ -87,7 +87,7 @@ export function CheckoutPage() {
         <h1 style={{ fontSize: 26, fontWeight: 800, margin: 0 }}>{t('checkout.title')}</h1>
 
         <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: 300, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ flex: 1, minWidth: 'min(300px, 100%)', display: 'flex', flexDirection: 'column', gap: 12 }}>
             {notice && (
               <div className="eneba-panel" role="alert" style={{ borderColor: 'var(--color-yellow)', gap: 6 }}>
                 <span style={{ fontSize: 14, fontWeight: 800 }}>{t(notice.key)}</span>
@@ -106,15 +106,15 @@ export function CheckoutPage() {
             )}
 
             <div className="eneba-panel" style={{ gap: 10 }}>
-              <span style={{ fontSize: 15, fontWeight: 800 }}>{t('checkout.yourOrder')}</span>
+              <h2 style={{ fontSize: 15, fontWeight: 800, margin: 0 }}>{t('checkout.yourOrder')}</h2>
               {lines.map((line) => {
                 const status = statuses?.get(line.productId) ?? { kind: 'ok' };
                 const left = short.get(line.productId);
                 return (
                   <div key={line.productId} data-testid="checkout-line" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0', borderBottom: '1px solid var(--color-border-subtle)' }}>
                     <img src={line.coverUrl} alt={line.title} style={{ width: 44, height: 60, objectFit: 'cover' }} />
-                    <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                      <span style={{ fontSize: 14, fontWeight: 800 }}>{line.title}</span>
+                    <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 5 }}>
+                      <span style={{ fontSize: 14, fontWeight: 800, lineHeight: '20px' }}>{line.title}</span>
                       <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
                         {line.platform} · {line.quantity} × {formatCents(line.unitPriceCents)}
                       </span>
@@ -138,7 +138,7 @@ export function CheckoutPage() {
                 type="checkbox"
                 checked={waiver}
                 onChange={(e) => setWaiver(e.target.checked)}
-                style={{ width: 18, height: 18, marginTop: 2, flexShrink: 0 }}
+                style={{ width: 24, height: 24, marginTop: 0, flexShrink: 0, accentColor: 'var(--color-yellow)' }}
                 data-testid="waiver"
               />
               <span style={{ fontSize: 13, lineHeight: 1.5 }}>
@@ -157,7 +157,7 @@ export function CheckoutPage() {
               {submitting ? t('checkout.redirecting') : t('checkout.payNow', { total: formatCents(total) })}
             </button>
             {!waiver && <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{t('checkout.acceptWaiver')}</span>}
-            <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
+            <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
               {t('checkout.payNote')}
             </span>
           </aside>

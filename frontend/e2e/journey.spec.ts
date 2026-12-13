@@ -20,6 +20,21 @@ async function snap(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: path.join(dir, `${name}.png`) });
 }
 
+async function verifyOrderAndRevealKey(page: Page): Promise<void> {
+  await page.goto('/en/orders');
+  const order = page.getByTestId('order-card').first();
+  await expect(order.getByTestId('status-badge')).toHaveText('Completed');
+  await order.getByRole('button', { expanded: false }).click();
+  await order.getByRole('link', { name: 'View in Keys library' }).click();
+  await expect(page).toHaveURL(/\/en\/keys$/);
+  const entry = page.getByTestId('library-entry').first();
+  await entry.getByRole('button', { name: 'Reveal Key' }).click();
+  const code = entry.getByTestId('key-code');
+  await expect(code).toHaveCount(1);
+  await expect(code).not.toBeEmpty();
+  await snap(page, '08-key-revealed');
+}
+
 test('a buyer signs in, buys a game with the mock payment and reveals the key', async ({ page, context }) => {
   const pageErrors: string[] = [];
   page.on('pageerror', (e) => pageErrors.push(e.message));
@@ -112,16 +127,8 @@ test('a buyer signs in, buys a game with the mock payment and reveals the key', 
     await snap(page, '07-confirmation');
   });
 
-  await test.step('reveal the key on the orders page', async () => {
-    await page.goto('/en/orders');
-    const order = page.getByTestId('order-card').first();
-    await expect(order.getByTestId('status-badge')).toHaveText('Completed');
-    await order.getByRole('button', { expanded: false }).click();
-    await order.getByRole('button', { name: 'Reveal Key' }).click();
-    const code = order.getByTestId('key-code');
-    await expect(code).toHaveCount(1);
-    await expect(code).not.toBeEmpty();
-    await snap(page, '08-key-revealed');
+  await test.step('verify order status and reveal key in keys library', async () => {
+    await verifyOrderAndRevealKey(page);
   });
 
   expect(pageErrors).toEqual([]);

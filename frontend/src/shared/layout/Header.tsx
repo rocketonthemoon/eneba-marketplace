@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import type React from 'react';
 import { Link, useNavigate } from '@/shared/i18n/router';
 import { useCart, type CartLine } from '../cart/cart';
@@ -7,6 +8,7 @@ import type { MessageKey } from '../i18n/en';
 import type { Lang, Params } from '../i18n/translate';
 import { displayName, initials, useSession, type User as SessionUser } from '../session/session';
 import { useApp } from '../state/AppContext';
+import { useDialogFocus } from '../ui/useDialogFocus';
 import { CategorySidePanel } from './CategorySidePanel';
 import { useHeaderSlots } from './headerSlots';
 import {
@@ -30,15 +32,23 @@ interface CartPopoverProps {
   cart: readonly CartLine[];
   cartCount: number;
   subtotalCents: number;
+  triggerRef: React.RefObject<HTMLButtonElement | null>;
   onClose: () => void;
   onRemove: (productId: string) => void;
   onNavigate: (path: string) => void;
   t: TranslateFn;
 }
 
-function DesktopCartPopover({ cart, cartCount, subtotalCents, onClose, onRemove, onNavigate, t }: CartPopoverProps) {
+function DesktopCartPopover({ cart, cartCount, subtotalCents, triggerRef, onClose, onRemove, onNavigate, t }: CartPopoverProps) {
+  const popoverRef = useRef<HTMLDivElement>(null);
+  useDialogFocus({ open: true, containerRef: popoverRef, triggerRef, isModal: false, onClose });
+
   return (
     <div
+      ref={popoverRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-label={t('header.cart')}
       style={{
         position: 'absolute',
         top: 42,
@@ -60,7 +70,7 @@ function DesktopCartPopover({ cart, cartCount, subtotalCents, onClose, onRemove,
           type="button"
           onClick={onClose}
           aria-label={t('common.close')}
-          style={{ background: 'transparent', border: 'none', color: 'var(--color-text)', fontWeight: 800 }}
+          style={{ background: 'transparent', border: 'none', color: 'var(--color-text)', fontWeight: 800, minWidth: 28, minHeight: 28, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
         >
           ✕
         </button>
@@ -91,7 +101,7 @@ function DesktopCartPopover({ cart, cartCount, subtotalCents, onClose, onRemove,
                   type="button"
                   onClick={() => onRemove(item.productId)}
                   aria-label={t('header.removeItem', { title: item.title })}
-                  style={{ background: 'transparent', border: 'none', color: 'var(--color-danger-bright)', fontSize: 12 }}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--color-danger-bright)', fontSize: 12, minWidth: 28, minHeight: 28, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                 >
                   ✕
                 </button>
@@ -149,22 +159,31 @@ function buildDesktopAvatarRows(totalWallet: number, t: TranslateFn): AvatarMenu
     { id: 'enebium', label: t('header.menu.enebium'), path: '/enebium', icon: <GemIcon size={18} /> },
     { id: 'cashback', label: t('header.menu.cashback'), path: '/wallet', icon: <CashbackPlusIcon size={18} /> },
     { id: 'orders', label: t('header.menu.orders'), path: '/orders', icon: <CartIcon size={18} /> },
-    { id: 'keys', label: t('header.menu.keys'), path: '/orders', icon: <GamepadIcon size={18} /> },
+    { id: 'keys', label: t('header.menu.keys'), path: '/keys', icon: <GamepadIcon size={18} /> },
   ];
 }
 
 interface DesktopAvatarPopoverProps {
   me: SessionUser;
   totalWallet: number;
+  triggerRef: React.RefObject<HTMLButtonElement | null>;
+  onClose: () => void;
   onSelectPath: (path: string) => void;
   onSignOut: () => void;
   t: TranslateFn;
 }
 
-function DesktopAvatarPopover({ me, totalWallet, onSelectPath, onSignOut, t }: DesktopAvatarPopoverProps) {
+function DesktopAvatarPopover({ me, totalWallet, triggerRef, onClose, onSelectPath, onSignOut, t }: DesktopAvatarPopoverProps) {
   const rows = buildDesktopAvatarRows(totalWallet, t);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  useDialogFocus({ open: true, containerRef: popoverRef, triggerRef, isModal: false, onClose });
+
   return (
     <div
+      ref={popoverRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-label={t('header.accountMenu')}
       style={{
         position: 'absolute',
         top: 48,
@@ -244,6 +263,7 @@ interface DesktopAccountControlProps {
   avatarMenuOpen: boolean;
   totalWallet: number;
   onToggleMenu: () => void;
+  onCloseMenu: () => void;
   onSelectPath: (path: string) => void;
   onSignOut: () => void;
   t: TranslateFn;
@@ -255,10 +275,12 @@ function DesktopAccountControl({
   avatarMenuOpen,
   totalWallet,
   onToggleMenu,
+  onCloseMenu,
   onSelectPath,
   onSignOut,
   t,
 }: DesktopAccountControlProps) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
   if (authStatus === 'loading') {
     return <div aria-hidden="true" style={{ width: 38, height: 38 }} />;
   }
@@ -273,8 +295,11 @@ function DesktopAccountControl({
   return (
     <div style={{ position: 'relative' }}>
       <button
+        ref={triggerRef}
         type="button"
         aria-label={t('header.accountMenu')}
+        aria-haspopup="dialog"
+        aria-expanded={avatarMenuOpen}
         onClick={onToggleMenu}
         style={{
           width: 38,
@@ -296,6 +321,8 @@ function DesktopAccountControl({
         <DesktopAvatarPopover
           me={me}
           totalWallet={totalWallet}
+          triggerRef={triggerRef}
+          onClose={onCloseMenu}
           onSelectPath={onSelectPath}
           onSignOut={onSignOut}
           t={t}
@@ -335,6 +362,7 @@ function DesktopNavBar({ categoriesOpen, onToggleCategories, t }: { categoriesOp
       <div className="eneba-nav-inner">
         <button
           type="button"
+          aria-expanded={categoriesOpen}
           onClick={onToggleCategories}
           className={`eneba-nav-link ${categoriesOpen ? 'eneba-nav-link--active' : ''}`}
           style={{ background: categoriesOpen ? 'var(--color-bg-card)' : 'transparent', border: 'none' }}
@@ -363,12 +391,11 @@ interface MobileHeaderBarProps {
 function MobileHeaderBar({ me, cartCount, onOpenCategories, onAccountClick, t }: MobileHeaderBarProps) {
   return (
     <header
-      className="eneba-mobile-only"
+      className="eneba-mobile-only eneba-mobile-header"
       style={{
         width: '100%',
         height: 60,
         backgroundColor: 'var(--color-bg-primary)',
-        padding: '0 12px',
         alignItems: 'center',
         justifyContent: 'space-between',
         borderBottom: '1px solid var(--color-border-subtle)',
@@ -376,39 +403,41 @@ function MobileHeaderBar({ me, cartCount, onOpenCategories, onAccountClick, t }:
         zIndex: 40,
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <div className="eneba-mobile-header-group">
         <button
           type="button"
+          className="eneba-mobile-header-btn"
           aria-label={t('header.categoriesMenu')}
           onClick={onOpenCategories}
-          style={{ width: 44, height: 44, background: 'transparent', border: 'none', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+          style={{ background: 'transparent', border: 'none', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
         >
           <MenuIcon size={22} />
         </button>
-        <Link to="/" aria-label={t('header.home')} style={{ display: 'flex', alignItems: 'center' }}>
+        <Link to="/" aria-label={t('header.home')} className="eneba-mobile-logo" style={{ display: 'flex', alignItems: 'center' }}>
           <EnebaLogo width={102} height={32} />
         </Link>
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-        <Link to="/store" aria-label={t('header.search')} style={{ width: 44, height: 44, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div className="eneba-mobile-header-group">
+        <Link to="/store" aria-label={t('header.search')} className="eneba-mobile-header-btn" style={{ color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <SearchIcon size={20} />
         </Link>
-        <Link to="/wishlist" aria-label={t('header.wishlist')} style={{ width: 44, height: 44, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+        <Link to="/wishlist" aria-label={t('header.wishlist')} className="eneba-mobile-header-btn" style={{ color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
           <HeartIcon size={20} />
         </Link>
-        <Link to="/cart" aria-label={t('header.cart')} style={{ width: 44, height: 44, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+        <Link to="/cart" aria-label={t('header.cart')} className="eneba-mobile-header-btn" style={{ color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
           <CartIcon size={20} />
           {cartCount > 0 && (
-            <span style={{ position: 'absolute', top: 6, right: 4, minWidth: 16, height: 16, borderRadius: 999, backgroundColor: 'var(--color-yellow)', color: '#000', fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <span style={{ position: 'absolute', top: 6, right: 2, minWidth: 16, height: 16, borderRadius: 999, backgroundColor: 'var(--color-yellow)', color: '#000', fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               {cartCount}
             </span>
           )}
         </Link>
         <button
           type="button"
+          className="eneba-mobile-header-btn"
           aria-label={t('header.accountMenu')}
           onClick={onAccountClick}
-          style={{ width: 44, height: 44, background: 'transparent', border: 'none', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+          style={{ background: 'transparent', border: 'none', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
         >
           {me ? (
             <div style={{ width: 30, height: 30, borderRadius: 999, backgroundColor: 'var(--color-bg-tile)', border: '2px solid var(--color-cashback)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800 }}>
@@ -433,18 +462,25 @@ interface MobileAvatarDrawerProps {
 }
 
 function MobileAvatarDrawer({ me, totalWallet, onClose, onSelectPath, onSignOut, t }: MobileAvatarDrawerProps) {
+  const drawerRef = useRef<HTMLDivElement>(null);
+  useDialogFocus({ open: true, containerRef: drawerRef, isModal: true, onClose });
   const rows = [
     { id: 'wishlist', label: t('header.menu.wishlist'), path: '/wishlist' },
     { id: 'account', label: t('header.menu.account'), path: '/account' },
     { id: 'balance', label: t('header.menu.balance'), path: '/wallet', badge: `€${totalWallet.toFixed(2)}` },
     { id: 'enebium', label: t('header.menu.enebium'), path: '/enebium' },
     { id: 'orders', label: t('header.menu.orders'), path: '/orders' },
-    { id: 'keys', label: t('header.menu.keys'), path: '/orders' },
+    { id: 'keys', label: t('header.menu.keys'), path: '/keys' },
     { id: 'settings', label: t('header.menu.settings'), path: '/settings' },
   ];
 
   return (
     <div
+      ref={drawerRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('header.accountMenu')}
       className="eneba-mobile-only"
       style={{ position: 'fixed', inset: 0, backgroundColor: '#290e67', zIndex: 110, flexDirection: 'column', overflowY: 'auto', color: '#fff' }}
     >
@@ -520,11 +556,15 @@ function DesktopCartControl({
   onNavigate,
   t,
 }: DesktopCartControlProps) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
   return (
     <div style={{ position: 'relative' }}>
       <button
+        ref={triggerRef}
         type="button"
         aria-label={t('header.cart')}
+        aria-haspopup="dialog"
+        aria-expanded={open}
         onClick={onToggle}
         className="eneba-icon-btn"
         style={{ position: 'relative', width: 32, height: 32 }}
@@ -558,6 +598,7 @@ function DesktopCartControl({
           cart={cart}
           cartCount={cartCount}
           subtotalCents={subtotalCents}
+          triggerRef={triggerRef}
           onClose={onClose}
           onRemove={onRemove}
           onNavigate={onNavigate}
@@ -601,6 +642,7 @@ export function StoreHeader() {
 
   return (
     <>
+      <a href="#main-content" className="eneba-skip-link">{t('common.skipToContent')}</a>
       <header className="eneba-header eneba-desktop-only" style={{ position: 'relative', zIndex: 40 }}>
         <div className="eneba-header-top">
           <div style={{ display: 'flex', alignItems: 'center', gap: 28, flex: 1 }}>
@@ -638,6 +680,7 @@ export function StoreHeader() {
                 setAvatarMenuOpen(!avatarMenuOpen);
                 setCartPopoverOpen(false);
               }}
+              onCloseMenu={() => setAvatarMenuOpen(false)}
               onSelectPath={selectMenuPath}
               onSignOut={handleSignOut}
               t={t}

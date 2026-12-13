@@ -1,10 +1,11 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useI18n } from '@/shared/i18n/i18n';
 import type { MessageKey } from '@/shared/i18n/en';
 import { StoreFooterFull } from '@/shared/layout/Footer';
 import { StoreHeader } from '@/shared/layout/Header';
 import { centsToEuroInput, eurosToCents } from '@/shared/money/money';
+import { useDialogFocus } from '@/shared/ui/useDialogFocus';
 import { ProductCard } from './ProductCard';
 import {
   activeFilterCount,
@@ -39,12 +40,13 @@ function Check({ checked, label, onClick }: { checked: boolean; label: string; o
       role="checkbox"
       aria-checked={checked}
       onClick={onClick}
-      style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'transparent', border: 'none', color: '#fff', fontSize: 13, padding: '4px 0', textAlign: 'left' }}
+      style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'transparent', border: 'none', color: '#fff', fontSize: 13, minHeight: 32, padding: '6px 0', textAlign: 'left' }}
     >
       <span
         style={{
-          width: 16,
-          height: 16,
+          width: 18,
+          height: 18,
+          flexShrink: 0,
           backgroundColor: checked ? 'var(--color-yellow)' : 'transparent',
           border: checked ? 'none' : '1px solid var(--color-border-muted)',
           color: '#000',
@@ -143,7 +145,7 @@ function buildFilterChips(filters: StoreFilters, apply: ApplyFilters, t: Transla
 function FilterGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <span style={{ fontSize: 13, fontWeight: 800 }}>{title}</span>
+      <h2 style={{ fontSize: 13, fontWeight: 800, margin: 0 }}>{title}</h2>
       {children}
     </div>
   );
@@ -192,13 +194,13 @@ function FilterChipsBar({ chips, onClearAll }: { chips: FilterChip[]; onClearAll
           type="button"
           onClick={c.remove}
           aria-label={t('store.removeFilter', { label: c.label })}
-          style={{ height: 30, padding: '0 10px', backgroundColor: 'var(--color-bg-tile)', border: '1px solid var(--color-yellow)', color: '#fff', fontSize: 12, fontWeight: 800 }}
+          style={{ minHeight: 32, padding: '4px 10px', backgroundColor: 'var(--color-bg-tile)', border: '1px solid var(--color-yellow)', color: '#fff', fontSize: 12, fontWeight: 800 }}
         >
           {c.label} ✕
         </button>
       ))}
       {chips.length > 0 && (
-        <button type="button" onClick={onClearAll} style={{ background: 'transparent', border: 'none', color: 'var(--color-yellow)', fontSize: 12, fontWeight: 800 }}>
+        <button type="button" onClick={onClearAll} style={{ background: 'transparent', border: 'none', color: 'var(--color-yellow)', fontSize: 12, fontWeight: 800, minHeight: 32, padding: '4px 6px' }}>
           {t('store.clearAll')}
         </button>
       )}
@@ -206,18 +208,37 @@ function FilterChipsBar({ chips, onClearAll }: { chips: FilterChip[]; onClearAll
   );
 }
 
+function focusSiblingOption(container: HTMLElement, key: string): void {
+  const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="option"]'));
+  if (buttons.length === 0) return;
+  const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  const delta = key === 'ArrowDown' ? 1 : -1;
+  const nextIdx = (idx + delta + buttons.length) % buttons.length;
+  buttons[nextIdx]?.focus();
+}
+
 function DesktopSortDropdown({ sort, sorts, onSelect }: { sort: Sort; sorts: readonly SortOption[]; onSelect: (s: Sort) => void }) {
   const { t } = useI18n();
   const [sortOpen, setSortOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useDialogFocus({ open: sortOpen, containerRef: menuRef, triggerRef, isModal: false, onClose: () => setSortOpen(false) });
 
   const handleSelect = (s: Sort) => {
     onSelect(s);
     setSortOpen(false);
   };
 
+  const handleListKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    focusSiblingOption(e.currentTarget, e.key);
+  };
+
   return (
     <div className="eneba-desktop-only" style={{ alignItems: 'center', gap: 14, position: 'relative' }}>
       <button
+        ref={triggerRef}
         type="button"
         aria-haspopup="listbox"
         aria-expanded={sortOpen}
@@ -228,7 +249,13 @@ function DesktopSortDropdown({ sort, sorts, onSelect }: { sort: Sort; sorts: rea
         <span>{sortOpen ? '▲' : '▼'}</span>
       </button>
       {sortOpen && (
-        <div role="listbox" style={{ position: 'absolute', top: 44, right: 0, width: 230, backgroundColor: 'var(--color-bg-card)', border: '1px solid var(--color-border-subtle)', boxShadow: 'var(--shadow-dropdown)', zIndex: 50, display: 'flex', flexDirection: 'column' }}>
+        <div
+          ref={menuRef}
+          tabIndex={-1}
+          role="listbox"
+          onKeyDown={handleListKeyDown}
+          style={{ position: 'absolute', top: 44, right: 0, width: 230, backgroundColor: 'var(--color-bg-card)', border: '1px solid var(--color-border-subtle)', boxShadow: 'var(--shadow-dropdown)', zIndex: 50, display: 'flex', flexDirection: 'column' }}
+        >
           {sorts.map((opt) => {
             const active = opt.id === sort;
             return (
@@ -326,13 +353,23 @@ interface MobileDrawerProps {
 
 function MobileFilterDrawer({ onClose, sorting, filtering }: MobileDrawerProps) {
   const { t } = useI18n();
+  const asideRef = useRef<HTMLElement>(null);
+  useDialogFocus({ open: true, containerRef: asideRef, isModal: true, onClose });
 
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, backgroundColor: 'var(--color-bg-overlay)', zIndex: 105, display: 'flex' }}>
-      <aside onClick={(e) => e.stopPropagation()} style={{ width: 300, height: '100%', backgroundColor: 'var(--color-bg-primary)', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
-        <div style={{ height: 54, padding: '0 16px', borderBottom: '1px solid var(--color-border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <aside
+        ref={asideRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('store.sortAndFilterTitle')}
+        onClick={(e) => e.stopPropagation()}
+        style={{ width: 300, maxWidth: '100vw', height: '100%', backgroundColor: 'var(--color-bg-primary)', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}
+      >
+        <div style={{ height: 54, padding: '0 12px 0 16px', borderBottom: '1px solid var(--color-border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span style={{ fontSize: 15, fontWeight: 800 }}>{t('store.sortAndFilterTitle')}</span>
-          <button type="button" aria-label={t('common.close')} onClick={onClose} style={{ background: 'transparent', border: 'none', color: '#fff', fontSize: 18 }}>✕</button>
+          <button type="button" aria-label={t('common.close')} onClick={onClose} style={{ width: 44, height: 44, background: 'transparent', border: 'none', color: '#fff', fontSize: 18 }}>✕</button>
         </div>
         <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -342,7 +379,7 @@ function MobileFilterDrawer({ onClose, sorting, filtering }: MobileDrawerProps) 
                 key={opt.id}
                 type="button"
                 onClick={() => sorting.onSelect(opt.id)}
-                style={{ background: 'transparent', border: 'none', color: sorting.sort === opt.id ? 'var(--color-yellow)' : '#fff', fontSize: 13, fontWeight: sorting.sort === opt.id ? 800 : 400, textAlign: 'left', padding: '4px 0' }}
+                style={{ background: 'transparent', border: 'none', color: sorting.sort === opt.id ? 'var(--color-yellow)' : '#fff', fontSize: 13, fontWeight: sorting.sort === opt.id ? 800 : 400, textAlign: 'left', minHeight: 40, padding: '6px 0' }}
               >
                 {sorting.sort === opt.id ? '● ' : '○ '}
                 {t(opt.label)}
@@ -353,6 +390,30 @@ function MobileFilterDrawer({ onClose, sorting, filtering }: MobileDrawerProps) 
         </div>
       </aside>
     </div>
+  );
+}
+
+function MobileStoreSearch({ query, onSearch }: { query: string; onSearch: (q: string) => void }) {
+  const { t } = useI18n();
+  const [draft, setDraft] = useState(query);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    onSearch(draft.trim().slice(0, MAX_QUERY));
+  };
+  return (
+    <form role="search" onSubmit={submit} className="eneba-mobile-only" style={{ gap: 8, width: '100%' }}>
+      <input
+        aria-label={t('search.label')}
+        value={draft}
+        maxLength={MAX_QUERY}
+        onChange={(e) => setDraft(e.target.value)}
+        placeholder={t('store.searchPlaceholder')}
+        style={{ ...inputStyle, flex: 1, minWidth: 0, height: 44 }}
+      />
+      <button type="submit" className="eneba-btn-primary" style={{ width: 'auto', minWidth: 84, height: 44, padding: '0 14px', fontSize: 13 }}>
+        {t('store.search')}
+      </button>
+    </form>
   );
 }
 
@@ -378,9 +439,11 @@ export function StoreCatalogPage() {
     <div className="eneba-page" style={{ minHeight: '100vh' }}>
       <StoreHeader />
 
-      <section className="eneba-section" style={{ paddingTop: 28, paddingBottom: 48 }}>
+      <main id="main-content" tabIndex={-1} className="eneba-section" style={{ paddingTop: 28, paddingBottom: 48 }}>
         <div className="eneba-container" style={{ gap: 20 }}>
-          <h1 style={{ fontSize: 26, fontWeight: 800, margin: 0 }}>{filters.q ? t('store.resultsFor', { q: filters.q }) : t('store.title')}</h1>
+          <h1 style={{ fontSize: 'clamp(22px, 4vw, 26px)', fontWeight: 800, lineHeight: 1.28, margin: 0 }}>{filters.q ? t('store.resultsFor', { q: filters.q }) : t('store.title')}</h1>
+
+          <MobileStoreSearch key={filters.q} query={filters.q} onSearch={(q) => apply({ q })} />
 
           <div className="eneba-mobile-only" style={{ gap: 10, width: '100%' }}>
             <button type="button" className="eneba-btn-outline" style={{ flex: 1, height: 44, fontSize: 13 }} onClick={() => setMobileFilterOpen(true)}>
@@ -398,7 +461,7 @@ export function StoreCatalogPage() {
               <FilterBody filters={filters} apply={apply} />
             </aside>
 
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 20 }}>
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 20 }}>
               <CatalogResultsSection
                 state={state}
                 hasActiveFilters={filterCount > 0}
@@ -407,7 +470,7 @@ export function StoreCatalogPage() {
             </div>
           </div>
         </div>
-      </section>
+      </main>
 
       {mobileFilterOpen && (
         <MobileFilterDrawer

@@ -5,11 +5,10 @@ import { formatDate, pluralForm } from '@/shared/i18n/translate';
 import { PortalLayout } from '@/shared/layout/PortalLayout';
 import { formatCents } from '@/shared/money/money';
 import type { OrderStatus } from '@/shared/types';
-import { getOrderDetail, listOrders, revealKeys } from './api';
-import type { MessageKey } from '@/shared/i18n/en';
-import { noKeysReason, revealErrorMessage, statusBadge, type BadgeTone } from './display';
-import { RevealedKeys } from './RevealedKeys';
-import type { OrderDetail, OrderLine, OrderSummary, Reveal } from './types';
+import { getOrderDetail, listOrders } from './api';
+import { noKeysReason, statusBadge, type BadgeTone } from './display';
+import { OrderLineRow } from './OrderLineRow';
+import type { OrderDetail, OrderSummary } from './types';
 
 type ListState =
   | { kind: 'loading' }
@@ -23,7 +22,7 @@ const BADGE_COLORS: Record<BadgeTone, { bg: string; fg: string }> = {
   orange: { bg: '#FFEDD5', fg: '#9A3412' },
 };
 
-const muted = { fontSize: 12, fontWeight: 600, color: 'var(--color-portal-muted)' } as const;
+const muted = { fontSize: 12, fontWeight: 600, lineHeight: '18px', color: 'var(--color-portal-muted)' } as const;
 const outlineButton = {
   height: 34,
   padding: '0 14px',
@@ -81,8 +80,8 @@ export function OrdersPage() {
 
   return (
     <PortalLayout breadcrumb={t('portal.orders')}>
-      <div className="eneba-portal-card" style={{ padding: 20, marginBottom: 18 }}>
-        <h1 style={{ fontSize: 20, fontWeight: 800, color: 'var(--color-portal-text)', margin: 0 }}>{t('orders.title')}</h1>
+      <div className="eneba-portal-card" style={{ padding: 20, marginBottom: 18, gap: 8 }}>
+        <h1 style={{ fontSize: 20, fontWeight: 800, color: 'var(--color-portal-text)', margin: 0 }}>{t('portal.orders')}</h1>
         <div style={muted}>{t('orders.hint')}</div>
       </div>
 
@@ -101,7 +100,7 @@ export function OrdersPage() {
 
       {list.kind === 'ready' && list.orders.length === 0 && (
         <div className="eneba-portal-card" style={{ padding: 28, textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center' }}>
-          <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--color-portal-text)' }}>{t('orders.empty')}</span>
+          <h2 style={{ fontSize: 16, fontWeight: 800, color: 'var(--color-portal-text)', margin: 0 }}>{t('orders.empty')}</h2>
           <span style={muted}>{t('orders.emptyHint')}</span>
           <Link to="/store" className="eneba-btn-primary" style={{ width: 180, height: 40 }}>{t('wishlist.browse')}</Link>
         </div>
@@ -173,10 +172,24 @@ function OrderCard({ order }: { order: OrderSummary }) {
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        style={{ all: 'unset', cursor: 'pointer', display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}
+        style={{
+          background: 'transparent',
+          border: 'none',
+          padding: 0,
+          textAlign: 'left',
+          color: 'inherit',
+          font: 'inherit',
+          cursor: 'pointer',
+          display: 'flex',
+          width: '100%',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 12,
+          flexWrap: 'wrap',
+        }}
       >
-        <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--color-portal-text)' }}>{t('orders.order', { number: order.orderNumber })}</span>
+        <span style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span style={{ fontSize: 15, fontWeight: 800, lineHeight: '21px', color: 'var(--color-portal-text)' }}>{t('orders.order', { number: order.orderNumber })}</span>
           <span style={muted}>
             {formatDate(order.createdAt, lang)} · {keys}
           </span>
@@ -215,71 +228,15 @@ function OrderLines({ order }: { order: OrderDetail }) {
         </div>
       )}
       {order.items.map((line) => (
-        <LineRow key={line.id} order={order} line={line} canReveal={order.status === 'COMPLETED'} />
+        <OrderLineRow key={line.id} orderId={order.id} line={line} canReveal={false} />
       ))}
-    </>
-  );
-}
-
-type RevealState = { kind: 'hidden' } | { kind: 'revealing' } | { kind: 'shown'; reveal: Reveal } | { kind: 'error'; message: MessageKey };
-
-/**
- * One line, with its Reveal Key button on a completed order (US-5.2). The
- * button stays after a reveal: clicking it again decrypts again.
- */
-function LineRow({ order, line, canReveal }: { order: OrderDetail; line: OrderLine; canReveal: boolean }) {
-  const [reveal, setReveal] = useState<RevealState>({ kind: 'hidden' });
-  const { t } = useI18n();
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  const doReveal = () => {
-    setReveal({ kind: 'revealing' });
-    revealKeys(order.id, line.id).then(
-      (r) => {
-        if (mounted.current) setReveal({ kind: 'shown', reveal: r });
-      },
-      (err: unknown) => {
-        if (mounted.current) setReveal({ kind: 'error', message: revealErrorMessage(err) });
-      },
-    );
-  };
-
-  return (
-    <div data-testid="order-line" style={{ display: 'flex', flexDirection: 'column' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-        <img src={line.product.coverUrl} alt={line.product.title} style={{ width: 48, height: 64, objectFit: 'cover' }} />
-        <div style={{ flex: 1, minWidth: 160, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Link to={`/product/${line.product.slug}`} style={{ fontSize: 14, fontWeight: 800, color: 'var(--color-portal-text)', textDecoration: 'none' }}>
-            {line.product.title}
+      {order.status === 'COMPLETED' && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 4 }}>
+          <Link to="/keys" className="eneba-btn-primary" style={{ width: 'auto', height: 38, padding: '0 16px', fontSize: 13 }}>
+            {t('orders.openKeysLibrary')}
           </Link>
-          <span style={muted}>
-            {line.product.platform} · {line.quantity} × {formatCents(line.unitPriceCents)}
-          </span>
         </div>
-        {canReveal && (
-          <button
-            type="button"
-            className="eneba-btn-primary"
-            style={{ width: 140, height: 38, fontSize: 13 }}
-            disabled={reveal.kind === 'revealing'}
-            onClick={doReveal}
-          >
-            {t(reveal.kind === 'revealing' ? 'orders.revealing' : 'orders.reveal')}
-          </button>
-        )}
-      </div>
-      {reveal.kind === 'error' && (
-        <span role="alert" style={{ marginTop: 8, fontSize: 13, fontWeight: 700, color: '#B91C1C' }}>
-          {t(reveal.message)}
-        </span>
       )}
-      {reveal.kind === 'shown' && <RevealedKeys reveal={reveal.reveal} />}
-    </div>
+    </>
   );
 }

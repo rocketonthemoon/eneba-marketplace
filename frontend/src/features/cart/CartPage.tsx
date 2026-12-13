@@ -9,8 +9,8 @@ import { lineStatus, MAX_QUANTITY, maxQuantity, totalCents, type LineStatus } fr
 import { useLatest, type Latest } from './useLatest';
 
 const qtyButton = {
-  width: 32,
-  height: 32,
+  width: 36,
+  height: 36,
   backgroundColor: 'var(--color-bg-section-alt)',
   border: '1px solid var(--color-border-subtle)',
   color: '#fff',
@@ -61,7 +61,7 @@ export function CartPage() {
           </div>
         ) : (
           <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-            <div style={{ flex: 1, minWidth: 300, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ flex: 1, minWidth: 'min(300px, 100%)', display: 'flex', flexDirection: 'column', gap: 12 }}>
               {latest.status === 'error' && (
                 <div className="eneba-panel" role="alert" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                   <span style={{ fontSize: 13 }}>{t('cart.checkFailed')}</span>
@@ -83,8 +83,8 @@ export function CartPage() {
                     style={{ backgroundColor: 'var(--color-bg-card)', border: '1px solid var(--color-border-subtle)', padding: 16, display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}
                   >
                     <img src={line.coverUrl} alt={line.title} style={{ width: 64, height: 88, objectFit: 'cover' }} />
-                    <div style={{ flex: 1, minWidth: 180, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      <Link to={`/product/${line.slug}`} style={{ fontSize: 14, fontWeight: 800, color: '#fff', textDecoration: 'none' }}>{line.title}</Link>
+                    <div style={{ flex: 1, minWidth: 180, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <Link to={`/product/${line.slug}`} style={{ fontSize: 14, fontWeight: 800, lineHeight: '20px', color: '#fff', textDecoration: 'none' }}>{line.title}</Link>
                       <span style={{ fontSize: 12, color: 'var(--color-teal)', fontWeight: 800 }}>{line.region} · {line.platform}</span>
                       <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{formatCents(line.unitPriceCents)} each</span>
                       <StatusBadge status={status} />
@@ -101,7 +101,7 @@ export function CartPage() {
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                       <span style={{ fontSize: 18, fontWeight: 800 }}>{formatCents(line.unitPriceCents * line.quantity)}</span>
-                      <button type="button" onClick={() => remove(line.productId)} style={{ background: 'transparent', border: 'none', color: 'var(--color-danger-bright)', fontSize: 12, fontWeight: 800 }}>{t('cart.remove')}</button>
+                      <button type="button" onClick={() => remove(line.productId)} style={{ background: 'transparent', border: 'none', color: 'var(--color-danger-bright)', fontSize: 12, fontWeight: 800, minHeight: 28, padding: '4px 6px' }}>{t('cart.remove')}</button>
                     </div>
                   </div>
                 );

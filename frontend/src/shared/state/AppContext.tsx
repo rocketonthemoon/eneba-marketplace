@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { WalletTx } from '../types';
 
 interface AppContextValue {
@@ -88,6 +88,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
   const [localeModalOpen, setLocaleModalOpen] = useState(false);
 
+  const toastTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -96,9 +98,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [state]);
 
+  useEffect(() => () => {
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+  }, []);
+
   const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     setToastMessage(msg);
-    window.setTimeout(() => {
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
       setToastMessage((prev) => (prev === msg ? null : prev));
     }, 3200);
   }, []);

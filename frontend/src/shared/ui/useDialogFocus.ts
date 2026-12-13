@@ -1,0 +1,154 @@
+import { useEffect, useRef, type RefObject } from 'react';
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+function isVisibleElement(el: HTMLElement): boolean {
+  return el.getClientRects().length > 0;
+}
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(isVisibleElement);
+}
+
+function focusFirstElement(container: HTMLElement): void {
+  const focusables = getFocusableElements(container);
+  const first = focusables[0];
+  if (first) {
+    first.focus();
+    return;
+  }
+  container.focus();
+}
+
+function findWrapTarget(container: HTMLElement, reverse: boolean): HTMLElement | null {
+  const focusables = getFocusableElements(container);
+  if (focusables.length === 0) return container;
+
+  const active = document.activeElement;
+  const edgeIndex = reverse ? 0 : focusables.length - 1;
+  const wrapIndex = reverse ? focusables.length - 1 : 0;
+
+  if (!container.contains(active)) return focusables[wrapIndex];
+  if (active === focusables[edgeIndex]) return focusables[wrapIndex];
+  return null;
+}
+
+function isOutsideTarget(
+  target: EventTarget | null,
+  container: HTMLElement,
+  trigger: HTMLElement | null,
+): boolean {
+  if (!(target instanceof Node)) return false;
+  if (container.contains(target)) return false;
+  if (trigger && trigger.contains(target)) return false;
+  return true;
+}
+
+function invokeClose(onCloseRef: RefObject<(() => void) | undefined>): void {
+  const fn = onCloseRef.current;
+  if (fn) fn();
+}
+
+function handleTabTrap(event: KeyboardEvent, container: HTMLElement, isModal: boolean): void {
+  if (!isModal || event.key !== 'Tab') return;
+  const target = findWrapTarget(container, event.shiftKey);
+  if (!target) return;
+  event.preventDefault();
+  target.focus();
+}
+
+function useInitialFocusRestore(open: boolean, containerRef: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!open || !container) return;
+
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const frame = window.requestAnimationFrame(() => focusFirstElement(container));
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      if (previous && previous.isConnected) previous.focus();
+    };
+  }, [open, containerRef]);
+}
+
+function useModalKeyTrap(
+  open: boolean,
+  isModal: boolean,
+  containerRef: RefObject<HTMLElement | null>,
+  onCloseRef: RefObject<(() => void) | undefined>,
+): void {
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!open || !container) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        invokeClose(onCloseRef);
+        return;
+      }
+      handleTabTrap(event, container, isModal);
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [open, isModal, containerRef, onCloseRef]);
+}
+
+function useOutsideClickDismiss(
+  enabled: boolean,
+  refs: { container: RefObject<HTMLElement | null>; trigger?: RefObject<HTMLElement | null> },
+  onCloseRef: RefObject<(() => void) | undefined>,
+): void {
+  const { container: containerRef, trigger: triggerRef } = refs;
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!enabled || !container) return;
+    const trigger = triggerRef ? triggerRef.current : null;
+
+    const onMouseDown = (event: MouseEvent) => {
+      if (isOutsideTarget(event.target, container, trigger)) {
+        invokeClose(onCloseRef);
+      }
+    };
+
+    document.addEventListener('mousedown', onMouseDown);
+    return () => document.removeEventListener('mousedown', onMouseDown);
+  }, [enabled, containerRef, triggerRef, onCloseRef]);
+}
+
+export interface UseDialogFocusOptions {
+  open: boolean;
+  containerRef: RefObject<HTMLElement | null>;
+  triggerRef?: RefObject<HTMLElement | null>;
+  isModal?: boolean;
+  onClose?: () => void;
+}
+
+/**
+ * Manages accessible dialog and popover keyboard behavior: moves focus inside
+ * when opened, closes on Escape (and outside clicks for non-modal popovers),
+ * traps Tab inside modals, and restores focus to the opener on close.
+ */
+export function useDialogFocus({
+  open,
+  containerRef,
+  triggerRef,
+  isModal = true,
+  onClose,
+}: UseDialogFocusOptions): void {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useInitialFocusRestore(open, containerRef);
+  useModalKeyTrap(open, isModal, containerRef, onCloseRef);
+  useOutsideClickDismiss(open && !isModal, { container: containerRef, trigger: triggerRef }, onCloseRef);
+}
