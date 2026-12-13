@@ -1,11 +1,12 @@
-import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { useI18n } from '@/shared/i18n/i18n';
 import type { MessageKey } from '@/shared/i18n/en';
 import { StoreFooterFull } from '@/shared/layout/Footer';
 import { StoreHeader } from '@/shared/layout/Header';
 import { centsToEuroInput, eurosToCents } from '@/shared/money/money';
-import { useDialogFocus } from '@/shared/ui/useDialogFocus';
+import { useBackdropClose, useDialogFocus } from '@/shared/ui/useDialogFocus';
+import { useIsMobile } from '@/shared/ui/useIsMobile';
 import { ProductCard } from './ProductCard';
 import {
   activeFilterCount,
@@ -403,32 +404,35 @@ function CatalogResultsSection({ state, hasActiveFilters, callbacks }: { state: 
 }
 
 interface MobileDrawerProps {
+  triggerRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
+  onClearAll: () => void;
+  hasActiveFilters: boolean;
   sorting: { sort: Sort; sorts: readonly SortOption[]; onSelect: (s: Sort) => void };
   filtering: { filters: StoreFilters; apply: ApplyFilters };
 }
 
-function MobileFilterDrawer({ onClose, sorting, filtering }: MobileDrawerProps) {
+function MobileFilterDrawer({ triggerRef, onClose, onClearAll, hasActiveFilters, sorting, filtering }: MobileDrawerProps) {
   const { t } = useI18n();
   const asideRef = useRef<HTMLElement>(null);
-  useDialogFocus({ open: true, containerRef: asideRef, isModal: true, onClose });
+  const backdrop = useBackdropClose(onClose);
+  useDialogFocus({ open: true, containerRef: asideRef, triggerRef, isModal: true, onClose });
 
   return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, backgroundColor: 'var(--color-bg-overlay)', zIndex: 105, display: 'flex' }}>
+    <div {...backdrop} style={{ position: 'fixed', inset: 0, backgroundColor: 'var(--color-bg-overlay)', zIndex: 105, display: 'flex' }}>
       <aside
         ref={asideRef}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={t('store.sortAndFilterTitle')}
-        onClick={(e) => e.stopPropagation()}
-        style={{ width: 300, maxWidth: '100vw', height: '100%', backgroundColor: 'var(--color-bg-primary)', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}
+        style={{ width: 300, maxWidth: '100vw', height: '100%', backgroundColor: 'var(--color-bg-primary)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
       >
-        <div style={{ height: 54, padding: '0 12px 0 16px', borderBottom: '1px solid var(--color-border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ height: 54, flexShrink: 0, padding: '0 12px 0 16px', borderBottom: '1px solid var(--color-border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span style={{ fontSize: 15, fontWeight: 800 }}>{t('store.sortAndFilterTitle')}</span>
           <button type="button" aria-label={t('common.close')} onClick={onClose} style={{ width: 44, height: 44, background: 'transparent', border: 'none', color: '#fff', fontSize: 18 }}>✕</button>
         </div>
-        <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ flex: 1, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <span style={{ fontSize: 13, fontWeight: 800 }}>{t('store.sort')}</span>
             {sorting.sorts.map((opt) => (
@@ -444,6 +448,24 @@ function MobileFilterDrawer({ onClose, sorting, filtering }: MobileDrawerProps) 
             ))}
           </div>
           <FilterBody filters={filtering.filters} apply={filtering.apply} />
+        </div>
+        <div style={{ flexShrink: 0, padding: '12px 16px', borderTop: '1px solid var(--color-border-subtle)', display: 'flex', gap: 8 }}>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              className="eneba-btn-outline"
+              style={{ flex: 1, height: 40, fontSize: 13 }}
+              onClick={() => {
+                onClearAll();
+                onClose();
+              }}
+            >
+              {t('store.clearAll')}
+            </button>
+          )}
+          <button type="button" className="eneba-btn-primary" style={{ flex: 1, height: 40, fontSize: 13 }} onClick={onClose}>
+            {t('common.close')}
+          </button>
         </div>
       </aside>
     </div>
@@ -476,16 +498,27 @@ function MobileStoreSearch({ query, onSearch }: { query: string; onSearch: (q: s
 
 /** /store (US-2.1–2.5): every filter, the search and the sort live in the URL. */
 export function StoreCatalogPage() {
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const filters = useMemo(() => parseStoreParams(searchParams), [searchParams]);
   const apiQuery = useMemo(() => toApiParams(filters), [filters]);
   const { state, loadMore, retry } = useProductList(apiQuery);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const mobileFilterBtnRef = useRef<HTMLButtonElement>(null);
+  const isMobile = useIsMobile();
   const { t } = useI18n();
   const sort = effectiveSort(filters);
   const sorts = filters.q ? SORTS : SORTS.filter((s) => s.id !== 'relevance');
 
-  const apply: ApplyFilters = (patch) => setSearchParams(toStoreParams({ ...filters, ...patch }));
+  useEffect(() => {
+    setMobileFilterOpen(false);
+  }, [location.pathname, isMobile]);
+
+  const apply: ApplyFilters = (patch) => {
+    const next = { ...filters, ...patch };
+    if (!next.q && next.sort === 'relevance') next.sort = 'newest';
+    setSearchParams(toStoreParams(next));
+  };
   const clearAll = () => setSearchParams(filters.q ? { q: filters.q } : {});
   const clearEverything = () => setSearchParams({});
   const chooseSort = (s: Sort) => apply({ sort: s });
@@ -498,19 +531,19 @@ export function StoreCatalogPage() {
 
       <main id="main-content" tabIndex={-1} className="eneba-section" style={{ paddingTop: 28, paddingBottom: 48 }}>
         <div className="eneba-container" style={{ gap: 20 }}>
-          <h1 style={{ fontSize: 'clamp(22px, 4vw, 26px)', fontWeight: 800, lineHeight: 1.28, margin: 0 }}>{filters.q ? t('store.resultsFor', { q: filters.q }) : t('store.title')}</h1>
+          <h1 style={{ fontSize: 'clamp(22px, 4vw, 26px)', fontWeight: 800, lineHeight: 1.28, margin: 0, overflowWrap: 'anywhere' }}>{filters.q ? t('store.resultsFor', { q: filters.q }) : t('store.title')}</h1>
 
           <MobileStoreSearch key={filters.q} query={filters.q} onSearch={(q) => apply({ q })} />
 
           <div className="eneba-mobile-only" style={{ gap: 10, width: '100%' }}>
-            <button type="button" className="eneba-btn-outline" style={{ flex: 1, height: 44, fontSize: 13 }} onClick={() => setMobileFilterOpen(true)}>
+            <button ref={mobileFilterBtnRef} type="button" className="eneba-btn-outline" style={{ flex: 1, height: 44, fontSize: 13 }} onClick={() => setMobileFilterOpen(true)}>
               {t('store.sortAndFilter', { count: filterCount })}
             </button>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
             <FilterChipsBar chips={chips} onClearAll={clearEverything} />
-            <DesktopSortDropdown sort={sort} sorts={sorts} onSelect={chooseSort} />
+            {!isMobile && <DesktopSortDropdown sort={sort} sorts={sorts} onSelect={chooseSort} />}
           </div>
 
           <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start' }}>
@@ -529,9 +562,12 @@ export function StoreCatalogPage() {
         </div>
       </main>
 
-      {mobileFilterOpen && (
+      {isMobile && mobileFilterOpen && (
         <MobileFilterDrawer
+          triggerRef={mobileFilterBtnRef}
           onClose={() => setMobileFilterOpen(false)}
+          onClearAll={clearEverything}
+          hasActiveFilters={filterCount > 0}
           sorting={{ sort, sorts, onSelect: chooseSort }}
           filtering={{ filters, apply }}
         />

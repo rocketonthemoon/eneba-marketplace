@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useDialogFocus } from './useDialogFocus';
+import { useBackdropClose, useDialogFocus } from './useDialogFocus';
 
 export type StatusModalAction = {
   label: string;
@@ -25,6 +25,7 @@ type StatusModalProps = {
  */
 export function StatusModal({ icon, tag, title, message, actions, onClose }: StatusModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const backdrop = useBackdropClose(onClose);
   useDialogFocus({ open: true, containerRef: panelRef, isModal: true, onClose });
 
   return createPortal(
@@ -32,7 +33,7 @@ export function StatusModal({ icon, tag, title, message, actions, onClose }: Sta
       role="alertdialog"
       aria-modal="true"
       aria-label={title}
-      onClick={onClose}
+      {...backdrop}
       style={{
         position: 'fixed',
         inset: 0,
@@ -42,14 +43,14 @@ export function StatusModal({ icon, tag, title, message, actions, onClose }: Sta
         alignItems: 'center',
         justifyContent: 'center',
         padding: 20,
+        overflowY: 'auto',
       }}
     >
       <div
         ref={panelRef}
         tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
         className="eneba-panel"
-        style={{ maxWidth: 500, width: '100%', alignItems: 'center', textAlign: 'center', borderColor: 'var(--color-danger)' }}
+        style={{ maxWidth: 500, width: '100%', alignItems: 'center', textAlign: 'center', borderColor: 'var(--color-danger)', margin: 'auto' }}
       >
         <div style={{ width: 64, height: 64, backgroundColor: 'var(--color-bg-section-alt)', border: '1px solid var(--color-danger)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-danger-bright)' }}>
           {icon}

@@ -21,7 +21,7 @@ export function CheckoutLayout({ step, children }: { step: 1 | 2 | 3; children: 
           className="eneba-container"
           style={{ height: 76, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}
         >
-          <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none' }}>
+          <Link to="/" aria-label={t('header.home')} style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none' }}>
             <span className="eneba-desktop-only"><EnebaLogo width={118} height={36} /></span>
             <span className="eneba-mobile-only" style={{ alignItems: 'center', gap: 8 }}>
               <EnebaMark size={28} />
@@ -44,19 +44,21 @@ export function CheckoutLayout({ step, children }: { step: 1 | 2 | 3; children: 
             })}
           </div>
 
-          <span className="eneba-mobile-only" style={{ fontSize: 12, fontWeight: 800, color: 'var(--color-teal-bright)' }}>
-            {t('checkout.stepOf', { step })}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="eneba-mobile-only" style={{ fontSize: 12, fontWeight: 800, color: 'var(--color-teal-bright)' }}>
+              {t('checkout.stepOf', { step })}
+            </span>
 
-          <button
-            type="button"
-            onClick={() => setLocaleModalOpen(true)}
-            className="eneba-desktop-only"
-            style={{ alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, background: 'transparent', border: 'none', color: '#fff' }}
-          >
-            <img src="/assets/0d979506.svg" alt="" aria-hidden="true" style={{ width: 16, height: 12, borderRadius: 999 }} />
-            <span>{t('header.localeShort', { language: t(lang === 'lt' ? 'language.lt' : 'language.en') })}</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setLocaleModalOpen(true)}
+              aria-label={t('header.locale')}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, background: 'transparent', border: 'none', color: '#fff', minHeight: 36 }}
+            >
+              <img src="/assets/0d979506.svg" alt="" aria-hidden="true" style={{ width: 16, height: 12, borderRadius: 999 }} />
+              <span className="eneba-desktop-only">{t('header.localeShort', { language: t(lang === 'lt' ? 'language.lt' : 'language.en') })}</span>
+            </button>
+          </div>
         </div>
       </header>
 

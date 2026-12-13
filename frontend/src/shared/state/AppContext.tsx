@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import type { WalletTx } from '../types';
 
 interface AppContextValue {
@@ -83,12 +84,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PersistedState>(loadInitialState);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  const { pathname, search } = useLocation();
   const [categoriesDrawerOpen, setCategoriesDrawerOpen] = useState(false);
   const [cartPopoverOpen, setCartPopoverOpen] = useState(false);
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
   const [localeModalOpen, setLocaleModalOpen] = useState(false);
 
   const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setCategoriesDrawerOpen(false);
+    setCartPopoverOpen(false);
+    setAvatarMenuOpen(false);
+    setLocaleModalOpen(false);
+  }, [pathname, search]);
 
   useEffect(() => {
     try {

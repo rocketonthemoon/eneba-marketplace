@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -64,13 +64,23 @@ function handleTabTrap(event: KeyboardEvent, container: HTMLElement, isModal: bo
   target.focus();
 }
 
-function useInitialFocusRestore(open: boolean, containerRef: RefObject<HTMLElement | null>): void {
+function previousFocusTarget(triggerRef?: RefObject<HTMLElement | null>): HTMLElement | null {
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active !== document.body) return active;
+  return triggerRef?.current ?? null;
+}
+
+function useInitialFocusRestore(
+  open: boolean,
+  containerRef: RefObject<HTMLElement | null>,
+  triggerRef?: RefObject<HTMLElement | null>,
+): void {
   useEffect(() => {
     const container = containerRef.current;
     if (!open || !container) return;
     if (!isVisibleElement(container)) return;
 
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previous = previousFocusTarget(triggerRef);
     const frame = window.requestAnimationFrame(() => {
       if (isVisibleElement(container)) focusFirstElement(container);
     });
@@ -79,7 +89,7 @@ function useInitialFocusRestore(open: boolean, containerRef: RefObject<HTMLEleme
       window.cancelAnimationFrame(frame);
       if (previous && previous.isConnected) previous.focus();
     };
-  }, [open, containerRef]);
+  }, [open, containerRef, triggerRef]);
 }
 
 function useModalKeyTrap(
@@ -95,7 +105,8 @@ function useModalKeyTrap(
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isVisibleElement(container)) return;
       if (event.key === 'Escape') {
-        event.stopPropagation();
+        event.preventDefault();
+        event.stopImmediatePropagation();
         invokeClose(onCloseRef);
         return;
       }
@@ -107,7 +118,7 @@ function useModalKeyTrap(
   }, [open, isModal, containerRef, onCloseRef]);
 }
 
-function useOutsideClickDismiss(
+function useOutsideDismiss(
   enabled: boolean,
   refs: { container: RefObject<HTMLElement | null>; trigger?: RefObject<HTMLElement | null> },
   onCloseRef: RefObject<(() => void) | undefined>,
@@ -118,16 +129,41 @@ function useOutsideClickDismiss(
     if (!enabled || !container) return;
     const trigger = triggerRef ? triggerRef.current : null;
 
-    const onMouseDown = (event: MouseEvent) => {
+    const dismissIfOutside = (target: EventTarget | null) => {
       if (!isVisibleElement(container)) return;
-      if (isOutsideTarget(event.target, container, trigger)) {
+      if (isOutsideTarget(target, container, trigger)) {
         invokeClose(onCloseRef);
       }
     };
 
-    document.addEventListener('mousedown', onMouseDown);
-    return () => document.removeEventListener('mousedown', onMouseDown);
+    const onPointerDown = (event: PointerEvent) => dismissIfOutside(event.target);
+    const onFocusIn = (event: FocusEvent) => dismissIfOutside(event.target);
+
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('focusin', onFocusIn);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('focusin', onFocusIn);
+    };
   }, [enabled, containerRef, triggerRef, onCloseRef]);
+}
+
+/**
+ * Returns backdrop pointer/click handlers that ignore drags started inside
+ * the dialog panel so text selection never accidentally closes a modal.
+ */
+export function useBackdropClose(onClose?: () => void) {
+  const startedInside = useRef(false);
+  return {
+    onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
+      startedInside.current = event.target !== event.currentTarget;
+    },
+    onClick: (event: ReactMouseEvent<HTMLElement>) => {
+      const shouldClose = !startedInside.current && event.target === event.currentTarget;
+      startedInside.current = false;
+      if (shouldClose && onClose) onClose();
+    },
+  };
 }
 
 export interface UseDialogFocusOptions {
@@ -140,8 +176,8 @@ export interface UseDialogFocusOptions {
 
 /**
  * Manages accessible dialog and popover keyboard behavior: moves focus inside
- * when opened, closes on Escape (and outside clicks for non-modal popovers),
- * traps Tab inside modals, and restores focus to the opener on close.
+ * when opened, closes on Escape (and outside taps/focus shifts for non-modal
+ * popovers), traps Tab inside modals, and restores focus to the opener on close.
  */
 export function useDialogFocus({
   open,
@@ -153,7 +189,7 @@ export function useDialogFocus({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  useInitialFocusRestore(open, containerRef);
+  useInitialFocusRestore(open, containerRef, triggerRef);
   useModalKeyTrap(open, isModal, containerRef, onCloseRef);
-  useOutsideClickDismiss(open && !isModal, { container: containerRef, trigger: triggerRef }, onCloseRef);
+  useOutsideDismiss(open && !isModal, { container: containerRef, trigger: triggerRef }, onCloseRef);
 }
