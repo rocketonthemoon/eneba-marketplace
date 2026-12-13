@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #38 — Playwright end-to-end test, e2e CI job and deploy.yml</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+</style>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #38 — Playwright end-to-end test, e2e CI job and deploy.yml</h1>
+  <p class="meta">2026-12-13 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/38">GitHub PR #38</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-38.md"><code>pr-plans/pr-38.md</code></a> · Roadmap PR 19a · <span class="pill">ci</span> <span class="pill">test</span> <span class="pill">docs</span></p>
+
+  <h2>Why</h2>
+  <p>US-7.2, ci.md §3–4 and operations.md §3: prove that a buyer can get from sign-in to a key in a real browser on every PR, and deploy only green <code>main</code>. The live setup (Render, Google, Stripe, R2) comes later, in PR 19b, so this PR builds everything that needs no accounts.</p>
+
+  <h2>What changed</h2>
+  <ul>
+    <li><strong>End-to-end test</strong> (<code>frontend/e2e/</code>): one journey: Google sign-in start → signed in → store → product → cart → checkout (mock payment) → confirmation → reveal the key.
+      <ul>
+        <li>Global setup starts <code>postgres:19</code> with Testcontainers, builds the API and the seed from <code>backend/</code>, runs <code>api migrate</code> and the seed, and starts the API. Playwright's <code>webServer</code> starts Vite.</li>
+        <li>Sign-in: Google's half runs between the API and Google, so the test checks the API's real redirect to Google (<code>client_id</code>, <code>redirect_uri</code>, <code>state</code>, <code>nonce</code>, the state cookie) and then uses a session row like the one the callback creates. Google is never contacted, and the API gains no setting to trust a fake Google.</li>
+      </ul>
+    </li>
+    <li><strong>CI:</strong> a new <code>e2e</code> job; the trace and report are uploaded only when the test fails. It joins the required checks.</li>
+    <li><strong><code>deploy.yml</code>:</strong> runs after CI succeeds for a push to <code>main</code>, in a <code>production</code> environment. It skips with a notice until the hook secrets exist.</li>
+    <li><strong>Sentry dropped</strong> (it needs a subscription): alerts stay as <code>"alert": true</code> log lines; operations.md §6 says where to look and how often, and names an error tracker as the upgrade before real buyers.</li>
+    <li><strong>New dev dependencies (approved):</strong> <code>@playwright/test</code>, <code>testcontainers</code>.</li>
+    <li><strong>Specs:</strong> ci.md (new §2.6b, required checks), operations.md §1, §3 and §6, deploy-runbook.md (turning on <code>deploy.yml</code>), implementation.md (19a and 19b), specs.md §7, project-structure.md, US-7.2.</li>
+  </ul>
+
+  <h2>The e2e job</h2>
+  <div class="mermaid">
+flowchart LR
+    setup[Global setup] --> pg[(postgres:19<br/>Testcontainers)]
+    setup --> build[go build api + seed]
+    build --> mig[api migrate + seed]
+    mig --> api[API on :8080]
+    vite[Vite on :5173<br/>Playwright webServer] -->|/api proxy| api
+    test[journey.spec.ts<br/>Chromium] --> vite
+  </div>
+
+  <h2>Deploying green main</h2>
+  <div class="mermaid">
+sequenceDiagram
+    participant CI as CI workflow
+    participant D as deploy.yml
+    participant R as Render
+    participant API as eneba-api
+    CI-->>D: success, push to main
+    D->>D: main still the green commit?
+    D->>R: POST API deploy hook
+    D->>API: poll /readyz (90 s, then up to 10 min)
+    API-->>D: 200
+    D->>D: main still the green commit?
+    D->>R: POST static-site deploy hook
+  </div>
+
+  <h2>Choices</h2>
+  <table>
+    <tr><th>Question</th><th>Decision</th></tr>
+    <tr><td>Sentry</td><td>Removed (user, 2026-12-13): it needs a subscription</td></tr>
+    <tr><td>One PR or two</td><td>19a now (this PR); 19b after the user sets up Render, Google, Stripe and R2</td></tr>
+    <tr><td>How the test signs in</td><td>Real redirect checked, then a session row like the callback's; no fake-Google setting in the API</td></tr>
+    <tr><td>Deploy safety</td><td>Only after green CI on <code>main</code>; one at a time; <code>main</code> re-checked before each hook; hook URLs are secrets of a <code>production</code> environment</td></tr>
+  </table>
+
+  <h2>Limits and the upgrade path</h2>
+  <ul>
+    <li>A 200 from <code>/readyz</code> shows the service is up, not which commit answered, because Render keeps the old instance until the new one is healthy. Upgrade: Render's API with an API key, or <code>/healthz</code> reporting the commit.</li>
+    <li>A deploy hook deploys the newest commit on <code>main</code>; a push in the seconds between the check and the hook could still deploy an untested commit. Upgrade: Render's API, which can deploy a given commit.</li>
+    <li>No real-time alerts until an error tracker is added (before real buyers).</li>
+    <li>One e2e journey per PR. When more are added and the job gets slow, run the full suite nightly.</li>
+  </ul>
+
+  <h2>Screenshots</h2>
+  <figure class="shot"><img src="screenshots/pr-38/01-login.png" alt="The login page; the test clicks Continue with Google and checks the API&#x27;s redirect to Google without contacting it"><figcaption>1. The login page; the test clicks Continue with Google and checks the API&#x27;s redirect to Google without contacting it</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-38/02-store.png" alt="Signed in (avatar top right), the store filtered to games"><figcaption>2. Signed in (avatar top right), the store filtered to games</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-38/03-product.png" alt="Starfall Odyssey&#x27;s product page"><figcaption>3. Starfall Odyssey&#x27;s product page</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-38/04-cart.png" alt="The cart with one line"><figcaption>4. The cart with one line</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-38/05-checkout.png" alt="Checkout after ticking the withdrawal waiver"><figcaption>5. Checkout after ticking the withdrawal waiver</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-38/06-mock-payment.png" alt="The mock payment page the API serves with PAYMENT_PROVIDER=mock"><figcaption>6. The mock payment page the API serves with PAYMENT_PROVIDER=mock</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-38/07-confirmation.png" alt="The confirmation page: the order is paid and the keys are ready"><figcaption>7. The confirmation page: the order is paid and the keys are ready</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-38/08-key-revealed.png" alt="Orders and keys: the order is Completed and its key is revealed"><figcaption>8. Orders and keys: the order is Completed and its key is revealed</figcaption></figure>
+
+  <h2>Checks</h2>
+  <ul>
+    <li>The journey was seen failing first (a wrong locator, then the redirect not intercepted), then passing in about 5 s.</li>
+    <li>Frontend lint, <code>tsc</code>, the e2e type check and build; golangci-lint (0 issues); <code>go test -race ./...</code> (19 packages); Gitleaks, Trivy, Hadolint (both Dockerfiles) and actionlint: all clean.</li>
+    <li>Security reviews (built-in method and the Sentry skill): no high-confidence vulnerabilities; their two hardening suggestions (a second <code>main</code> check before the site hook, a <code>production</code> environment) are applied.</li>
+    <li>Spec-compliance review: passes after its follow-ups (required checks gain <code>e2e</code>, stale "PR 19" lines now say 19b, ci.md §2.6b).</li>
+    <li>CodeScene: not available in this session.</li>
+  </ul>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>
