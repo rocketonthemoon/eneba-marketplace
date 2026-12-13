@@ -7,7 +7,9 @@
 - `routes.tsx`: remove the `/loading-errors` route; the path falls through to the home page like any unknown path.
 - `LoadingErrorPage.tsx`: delete the demo page (simulation toggles, fake "Key Vault 503", Stripe and idempotency banners).
 - `AppContext.tsx` and `NetworkOverlay.tsx`: remove the `slowNetwork` and `simulateNetworkError` simulation state, the fake error pop-up and the "slow connection mode" bar. The toast stays.
-- `en.ts`, `lt.ts`: remove `footer.networkStatus` and the `network.*` texts used only by the simulation.
+- `AppContext.tsx` and `Header.tsx`: remove `isCatalogLoading` / `isHeaderLoading` and their setters, which only the demo page turned on (the header spinner they drove could never show).
+- `project-structure.md` §4.1: note that the demo page and the simulation were removed later.
+- `en.ts`, `lt.ts`: remove `footer.networkStatus` and the `network.*` and `header.loadingAccount` texts used only by the simulation.
 
 ## Why
 The page exposes design details to buyers, and the user wants no simulation in the UI.
@@ -19,10 +21,11 @@ The page exposes design details to buyers, and the user wants no simulation in t
 
 ## Steps
 - [x] Save this plan
-- [ ] Code change
-- [ ] Lint, type check, build, e2e
+- [x] Code change
+- [x] Lint, type check, build, e2e
 - [ ] Screenshots before and after, user approval
 - [ ] Checks, reviews, push, PR, changelog, watch CI, merge
 
 ## Approval
 - 2026-12-13: user asked to remove the Network Status section ("we don't want to expose such design details") and then "I don't want any simulation".
+- 2026-12-13: the spec review found two more simulation-only switches (catalog and header loading) and a stale spec row; removing them falls under "I don't want any simulation".

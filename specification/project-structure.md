@@ -344,7 +344,7 @@ flowchart TD
 | `pages/WishlistPage.tsx` | `features/wishlist/WishlistPage.tsx` |
 | `pages/CartCheckoutPages.tsx` | `features/checkout/CartCheckoutPages.tsx` |
 | `pages/PortalPages.tsx` | `features/account/PortalPages.tsx`, then split (§4.2) |
-| `pages/LoadingErrorPage.tsx`, `components/common/NetworkOverlay.tsx`, `components/icons/EnebaIcons.tsx` | `shared/ui/` |
+| `pages/LoadingErrorPage.tsx`, `components/common/NetworkOverlay.tsx`, `components/icons/EnebaIcons.tsx` | `shared/ui/`. The loading-errors demo page and the network simulation were removed later (2026-12-13): the UI keeps no simulation |
 | `components/common/LocaleModal.tsx` | `shared/i18n/LocaleModal.tsx` |
 | `components/layout/*` | `shared/layout/` |
 | `data/catalog.ts`, `data/categoryMenu.ts` | `shared/mocks/`, then (PR 18b) `features/catalog/navigation.ts` and `shared/layout/categoryMenu.ts`: static store links. The hard-coded hero slides were replaced by best-sellers from the API |

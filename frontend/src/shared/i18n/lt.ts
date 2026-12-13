@@ -12,7 +12,6 @@ export const lt: Dictionary = {
   'language.lt': 'Lietuvių',
   // 01header
   'header.home': 'Eneba pradžia',
-  'header.loadingAccount': 'Įkeliamas paskyros meniu',
   'header.locale': 'Regionas, kalba ir valiuta',
   'header.localeShort': '{language} | EUR',
   'header.wishlist': 'Norų sąrašas',

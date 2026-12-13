@@ -573,7 +573,6 @@ export function StoreHeader() {
   const {
     topupBalance,
     bonusBalance,
-    isHeaderLoading,
     categoriesDrawerOpen,
     cartPopoverOpen,
     avatarMenuOpen,
@@ -612,45 +611,37 @@ export function StoreHeader() {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', position: 'relative', minWidth: 160, justifyContent: 'flex-end' }}>
-            {isHeaderLoading ? (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 34, width: 34 }}>
-                <div className="eneba-spinner" aria-label={t('header.loadingAccount')} />
-              </div>
-            ) : (
-              <>
-                <DesktopLocaleButton lang={lang} onOpen={() => setLocaleModalOpen(true)} t={t} />
-                <Link to="/wishlist" aria-label={t('header.wishlist')} className="eneba-icon-btn" style={{ position: 'relative', width: 32, height: 32 }}>
-                  <HeartIcon size={22} />
-                </Link>
-                <DesktopCartControl
-                  cart={cart}
-                  cartCount={cartCount}
-                  subtotalCents={cartSubtotalCents}
-                  open={cartPopoverOpen}
-                  onToggle={() => {
-                    setCartPopoverOpen(!cartPopoverOpen);
-                    setAvatarMenuOpen(false);
-                  }}
-                  onClose={() => setCartPopoverOpen(false)}
-                  onRemove={removeFromCart}
-                  onNavigate={navigate}
-                  t={t}
-                />
-                <DesktopAccountControl
-                  authStatus={auth.status}
-                  me={me}
-                  avatarMenuOpen={avatarMenuOpen}
-                  totalWallet={totalWallet}
-                  onToggleMenu={() => {
-                    setAvatarMenuOpen(!avatarMenuOpen);
-                    setCartPopoverOpen(false);
-                  }}
-                  onSelectPath={selectMenuPath}
-                  onSignOut={handleSignOut}
-                  t={t}
-                />
-              </>
-            )}
+            <DesktopLocaleButton lang={lang} onOpen={() => setLocaleModalOpen(true)} t={t} />
+            <Link to="/wishlist" aria-label={t('header.wishlist')} className="eneba-icon-btn" style={{ position: 'relative', width: 32, height: 32 }}>
+              <HeartIcon size={22} />
+            </Link>
+            <DesktopCartControl
+              cart={cart}
+              cartCount={cartCount}
+              subtotalCents={cartSubtotalCents}
+              open={cartPopoverOpen}
+              onToggle={() => {
+                setCartPopoverOpen(!cartPopoverOpen);
+                setAvatarMenuOpen(false);
+              }}
+              onClose={() => setCartPopoverOpen(false)}
+              onRemove={removeFromCart}
+              onNavigate={navigate}
+              t={t}
+            />
+            <DesktopAccountControl
+              authStatus={auth.status}
+              me={me}
+              avatarMenuOpen={avatarMenuOpen}
+              totalWallet={totalWallet}
+              onToggleMenu={() => {
+                setAvatarMenuOpen(!avatarMenuOpen);
+                setCartPopoverOpen(false);
+              }}
+              onSelectPath={selectMenuPath}
+              onSignOut={handleSignOut}
+              t={t}
+            />
           </div>
         </div>
 

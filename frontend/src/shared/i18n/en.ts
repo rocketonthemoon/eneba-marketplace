@@ -11,7 +11,6 @@ export const en = {
   'language.lt': 'Lietuvių',
   // 01header
   'header.home': 'Eneba home',
-  'header.loadingAccount': 'Loading account menu',
   'header.locale': 'Region, language and currency',
   'header.localeShort': '{language} | EUR',
   'header.wishlist': 'Wishlist',
