@@ -159,7 +159,7 @@ Details:
 
 - **Steps:** `npm ci` → `npm run e2e:typecheck` → `npx playwright install --with-deps chromium` → `npm run e2e`.
 - **The journey** (`frontend/e2e/journey.spec.ts`): Google sign-in start → signed in → store → product → cart → checkout with the mock payment → confirmation → reveal the key.
-- **Global setup** (`frontend/e2e/global-setup.ts`): starts `postgres:19` with Testcontainers, builds the API and the seed from `backend/`, runs `api migrate` and the seed, and starts the API on `:8080`. Playwright's `webServer` starts Vite on `:5173`, which proxies `/api` as in local dev.
+- **Global setup** (`frontend/e2e/global-setup.ts`): starts `postgres:19` with Testcontainers, builds the API and the seed from `backend/`, runs `api migrate` and the seed, and starts the API on `:8080`. Playwright's `webServer` builds the app and serves it with `vite preview` on `:5173`, which proxies `/api` as `vite dev` does. The production build, because a cold dev server re-bundles dependencies while the first pages load and a lazy route can fail to load (seen once in CI).
 - **Sign-in:** Google's half runs between the API and Google, so the test checks the API's redirect to Google (`client_id`, `redirect_uri`, `state`, `nonce`, the state cookie) without contacting Google, then uses a session row like the one the callback creates. The API has no setting to trust a fake Google.
 - **On failure only:** the trace and HTML report are uploaded (kept 7 days). No retries, so a flaky step shows up.
 - **Timeout:** 15 minutes.

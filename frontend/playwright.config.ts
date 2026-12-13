@@ -27,10 +27,13 @@ export default defineConfig({
       },
     },
   ],
+  // The production build, not the dev server: a cold dev server re-bundles
+  // dependencies while the first pages load, and a lazy route can then fail
+  // to load (seen once in CI). `vite preview` proxies /api like `vite dev`.
   webServer: {
-    command: 'npm run dev -- --port 5173 --strictPort',
+    command: 'npm run build && npx vite preview --port 5173 --strictPort',
     url: 'http://localhost:5173',
     reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
+    timeout: 120_000,
   },
 });

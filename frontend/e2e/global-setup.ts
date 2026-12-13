@@ -6,7 +6,7 @@
 //   3. `api migrate`, the seed, then the API itself on :8080 (the port the Vite
 //      dev server proxies /api to),
 //   4. a buyer with a signed-in session (see signInBuyer below).
-// Playwright's webServer starts Vite on :5173.
+// Playwright's webServer builds the app and serves it with vite preview on :5173.
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
