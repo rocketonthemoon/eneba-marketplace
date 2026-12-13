@@ -471,9 +471,20 @@ func TestBannedUserGetsNoSession(t *testing.T) {
 
 	resp := e.signIn("", nil)
 	wantRedirect(t, resp, "/login?error=account_suspended")
-	if n := e.count(`SELECT count(*) FROM sessions`); n != 0 || cookieNamed(resp, auth.SessionCookieName) != nil {
-		t.Error("a banned user got a session or retained old sessions")
+	if n := e.count(`SELECT count(*) FROM sessions`); n != 0 {
+		t.Error("a banned user retained old sessions")
 	}
+	if !hasClearedCookie(resp, auth.SessionCookieName) {
+		t.Error("a banned user got an active session cookie instead of clearing it")
+	}
+}
+
+func hasClearedCookie(resp *http.Response, name string) bool {
+	c := cookieNamed(resp, name)
+	if c == nil || c.MaxAge >= 0 {
+		return false
+	}
+	return c.Value == ""
 }
 
 func TestBadIDTokensAreRefused(t *testing.T) {
