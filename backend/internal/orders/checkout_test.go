@@ -104,7 +104,7 @@ func newEnvSpec(t *testing.T, spec envSpec) *env {
 		t.Fatal(err)
 	}
 	svc, err := orders.New(pool, orders.Config{
-		Provider: used, Vault: vault, FrontendOrigin: origin, TrustedProxyHops: 1, Logger: logger,
+		Provider: used, Vault: vault, FrontendOrigin: origin, ProxyTrust: httpserver.ProxyTrust{Hops: 1}, Logger: logger,
 		CoverURL: func(key string) string { return coverBase + "/" + key }, Now: spec.now,
 	})
 	if err != nil {

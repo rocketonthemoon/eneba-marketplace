@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #53 — Roadmap 19b: relay-aware client IP, no more /api/diag, asset caching</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #53 — Roadmap 19b: relay-aware client IP, no more <code>/api/diag</code>, asset caching</h1>
+  <p class="meta">2026-12-13 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/53">GitHub PR #53</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-53.md"><code>pr-plans/pr-53.md</code></a> · <span class="pill">backend</span> <span class="pill">deploy</span> <span class="pill">security</span></p>
+
+  <h2>Why</h2>
+  <p>The live deploy checks found that the API is reached through <strong>3</strong> proxies when called directly, but <strong>6</strong> through the store site's <code>/api/*</code> rewrite. With one fixed hop count, either direct callers could pick the IP the rate limiter sees, or every store visitor would share one rate-limit bucket.</p>
+
+  <h2>What changed</h2>
+  <ul>
+    <li><strong>Client IP:</strong> the API takes the entry <code>TRUSTED_PROXY_HOPS</code> (3) from the right. Its own edge writes that entry, so nobody can fake it. If it is the store site's address (<code>TRUSTED_RELAY_CIDRS</code>, <code>74.220.48.0/24</code>), the visitor is <code>TRUSTED_RELAY_HOPS</code> (3) entries further left.</li>
+    <li><strong>Config:</strong> two new variables, set both or neither.</li>
+    <li><strong>Caching:</strong> hashed <code>/assets/*</code> and <code>/fonts/*</code> now get their one-year cache. Their rules come before <code>/*</code>, because Render uses the first match.</li>
+    <li><strong>Removed:</strong> the temporary <code>/api/diag/cookie</code> and <code>/api/diag/forwarded</code> endpoints.</li>
+    <li><strong>Docs:</strong> runbook results with the real URLs; api-conventions §5, operations §1, edge case 8.5.</li>
+  </ul>
+
+  <h2>The two paths</h2>
+  <div class="mermaid">
+flowchart LR
+    B["Visitor 88.222.185.23"] --> W["Store site<br/>eneba-web-jpx2"]
+    W -->|"egress 74.220.48.2<br/>(relay range)"| E["API edge<br/>writes peer address"]
+    D["Direct caller"] -->|"own address"| E
+    E --> A["eneba-api<br/>ClientIP()"]
+    A -->|"3rd from right in relay range?<br/>yes: 3 further left<br/>no: that entry"| K["Rate limit, access log,<br/>reveal audit"]
+  </div>
+
+  <table>
+    <tr><th>Path</th><th>X-Forwarded-For (right end)</th><th>Client</th></tr>
+    <tr><td>Through the store site</td><td><code>88.222.185.23, 162.159.x, 162.159.x, 74.220.48.2, 172.69.x, 10.30.x</code></td><td>6th from right</td></tr>
+    <tr><td>Direct</td><td><code>88.222.185.23, 172.70.x, 10.29.x</code></td><td>3rd from right</td></tr>
+  </table>
+
+  <h2>Limit</h2>
+  <p>Other services hosted on Render in the same region share that outbound range, so they could act as a "relay" and choose the IP that gets logged and rate-limited. Upgrade path: a custom domain with Cloudflare in front of both services.</p>
+
+  <h2>Checks</h2>
+  <ul>
+    <li><strong>Tests:</strong> <code>go test ./...</code> passes, including every database test, run locally through Podman for the first time.</li>
+    <li><strong>Lint and secrets:</strong> golangci-lint v2.16.0 found 0 issues; gitleaks found no leaks.</li>
+    <li><strong>Security reviews:</strong> nothing exploitable. The logging part of the residual limit is now documented.</li>
+    <li><strong>Spec compliance:</strong> six stale doc spots, fixed in this PR.</li>
+    <li><strong>No screenshots:</strong> nothing visible changed.</li>
+  </ul>
+
+  <h2>After merge</h2>
+  <p>On <code>eneba-api</code>, set <code>TRUSTED_PROXY_HOPS=3</code>, <code>TRUSTED_RELAY_CIDRS=74.220.48.0/24</code> and <code>TRUSTED_RELAY_HOPS=3</code> together. Deploy both services, then re-run Checks 2 and 4.</p>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>

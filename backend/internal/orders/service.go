@@ -58,9 +58,9 @@ type Config struct {
 	Vault *keyvault.Vault
 	// CoverURL turns a product's cover_key into its public URL.
 	CoverURL func(coverKey string) string
-	// TrustedProxyHops finds the client IP for the reveal audit line
+	// ProxyTrust finds the client IP for the reveal audit line
 	// (api-conventions.md §5).
-	TrustedProxyHops int
+	ProxyTrust httpserver.ProxyTrust
 	// Logger defaults to slog.Default().
 	Logger *slog.Logger
 	// Now returns the current time for rate limiters; defaults to time.Now.
@@ -80,7 +80,7 @@ type Service struct {
 	vault    *keyvault.Vault
 	coverURL func(string) string
 	origin   string
-	hops     int
+	trust    httpserver.ProxyTrust
 	logger   *slog.Logger
 	// Per-user limits (api-conventions.md §5).
 	checkoutLimit, orderLimit, revealLimit *httpserver.Limiter
@@ -108,7 +108,7 @@ func New(pool *pgxpool.Pool, cfg Config) (*Service, error) {
 		vault:         cfg.Vault,
 		coverURL:      cfg.CoverURL,
 		origin:        cfg.FrontendOrigin,
-		hops:          cfg.TrustedProxyHops,
+		trust:         cfg.ProxyTrust,
 		logger:        logger,
 		checkoutLimit: httpserver.NewLimiter(CheckoutPerMinute, cfg.Now),
 		orderLimit:    httpserver.NewLimiter(OrderPerMinute, cfg.Now),

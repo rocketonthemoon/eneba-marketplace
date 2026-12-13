@@ -25,7 +25,8 @@ All secrets and settings come from environment variables — never from code ([G
 | `KEY_HASH_SECRET` | Backend, seed | Yes | 32 random bytes, base64. HMAC-SHA256 for duplicate-key detection. Separate from the encryption secret |
 | `GOOGLE_CLIENT_ID` · `GOOGLE_CLIENT_SECRET` | Backend | Yes | Google OAuth app |
 | `OAUTH_STATE_SECRET` | Backend | Yes | 32 random bytes, base64. Signs the short-lived OAuth `state` cookie ([api-conventions.md §4](./api-conventions.md)). Production refuses one repeated byte, like the fake value in `.env.example` |
-| `TRUSTED_PROXY_HOPS` | Backend | Yes | How many proxies append to `X-Forwarded-For` before the API (the static-site rewrite and Render's load balancer). Measured on the first deploy; `0` locally ([api-conventions.md §5](./api-conventions.md)) |
+| `TRUSTED_PROXY_HOPS` | Backend | Yes | How many proxies append to `X-Forwarded-For` in front of the API. Measured on Render: `3`. `0` locally ([api-conventions.md §5](./api-conventions.md)) |
+| `TRUSTED_RELAY_CIDRS` · `TRUSTED_RELAY_HOPS` | Backend | Both or neither; need `TRUSTED_PROXY_HOPS` ≥ 1 | The store site's outbound ranges as network addresses (`74.220.48.0/24` on Render, comma-separated) and how many more entries its path adds (`3`, at least 1). Lets the API find the visitor behind the store site's `/api/*` rewrite ([api-conventions.md §5](./api-conventions.md)) |
 | `OAUTH_CALLBACK_URL` | Backend | Yes | `https://<frontend>/api/auth/google/callback`; an absolute URL, `https` in production |
 | `FRONTEND_ORIGIN` | Backend | Yes | Exact origin for the CSRF `Origin` check ([api-conventions.md §4](./api-conventions.md)) |
 | `PAYMENT_PROVIDER` | Backend | Yes | `stripe` or `mock` (tests and local dev). `mock` also serves the dev payment page ([Payment-provider.md §4](./Payment-provider.md)) |

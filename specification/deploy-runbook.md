@@ -26,7 +26,7 @@ The browser only ever talks to `eneba-web`. The static site forwards `/api/*` to
 
 ```mermaid
 flowchart LR
-    B[Browser] -->|"https://eneba-web.onrender.com/..."| W[eneba-web<br/>static site]
+    B[Browser] -->|"https://eneba-web-jpx2.onrender.com/..."| W[eneba-web<br/>static site]
     W -->|"/api/* rewrite"| A[eneba-api<br/>Go, Docker]
     W -->|"/* → index.html"| B
     A --> D[(eneba-db<br/>Postgres)]
@@ -49,7 +49,7 @@ flowchart LR
 
 | Variable | What to enter |
 |:--|:--|
-| `FRONTEND_ORIGIN` | `https://eneba-web.onrender.com` — exactly, no trailing slash |
+| `FRONTEND_ORIGIN` | `https://eneba-web-jpx2.onrender.com` — exactly, no trailing slash |
 | `DATABASE_URL` | Leave a placeholder for now (e.g. `postgres://pending`). The database doesn't exist yet |
 | `KEY_ENCRYPTION_SECRET` · `KEY_HASH_SECRET` | Two **different** values, each from `openssl rand -base64 32`. Save both in the team password manager first: if the encryption secret is lost, every stored key is unreadable |
 
@@ -79,8 +79,8 @@ Render's Blueprint format changes over time, so check by eye that it took our se
 | `eneba-api` → Settings | Auto-Deploy | **Off** |
 | `eneba-web` → Settings | Auto-Deploy | **Off** |
 | `eneba-api` → Settings | Health Check Path | `/healthz` (not `/readyz`) |
-| `eneba-web` → Redirects/Rewrites | Rules, in this order | `/api/*` → `https://eneba-api.onrender.com/api/*` (Rewrite), then `/*` → `/index.html` (Rewrite) |
-| Service URLs | Names | `eneba-api.onrender.com` and `eneba-web.onrender.com` |
+| `eneba-web` → Redirects/Rewrites | Rules, in this order | `/api/*` → `https://eneba-api-u7y4.onrender.com/api/*` (Rewrite), then `/*` → `/index.html` (Rewrite) |
+| Service URLs | Names | `eneba-api-u7y4.onrender.com` and `eneba-web-jpx2.onrender.com` (Render added the suffixes: `eneba-api` and `eneba-web` were taken) |
 
 **If a name was taken** and Render added a suffix (e.g. `eneba-api-x7k2.onrender.com`): fix the rewrite in the dashboard now, and report the real URLs so `render.yaml` and `FRONTEND_ORIGIN` are updated in the next PR.
 
@@ -88,25 +88,27 @@ Render's Blueprint format changes over time, so check by eye that it took our se
 
 ## Step 4 — Run the checks
 
+**Done on 2026-12-13** ([results](#results-2026-12-13)). The temporary `/api/diag/*` endpoints that Checks 1 and 2 use were removed afterwards (roadmap PR 19b). To measure again, for example after a hosting change, restore `backend/internal/platform/diag` from git history on a branch, deploy it, and remove it again when done.
+
 Replace the URLs if yours differ. Free services sleep when idle, so **the first request can take up to a minute** (a cold start).
 
 ### Check 0 — It's alive
 
 ```bash
-curl -s https://eneba-api.onrender.com/healthz   # {"status":"ok"}
-curl -s https://eneba-api.onrender.com/readyz    # {"status":"ready"}
+curl -s https://eneba-api-u7y4.onrender.com/healthz   # {"status":"ok"}
+curl -s https://eneba-api-u7y4.onrender.com/readyz    # {"status":"ready"}
 ```
 
 - In `eneba-api` → **Logs**, there is a line `"msg":"migrations applied","versions":"001"`. On later deploys it says `"versions":"none"`.
-- Open `https://eneba-web.onrender.com` and `https://eneba-web.onrender.com/search` in a browser. Both show the SPA. The second proves the `/*` rewrite.
+- Open `https://eneba-web-jpx2.onrender.com` and `https://eneba-web-jpx2.onrender.com/search` in a browser. Both show the SPA. The second proves the `/*` rewrite.
 
 ### Check 1 — The cookie survives the rewrite
 
 **In a real browser** (the check is about browser cookie rules, so `curl` alone isn't enough):
 
-1. Open `https://eneba-web.onrender.com/api/diag/cookie`. It shows `{"cookieReceived":false}`.
+1. Open `https://eneba-web-jpx2.onrender.com/api/diag/cookie`. It shows `{"cookieReceived":false}`.
 2. Reload. It must now show `{"cookieReceived":true}`.
-3. DevTools → Application → Cookies → `https://eneba-web.onrender.com`: a cookie `__Host-diag` is listed with **HttpOnly**, **Secure** and **SameSite Lax**.
+3. DevTools → Application → Cookies → `https://eneba-web-jpx2.onrender.com`: a cookie `__Host-diag` is listed with **HttpOnly**, **Secure** and **SameSite Lax**.
 
 | Result | Meaning |
 |:--|:--|
@@ -118,7 +120,7 @@ curl -s https://eneba-api.onrender.com/readyz    # {"status":"ready"}
 Send a fake entry so it's easy to see where your own address lands:
 
 ```bash
-curl -s -H 'X-Forwarded-For: 198.51.100.1' https://eneba-web.onrender.com/api/diag/forwarded
+curl -s -H 'X-Forwarded-For: 198.51.100.1' https://eneba-web-jpx2.onrender.com/api/diag/forwarded
 ```
 
 Example answer:
@@ -137,14 +139,14 @@ Run it **twice more** and write down both answers:
 
 ```bash
 # 1. Without the fake entry: the count from the right must be the same.
-curl -s https://eneba-web.onrender.com/api/diag/forwarded
+curl -s https://eneba-web-jpx2.onrender.com/api/diag/forwarded
 # 2. Straight to the API, skipping the static site.
-curl -s -H 'X-Forwarded-For: 198.51.100.1' https://eneba-api.onrender.com/api/diag/forwarded
+curl -s -H 'X-Forwarded-For: 198.51.100.1' https://eneba-api-u7y4.onrender.com/api/diag/forwarded
 ```
 
 **Why the second one matters:** if calling the API directly gives a *smaller* count, a client could skip the static site and have the fake entry treated as their IP, which would let them dodge the rate limiter (handled with PR 19b, see "What happens next").
 
-Then set the measured value: `eneba-api` → Environment → `TRUSTED_PROXY_HOPS` → Save (Render redeploys).
+Then set the measured values in `eneba-api` → Environment (or `render.yaml`): `TRUSTED_PROXY_HOPS` is the **direct** count. If the count through the static site is higher, the static site is a relay: set `TRUSTED_RELAY_CIDRS` to the range of the address found at position `TRUSTED_PROXY_HOPS` from the right in the static-site answer, and `TRUSTED_RELAY_HOPS` to the difference between the two counts ([api-conventions.md §5](./api-conventions.md)). Set all three together: hops alone would put every store visitor in one rate-limit bucket.
 
 ### Check 3 — The Postgres version
 
@@ -153,9 +155,9 @@ Then set the measured value: `eneba-api` → Environment → `TRUSTED_PROXY_HOPS
 ### Check 4 — Response headers
 
 ```bash
-curl -sI https://eneba-web.onrender.com/                 # the SPA shell
-curl -sI https://eneba-web.onrender.com/fonts/120f092d.woff2
-curl -sI https://eneba-web.onrender.com/api/diag/forwarded
+curl -sI https://eneba-web-jpx2.onrender.com/                 # the SPA shell
+curl -sI https://eneba-web-jpx2.onrender.com/fonts/120f092d.woff2
+curl -sI 'https://eneba-web-jpx2.onrender.com/api/products?limit=1'
 ```
 
 | Response | Must have |
@@ -180,11 +182,24 @@ Paste this table, filled in, into the conversation. The next PRs use it.
 | Check 3: Postgres major | |
 | Check 4: any header missing or doubled | |
 
+### Results (2026-12-13)
+
+| Finding | Value |
+|:--|:--|
+| Service URLs (web, api) | `https://eneba-web-jpx2.onrender.com`, `https://eneba-api-u7y4.onrender.com` |
+| `DATABASE_URL` that worked | Internal URL with `sslmode=require` for the API; the **external** URL for the seed run from a laptop |
+| Check 0 | `/healthz` ok, `/readyz` ready; `/` and `/search` serve the SPA |
+| Check 1: cookie returned through the rewrite? | **yes** (`false`, then `true`; `__Host-diag; HttpOnly; Secure; SameSite=Lax`). No custom domain needed |
+| Check 2: count via the static site, with and without the fake entry | **6** both times; the 3rd from the right is the static site's egress `74.220.48.2` |
+| Check 2: count calling the API directly | **3** → `TRUSTED_PROXY_HOPS=3`, `TRUSTED_RELAY_CIDRS=74.220.48.0/24`, `TRUSTED_RELAY_HOPS=3` |
+| Check 3: Postgres major | 18 (`render.yaml`, `postgresMajorVersion: "18"`) |
+| Check 4: any header missing or doubled | `/` and `/api/` correct. `/assets/*` and `/fonts/*` were served `no-cache`: the `/*` rule listed first won. Fixed by listing them before `/*` (PR 19b). Render also replaces our HSTS with its own, stronger `max-age=315360000; includeSubdomains; preload` |
+
 **What happens next:**
 
 | PR | Uses |
 |:--|:--|
-| The deploy work with roadmap PR 19b (live services come last, [implementation.md](./implementation.md)) | Sets the measured `TRUSTED_PROXY_HOPS`; handles the direct-call finding in the rate limiter; removes `/api/diag/*` (the Postgres major is already pinned to 18) |
+| The deploy work with roadmap PR 19b (live services come last, [implementation.md](./implementation.md)) | **Done (2026-12-13):** `TRUSTED_PROXY_HOPS=3` plus the store site as a relay (`TRUSTED_RELAY_*`); `/api/diag/*` removed; asset cache headers fixed (the Postgres major is already pinned to 18) |
 | Auth (roadmap PR 6, already built against a fake Google) | The cookie result; if it failed, the custom domain becomes a requirement |
 
 ---
@@ -197,7 +212,7 @@ Paste this table, filled in, into the conversation. The next PRs use it.
 |:--|:--|:--|
 | `RENDER_DEPLOY_HOOK_API` | Secret | `eneba-api` → Settings → **Deploy Hook** |
 | `RENDER_DEPLOY_HOOK_WEB` | Secret | `eneba-web` → Settings → **Deploy Hook** |
-| `API_PUBLIC_URL` | Variable | `https://eneba-api.onrender.com` (or the API's custom domain), used for the `/readyz` check |
+| `API_PUBLIC_URL` | Variable | `https://eneba-api-u7y4.onrender.com` (or the API's custom domain), used for the `/readyz` check |
 
 - A deploy hook URL is a credential: anyone who has it can start a deploy. Keep it only in the `production` environment's secrets (so only the deploy job on `main` can read it) and the team password manager; if it leaks, regenerate it in Render.
 - Leave Render's **Auto-Deploy** off, so only green `main` deploys.

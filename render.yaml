@@ -29,7 +29,7 @@ services:
       # refuses a database URL that doesn't require TLS (operations.md §1).
       - key: DATABASE_URL
         sync: false
-      # The static site's URL, e.g. https://eneba-web.onrender.com (no trailing slash).
+      # The static site's URL, here https://eneba-web-jpx2.onrender.com (no trailing slash).
       - key: FRONTEND_ORIGIN
         sync: false
       # Production refuses "mock".
@@ -41,9 +41,15 @@ services:
         sync: false
       - key: STRIPE_SECRET_KEY
         sync: false
-      # 0 until measured with GET /api/diag/forwarded (runbook, check 2).
+      # Measured 2026-12-13 (deploy-runbook.md, Check 2): 3 proxies in front of
+      # the API; the store site's /api/* rewrite reaches it from 74.220.48.0/24
+      # and adds 3 more entries. Set all three together (api-conventions.md §5).
       - key: TRUSTED_PROXY_HOPS
-        value: "0"
+        value: "3"
+      - key: TRUSTED_RELAY_CIDRS
+        value: 74.220.48.0/24
+      - key: TRUSTED_RELAY_HOPS
+        value: "3"
       # Key encryption and hashing: base64 of 32 random bytes each, different
       # from each other, also kept in the team password manager (operations.md §1).
       - key: KEY_ENCRYPTION_SECRET
@@ -106,18 +112,20 @@ services:
       - path: /*
         name: Permissions-Policy
         value: camera=(), microphone=(), geolocation=(), usb=()
-      # index.html (and every client-side route that serves it) is revalidated,
-      # so a deploy is picked up on the next load.
-      - path: /*
-        name: Cache-Control
-        value: no-cache
-      # Every file under these folders has a content hash in its name.
+      # Every file under these folders has a content hash in its name. These
+      # come before /* because the first matching Cache-Control rule wins
+      # (Check 4, 2026-12-13: listed after /*, they were served no-cache).
       - path: /assets/*
         name: Cache-Control
         value: public, max-age=31536000, immutable
       - path: /fonts/*
         name: Cache-Control
         value: public, max-age=31536000, immutable
+      # index.html (and every client-side route that serves it) is revalidated,
+      # so a deploy is picked up on the next load.
+      - path: /*
+        name: Cache-Control
+        value: no-cache
 
 databases:
   # Free plan: deleted after 30 days (specs.md §4.2, operations.md §4).

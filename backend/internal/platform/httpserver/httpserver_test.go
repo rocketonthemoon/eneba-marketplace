@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -62,9 +63,9 @@ func newTestHandler(t *testing.T, logs *bytes.Buffer) http.Handler {
 		logs = &bytes.Buffer{}
 	}
 	return httpserver.NewHandler(httpserver.Options{
-		FrontendOrigin:   origin,
-		TrustedProxyHops: 1,
-		Logger:           slog.New(slog.NewJSONHandler(logs, nil)),
+		FrontendOrigin: origin,
+		ProxyTrust:     httpserver.ProxyTrust{Hops: 1},
+		Logger:         slog.New(slog.NewJSONHandler(logs, nil)),
 	}, rt)
 }
 
@@ -346,7 +347,80 @@ func TestClientIP(t *testing.T) {
 			for _, v := range tt.xff {
 				r.Header.Add("X-Forwarded-For", v)
 			}
-			if got := httpserver.ClientIP(r, tt.hops); got != tt.want {
+			if got := httpserver.ClientIP(r, httpserver.ProxyTrust{Hops: tt.hops}); got != tt.want {
+				t.Errorf("ClientIP = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// liveTrust is what the live checks measured (deploy-runbook.md, Check 2):
+// three proxies in front of the API, and the store site's /api/* rewrite,
+// whose egress address is in 74.220.48.0/24, adds three more entries.
+var liveTrust = httpserver.ProxyTrust{
+	Hops:      3,
+	Relays:    []netip.Prefix{netip.MustParsePrefix("74.220.48.0/24")},
+	RelayHops: 3,
+}
+
+func TestClientIP_Relay(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		xff  string
+		want string
+	}{
+		{
+			"through the store site: the visitor",
+			"88.222.185.23, 162.159.120.167, 162.159.120.167, 74.220.48.2, 172.69.109.180, 10.30.243.106",
+			"88.222.185.23",
+		},
+		{
+			"through the store site with a forged entry: still the visitor",
+			"198.51.100.1, 88.222.185.23, 162.159.120.167, 162.159.120.167, 74.220.48.2, 172.69.109.180, 10.30.243.106",
+			"88.222.185.23",
+		},
+		{
+			"direct call: the caller",
+			"88.222.185.23, 172.70.246.239, 10.29.95.47",
+			"88.222.185.23",
+		},
+		{
+			// The 3rd entry from the right is written by the API's own edge
+			// from the TCP connection, so a direct caller can't make it a relay
+			// address, and the entries they forge further left are ignored.
+			"direct call forging a relay chain: still the caller",
+			"203.0.113.9, 1.1.1.1, 2.2.2.2, 74.220.48.2, 88.222.185.23, 172.70.246.239, 10.29.95.47",
+			"88.222.185.23",
+		},
+		{
+			"relay with too few entries: the relay",
+			"162.159.120.167, 74.220.48.2, 172.69.109.180, 10.30.243.106",
+			"74.220.48.2",
+		},
+		{
+			"relay with a client entry that is not an IP: the relay",
+			"not-an-ip, 162.159.120.167, 162.159.120.167, 74.220.48.2, 172.69.109.180, 10.30.243.106",
+			"74.220.48.2",
+		},
+		{
+			"relay written as an IPv4-mapped IPv6 address",
+			"88.222.185.23, 162.159.120.167, 162.159.120.167, ::ffff:74.220.48.2, 172.69.109.180, 10.30.243.106",
+			"88.222.185.23",
+		},
+		{
+			"an address just outside the relay range is a client",
+			"88.222.185.23, 162.159.120.167, 162.159.120.167, 74.220.49.2, 172.69.109.180, 10.30.243.106",
+			"74.220.49.2",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := httptest.NewRequest("GET", "/", nil)
+			r.RemoteAddr = "[::1]:5555"
+			r.Header.Set("X-Forwarded-For", tt.xff)
+			if got := httpserver.ClientIP(r, liveTrust); got != tt.want {
 				t.Errorf("ClientIP = %q, want %q", got, tt.want)
 			}
 		})

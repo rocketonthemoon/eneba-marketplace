@@ -96,7 +96,6 @@ backend/
         │   └── dbtest/          # test helper: Testcontainers Postgres, one migrated DB per test
         ├── httpserver/          # router, Origin (CSRF) check, rate limit, request ID, error-code responses
         ├── health/              # /healthz, /readyz
-        ├── diag/                # TEMPORARY (roadmap PR 3 → removed after the live Render checks, with PR 19b): live-stack cookie and X-Forwarded-For checks
         └── storage/             # Cloudflare R2 client (covers for the seed CLI)
 ```
 
@@ -186,7 +185,7 @@ type Fulfiller interface {
 // cmd/api/main.go — the only place both are known
 ordersSvc, err := orders.New(pool, orders.Config{
     Provider: provider, Vault: vault, CoverURL: catalogSvc.CoverURL, // orders never imports catalog
-    FrontendOrigin: cfg.FrontendOrigin, TrustedProxyHops: cfg.TrustedProxyHops, Logger: logger,
+    FrontendOrigin: cfg.FrontendOrigin, ProxyTrust: proxyTrust(cfg), Logger: logger,
 })
 payment.RegisterWebhook(rt, payment.WebhookDeps{Pool: pool, Provider: provider, Fulfiller: ordersSvc, Logger: logger})
 ```

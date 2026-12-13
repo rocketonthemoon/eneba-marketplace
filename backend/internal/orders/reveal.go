@@ -90,7 +90,7 @@ func (s *Service) reveal(w http.ResponseWriter, r *http.Request) {
 	// The audit line (orders.md §7): who, which line, from where; never the codes.
 	s.logger.InfoContext(r.Context(), "keys revealed",
 		"userId", user.ID, "orderId", orderID, "orderItemId", itemID, "keys", len(codes),
-		"requestId", httpserver.RequestID(r), "clientIp", httpserver.ClientIP(r, s.hops))
+		"requestId", httpserver.RequestID(r), "clientIp", httpserver.ClientIP(r, s.trust))
 
 	if steps == nil {
 		steps = []string{}

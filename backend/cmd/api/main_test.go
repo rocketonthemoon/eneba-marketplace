@@ -292,13 +292,14 @@ func assertPublicAndRateLimitedRoutes(t *testing.T, base string) {
 		"/api/products":                   http.StatusOK,
 		"/api/products/autocomplete?q=ab": http.StatusOK,
 		"/api/products/no-such-product":   http.StatusNotFound,
-		"/api/diag/cookie":                http.StatusOK,
-		"/api/diag/forwarded":             http.StatusOK,
+		// The temporary diagnostics were removed after the live checks (PR 19b).
+		"/api/diag/cookie":    http.StatusNotFound,
+		"/api/diag/forwarded": http.StatusNotFound,
 	} {
 		assertGetStatus(t, base+path, want)
 	}
 	// RATE_LIMIT_PER_MINUTE reaches the server: the eleventh /api call is refused.
-	assertGetStatus(t, base+"/api/diag/forwarded", http.StatusTooManyRequests)
+	assertGetStatus(t, base+"/api/products", http.StatusTooManyRequests)
 }
 
 func TestRun_ServesHealthAndShutsDown(t *testing.T) {
@@ -311,7 +312,7 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 	var out bytes.Buffer
 	done := make(chan error, 1)
 	env := serveEnv(dsn, port)
-	env["RATE_LIMIT_PER_MINUTE"] = "10" // used up by /me, /wishlist, /account, /orders list, the mock page, checkout, two catalog and two diag calls (autocomplete and GET /api/orders/{id} use separate buckets)
+	env["RATE_LIMIT_PER_MINUTE"] = "10" // used up by /me, /wishlist, /account, /orders list, the mock page, checkout, two catalog and two unknown-path calls (autocomplete and GET /api/orders/{id} use separate buckets)
 	go func() { done <- run(ctx, []string{"-dir", repoMigrations}, getenvOf(env), &out) }()
 
 	base := "http://127.0.0.1:" + port

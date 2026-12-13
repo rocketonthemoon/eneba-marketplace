@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
@@ -34,7 +35,12 @@ type Config struct {
 	PaymentWebhookSecret string
 	StripeSecretKey      string
 	TrustedProxyHops     int // proxies that append to X-Forwarded-For before the API
-	Port                 string
+	// TrustedRelays and TrustedRelayHops describe the store site's /api/*
+	// rewrite: requests from these ranges carry TrustedRelayHops more trusted
+	// entries (api-conventions.md §5). Both are empty without a relay.
+	TrustedRelays    []netip.Prefix
+	TrustedRelayHops int
+	Port             string
 	// RateLimitPerMinute is the per-IP limit on /api routes (api-conventions.md §5).
 	RateLimitPerMinute int
 	// Key secrets (operations.md §1). KeyEncryptionSecretPrevious is set only
@@ -134,6 +140,7 @@ func (c *checker) loadPayments(cfg *Config) {
 
 func (c *checker) loadNetwork(cfg *Config) {
 	cfg.TrustedProxyHops = c.trustedProxyHops()
+	cfg.TrustedRelays, cfg.TrustedRelayHops = c.trustedRelay(cfg.TrustedProxyHops)
 	cfg.Port = c.port()
 	cfg.RateLimitPerMinute = c.rateLimitPerMinute()
 }
@@ -148,6 +155,45 @@ func (c *checker) trustedProxyHops() int {
 		c.problem("TRUSTED_PROXY_HOPS", "must be a whole number, 0 or more")
 	}
 	return n
+}
+
+// trustedRelay reads TRUSTED_RELAY_CIDRS and TRUSTED_RELAY_HOPS: both or
+// neither, and only with TRUSTED_PROXY_HOPS above 0, since the relay is found
+// at that position.
+func (c *checker) trustedRelay(proxyHops int) ([]netip.Prefix, int) {
+	cidrs, hops := c.getenv("TRUSTED_RELAY_CIDRS"), c.getenv("TRUSTED_RELAY_HOPS")
+	if cidrs == "" && hops == "" {
+		return nil, 0
+	}
+	if cidrs == "" {
+		c.problem("TRUSTED_RELAY_CIDRS", "is required with TRUSTED_RELAY_HOPS")
+		return nil, 0
+	}
+	relays := c.relayPrefixes(cidrs)
+	if proxyHops < 1 {
+		c.problem("TRUSTED_RELAY_CIDRS", "needs TRUSTED_PROXY_HOPS of 1 or more")
+	}
+	if !c.required("TRUSTED_RELAY_HOPS", hops) {
+		return relays, 0
+	}
+	n, err := strconv.Atoi(hops)
+	if err != nil || n < 1 {
+		c.problem("TRUSTED_RELAY_HOPS", "must be a whole number, 1 or more")
+	}
+	return relays, n
+}
+
+func (c *checker) relayPrefixes(list string) []netip.Prefix {
+	var relays []netip.Prefix
+	for _, s := range strings.Split(list, ",") {
+		p, err := netip.ParsePrefix(strings.TrimSpace(s))
+		if err != nil || p != p.Masked() {
+			c.problem("TRUSTED_RELAY_CIDRS", "must be comma-separated ranges like 74.220.48.0/24")
+			return nil
+		}
+		relays = append(relays, p)
+	}
+	return relays
 }
 
 func (c *checker) port() string {

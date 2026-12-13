@@ -42,7 +42,7 @@ sequenceDiagram
 
     loop Each request
         Client->>RL: GET /api/products
-        Note over RL: Client IP = X-Forwarded-For entry<br/>TRUSTED_PROXY_HOPS from the right
+        Note over RL: Client IP = X-Forwarded-For entry<br/>TRUSTED_PROXY_HOPS from the right,<br/>or TRUSTED_RELAY_HOPS further left<br/>when that entry is the store site
         alt Under 60 requests/min for this IP
             RL->>H: Forward
             H-->>Client: 200
