@@ -123,7 +123,7 @@ The MVP holds only seed and test data, so nothing real is lost — but the date 
 
 | Use | MVP? | How |
 |:--|:--|:--|
-| Product cover images | Yes | Uploaded by `cmd/seed` as `covers/<slug>.png`, only when the bucket doesn't have it yet; the backend stores only `cover_key`. The seed draws placeholder covers in code, so the repository ships no third-party artwork |
+| Product cover images | Yes | Uploaded by `cmd/seed`, only when the bucket doesn't have it yet; the backend stores only `cover_key`. Games and DLC use portrait store art (Steam, or eneba.com for titles not on Steam), committed in `backend/cmd/seed/covers/` and embedded in the seed (`covers/<slug>.jpg`); the art belongs to its publishers and is for this demo only. Gift cards get a placeholder drawn in code (`covers/<slug>.png`). A re-run adds no rows; it only updates `cover_key` and `description` of products seeded by an older version |
 | Avatars | **No upload** | We show the Google profile picture URL (`users.avatar_url`) |
 | Browser uploads via presigned URLs | Deferred | Needed for avatar upload and the merchant portal. The design is kept in [specs.md §4.4](./specs.md) |
 

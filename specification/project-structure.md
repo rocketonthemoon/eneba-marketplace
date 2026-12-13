@@ -79,7 +79,8 @@ backend/
 │       ├── main.go              # go run ./cmd/seed (US-7.3): config, R2 client, DB connection
 │       ├── seed.go              # inserts in one transaction, then the available_count repair
 │       ├── data.go              # the sample catalog, fixed ids and fake key codes
-│       └── cover.go             # placeholder cover PNGs drawn in code
+│       ├── cover.go             # embedded Steam art for games/DLC; placeholder PNGs for gift cards
+│       └── covers/              # <slug>.jpg Steam store art, committed (covers/README.md)
 └── internal/
     ├── auth/                    # Google OAuth, sessions, "who is calling?" middleware
     ├── catalog/                 # product list, search, autocomplete, product detail

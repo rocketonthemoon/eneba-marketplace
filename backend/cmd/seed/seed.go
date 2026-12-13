@@ -30,6 +30,7 @@ type seedDeps struct {
 // result counts what one run added. A second run adds nothing.
 type result struct {
 	Products int `json:"products"`
+	Updated  int `json:"updated"` // existing products whose cover or description changed
 	Keys     int `json:"keys"`
 	Covers   int `json:"covers"`
 }
@@ -62,7 +63,7 @@ func (d seedDeps) ensureCovers(ctx context.Context) (int, error) {
 		d.logger.Info("R2 is not configured; cover images are not uploaded (cover_key is still set)")
 		return 0, nil
 	}
-	return uploadCovers(ctx, d.covers)
+	return d.uploadCovers(ctx)
 }
 
 func (d seedDeps) insertDatabaseRows(ctx context.Context) (result, error) {
@@ -70,6 +71,9 @@ func (d seedDeps) insertDatabaseRows(ctx context.Context) (result, error) {
 	err := pgx.BeginFunc(ctx, d.conn, func(tx pgx.Tx) error {
 		var err error
 		if res.Products, err = insertProducts(ctx, tx); err != nil {
+			return err
+		}
+		if res.Updated, err = refreshProducts(ctx, tx); err != nil {
 			return err
 		}
 		if err := insertOrder(ctx, tx); err != nil {
@@ -98,22 +102,28 @@ func sumCatalog(fn func(product) (int, error)) (int, error) {
 	return total, nil
 }
 
-func uploadCovers(ctx context.Context, covers bucket) (int, error) {
+func (d seedDeps) uploadCovers(ctx context.Context) (int, error) {
 	return sumCatalog(func(p product) (int, error) {
-		return uploadProductCover(ctx, covers, p.slug)
+		return d.uploadProductCover(ctx, p)
 	})
 }
 
-func uploadProductCover(ctx context.Context, covers bucket, slug string) (int, error) {
-	key := coverKey(slug)
-	exists, err := covers.Exists(ctx, key)
+// uploadProductCover uploads p's cover unless the bucket already has it, so a
+// re-run uploads nothing.
+func (d seedDeps) uploadProductCover(ctx context.Context, p product) (int, error) {
+	key := coverKey(p)
+	exists, err := d.covers.Exists(ctx, key)
 	if err != nil {
 		return 0, fmt.Errorf("check cover %s: %w", key, err)
 	}
 	if exists {
 		return 0, nil
 	}
-	if err := covers.Put(ctx, key, "image/png", coverPNG(slug)); err != nil {
+	body, contentType, err := coverImage(p)
+	if err != nil {
+		return 0, err
+	}
+	if err := d.covers.Put(ctx, key, contentType, body); err != nil {
 		return 0, fmt.Errorf("upload cover %s: %w", key, err)
 	}
 	return 1, nil
@@ -140,11 +150,28 @@ func insertSingleProduct(ctx context.Context, tx pgx.Tx, p product) (int, error)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 		ON CONFLICT DO NOTHING`,
 		productID(p.slug), p.slug, p.title, p.productType, p.platform, p.region, publisher, developer,
-		dateOrNil(p), p.description, coverKey(p.slug), p.priceCents, original, steps, p.sold, genresOf(p))
+		dateOrNil(p), p.description, coverKey(p), p.priceCents, original, steps, p.sold, genresOf(p))
 	if err != nil {
 		return 0, fmt.Errorf("insert product %s: %w", p.slug, err)
 	}
 	return int(tag.RowsAffected()), nil
+}
+
+// refreshProducts brings the cover and description of products seeded by an
+// earlier version up to date. Nothing else is touched: prices, stock, keys
+// and orders keep their current values. A product already up to date is
+// not written, so a re-run updates nothing.
+func refreshProducts(ctx context.Context, tx pgx.Tx) (int, error) {
+	return sumCatalog(func(p product) (int, error) {
+		tag, err := tx.Exec(ctx, `
+			UPDATE products SET cover_key = $2, description = $3
+			WHERE id = $1 AND (cover_key IS DISTINCT FROM $2 OR description IS DISTINCT FROM $3)`,
+			productID(p.slug), coverKey(p), p.description)
+		if err != nil {
+			return 0, fmt.Errorf("refresh product %s: %w", p.slug, err)
+		}
+		return int(tag.RowsAffected()), nil
+	})
 }
 
 func optionalPositiveInt64(v int64) *int64 {
