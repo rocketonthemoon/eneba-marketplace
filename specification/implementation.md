@@ -13,7 +13,7 @@ This plan splits the work into **19 small PRs** (plus one stretch goal). Each PR
 
 **How it is used:** when a PR starts, its detailed plan is written to `pr-plans/` (see [pr-plans/README.md](../pr-plans/README.md)) and approved first. This document is the roadmap; the `pr-plans/` file is the step-by-step plan.
 
-**Deploy early:** PR 3 puts a "walking skeleton" (the thinnest end-to-end slice) on Render right after the platform exists. Same-origin cookies, the proxy chain and the Postgres version are facts we can only learn from a real deploy, and the auth design depends on them ([system-design review](./reviews/system-design-review.md), H8).
+**Deploy early:** PR 3 puts a "walking skeleton" (the thinnest end-to-end slice) on Render right after the platform exists. Same-origin cookies and the proxy chain are facts we can only learn from a real deploy (the Postgres version is known: Render offers 18), and the auth design depends on them ([system-design review](./reviews/system-design-review.md), H8).
 
 ---
 
@@ -147,7 +147,7 @@ PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result
 | **Goal** | Prove the hosting assumptions on the real platform before features depend on them |
 | **Main files** | Render config (static site + web service + Postgres), `backend/Dockerfile` or Render native build, SPA shell |
 | **Covers** | [operations.md §3](./operations.md): auto-deploy off, health check on `/healthz`, the migrate step at startup (`api` runs it before serving), the two static-site rewrites and headers; [api-conventions.md §3](./api-conventions.md) same-origin cookies |
-| **Checks on the live stack** | A test endpoint's `Set-Cookie` reaches the browser through the `/api/*` rewrite and comes back; the measured `X-Forwarded-For` chain sets `TRUSTED_PROXY_HOPS`; the Postgres major Render offers is pinned in CI, `compose.yaml` and `dbtest` ([ci.md](./ci.md), open decision 1). Steps: [deploy-runbook.md](./deploy-runbook.md) |
+| **Checks on the live stack** | A test endpoint's `Set-Cookie` reaches the browser through the `/api/*` rewrite and comes back; the measured `X-Forwarded-For` chain sets `TRUSTED_PROXY_HOPS`; the Postgres major `eneba-db` shows is 18, already pinned everywhere ([ci.md](./ci.md), open decision 1). Steps: [deploy-runbook.md](./deploy-runbook.md) |
 | **Temporary endpoints** | `GET /api/diag/cookie` and `GET /api/diag/forwarded` (`internal/platform/diag`) exist only for these checks. They echo only the caller's own request. They stay until the runbook's checks are run, with PR 19b (see "Live services come last") |
 | **Depends on** | 2 |
 | **Done when** | The deployed SPA shell loads, `/healthz` and `/readyz` are green, and the cookie check passes — or the custom domain is promoted to an MVP requirement |

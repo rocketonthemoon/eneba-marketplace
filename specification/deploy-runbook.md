@@ -4,7 +4,7 @@
 
 1. Does a cookie survive the static site's `/api/*` rewrite?
 2. How many proxies add themselves to `X-Forwarded-For`?
-3. Which Postgres major version does Render offer?
+3. Is the database on Postgres 18? (Render offers 18.7; everything is pinned to 18, so this is a confirmation.)
 
 This page is the step-by-step for roadmap PR 3 ([implementation.md](./implementation.md)): set up Render once, run the checks, and write down the answers.
 
