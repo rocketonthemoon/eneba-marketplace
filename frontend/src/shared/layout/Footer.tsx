@@ -61,7 +61,6 @@ export function StoreFooterFull() {
               <Link to="/cart" className="eneba-footer-link">{t('footer.cart')}</Link>
               <Link to="/checkout" className="eneba-footer-link">{t('footer.checkout')}</Link>
               <Link to="/login" className="eneba-footer-link">{t('footer.signIn')}</Link>
-              <Link to="/loading-errors" className="eneba-footer-link">{t('footer.networkStatus')}</Link>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', alignItems: 'flex-start', gap: 12 }}>

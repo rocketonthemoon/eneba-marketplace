@@ -10,10 +10,8 @@ interface AppContextValue {
   enebiumJoined: boolean;
   transactions: WalletTx[];
   toastMessage: string | null;
-  slowNetwork: boolean;
   isCatalogLoading: boolean;
   isHeaderLoading: boolean;
-  simulateNetworkError: boolean;
   categoriesDrawerOpen: boolean;
   cartPopoverOpen: boolean;
   avatarMenuOpen: boolean;
@@ -22,10 +20,8 @@ interface AppContextValue {
   setCartPopoverOpen: (v: boolean) => void;
   setAvatarMenuOpen: (v: boolean) => void;
   setLocaleModalOpen: (v: boolean) => void;
-  setSlowNetwork: (v: boolean) => void;
   setCatalogLoading: (v: boolean) => void;
   setHeaderLoading: (v: boolean) => void;
-  setSimulateNetworkError: (v: boolean) => void;
   showToast: (msg: string) => void;
   topUpWallet: (amount: number, method: string) => void;
   transferBonusToWallet: () => void;
@@ -90,10 +86,8 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PersistedState>(loadInitialState);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [slowNetwork, setSlowNetwork] = useState(false);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [headerLoading, setHeaderLoading] = useState(false);
-  const [simulateNetworkError, setSimulateNetworkError] = useState(false);
 
   const [categoriesDrawerOpen, setCategoriesDrawerOpen] = useState(false);
   const [cartPopoverOpen, setCartPopoverOpen] = useState(false);
@@ -171,10 +165,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     enebiumJoined: state.enebiumJoined,
     transactions: state.transactions,
     toastMessage,
-    slowNetwork,
-    isCatalogLoading: catalogLoading || slowNetwork,
-    isHeaderLoading: headerLoading || slowNetwork,
-    simulateNetworkError,
+    isCatalogLoading: catalogLoading,
+    isHeaderLoading: headerLoading,
     categoriesDrawerOpen,
     cartPopoverOpen,
     avatarMenuOpen,
@@ -183,10 +175,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setCartPopoverOpen,
     setAvatarMenuOpen,
     setLocaleModalOpen,
-    setSlowNetwork,
     setCatalogLoading,
     setHeaderLoading,
-    setSimulateNetworkError,
     showToast,
     topUpWallet,
     transferBonusToWallet,
