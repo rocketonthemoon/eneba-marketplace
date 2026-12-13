@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #50 — Overlay lifecycle, Portal mobile menu parity, Wallet tabs &amp; Filter drawer UX</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; max-width: 420px; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #50 — Overlay lifecycle, Portal mobile menu parity, Wallet tabs &amp; Filter drawer UX</h1>
+  <p class="meta">2026-12-13 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/50">GitHub PR #50</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-50.md"><code>pr-plans/pr-50.md</code></a> · <span class="pill">frontend</span> <span class="pill">ux</span> <span class="pill">a11y</span></p>
+
+  <h2>Why</h2>
+  <p>A 3-subagent code and headless Chromium audit uncovered several mobile/desktop UI/UX failure modes: overlays stuck open on Back navigation and <code>860px</code> viewport crossings, a non-interactive top-right avatar badge with missing Sign Out/Wishlist navigation in mobile Portal pages, Wallet tabs blocked by <code>MaintenanceZone</code> on mobile, <code>320px</code> horizontal overflows, <code>MaintenanceZone</code> pointer-down scroll hijacking and inescapable <code>Tab</code>/<code>Escape</code> traps, <code>ScrollToTop</code> jumping to top on store filters, and Safari <code>HeaderSearch</code> blur click loss.</p>
+
+  <h2>What changed</h2>
+  <ul>
+    <li><strong>Shared breakpoint hook &amp; overlay lifecycle (<code>useIsMobile.ts</code>, <code>AppContext.tsx</code>, <code>Header.tsx</code>, <code>App.tsx</code>):</strong> Reset transient drawers/popovers on route transitions (<code>pathname</code>/<code>search</code>), sign-out, and <code>860px</code> breakpoint switches; restricted <code>ScrollToTop</code> to <code>pathname</code> changes; prevented mobile profile icon clicks redirecting during auth loading; raised desktop header stacking context (<code>zIndex: 65</code>); added scrollable Lithuanian nav bar support.</li>
+    <li><strong>Portal parity &amp; shared account menu (<code>AccountMenu.tsx</code>, <code>PortalLayout.tsx</code>, <code>CheckoutLayout.tsx</code>):</strong> Extracted desktop/mobile account menus into <code>AccountMenu.tsx</code> (with email wrapping and non-shrinking landscape drawer rows); turned <code>PortalTopbar</code>'s avatar into an interactive menu trigger on mobile &amp; desktop; upgraded <code>PortalMobileNav</code> with <code>&lt;nav&gt;</code>, <code>aria-current</code>, and active tab <code>scrollIntoView</code>; added home <code>aria-label</code>s and mobile locale selector on <code>CheckoutLayout</code>.</li>
+    <li><strong>Focus, MaintenanceZone &amp; Modals (<code>useDialogFocus.ts</code>, <code>MaintenanceZone.tsx</code>, <code>StatusModal.tsx</code>, <code>LocaleModal.tsx</code>):</strong> Guarded hidden elements, added touch/keyboard outside dismiss and <code>stopImmediatePropagation()</code> for stacked <code>Escape</code>, removed drag-out backdrop false closes (<code>useBackdropClose</code>), replaced <code>MaintenanceZone</code>'s <code>pointerdown</code>/<code>focus</code> traps with clean activation/input guards and passed <code>onClose</code>, and fixed <code>LocaleModal</code> <code>320px</code> wrapping and Region caret.</li>
+    <li><strong>Wallet, Store Drawer, Search, Wishlist &amp; Toast (<code>WalletPage.tsx</code>, <code>StoreCatalogPage.tsx</code>, <code>HeaderSearch.tsx</code>, <code>WishlistPage.tsx</code>, <code>NetworkOverlay.tsx</code>):</strong> Moved <code>WalletTabsBar</code> outside <code>MaintenanceZone</code> and fixed <code>320px</code> gift-card/bonus wrapping; pinned <code>MobileFilterDrawer</code> header/footer controls and gated drawer/sort by <code>useIsMobile()</code>; kept <code>HeaderSearch</code> focus on Clear and prevented WebKit blur before suggestion click; fixed <code>WishlistPage</code> narrow sort wrap/contrast and mobile toast width.</li>
+  </ul>
+
+  <h2>Navigation &amp; overlay safety flow</h2>
+  <div class="mermaid">
+flowchart LR
+    nav["Route change / Back / 860px resize"] --> reset["Close transient drawers &amp; popovers"]
+    scroll["Filter / Sort query (?search=)"] --> keep["Keep current scrollY (ScrollToTop runs on pathname only)"]
+    portal["PortalTopbar avatar tap (mobile)"] --> drawer["MobileAvatarDrawer: Wishlist, Orders, Keys, Sign out"]
+    wallet["WalletTabsBar (outside MaintenanceZone)"] --> switch["Switch tabs cleanly; actions inside remain guarded"]
+  </div>
+
+  <h2>Screenshots</h2>
+  <figure class="shot"><img src="screenshots/pr-50/portal-mobile-account-drawer.png" alt="Mobile avatar drawer opened from PortalTopbar at 320px"><figcaption>Interactive <code>PortalTopbar</code> avatar opens <code>MobileAvatarDrawer</code> with wrapping email and full Wishlist / Orders / Keys / Sign out links at <code>320px</code>.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-50/wallet-mobile-giftcard-320.png" alt="Wallet Gift Card tab reachable on 320px mobile without overflow"><figcaption><code>WalletPage</code> tabs switch cleanly outside <code>MaintenanceZone</code> and Gift Card input wraps without overflow at <code>320px</code>.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-50/store-mobile-filter-drawer.png" alt="Mobile Store filter drawer with pinned header and footer"><figcaption>Store <code>MobileFilterDrawer</code> with pinned header/footer Clear all &amp; Close actions.</figcaption></figure>
+
+  <h2>Checks</h2>
+  <ul>
+    <li><code>npm run lint</code>, <code>npx tsc --noEmit</code>, <code>npm run e2e:typecheck</code>, and <code>npm run build</code>: all pass.</li>
+    <li>Headless Chrome Playwright verification (<code>320×640</code>, <code>390×844</code>, <code>900×800</code>, <code>1280×800</code>): Portal avatar menu -> Wishlist, Wallet mobile tabs &amp; zero <code>320px</code> overflow, MaintenanceZone <code>Tab</code> traversal + <code>Escape</code> close, Checkout mobile locale button, Store scroll preservation + drawer Back/resize close, HeaderSearch Clear focus + autocomplete click, and LT <code>900px</code> horizontal fit all passed.</li>
+    <li>CodeScene: <code>Header.tsx</code> and <code>MaintenanceZone.tsx</code> scored <code>10.0</code>; <code>pre_commit_code_health_safeguard</code> passed (<code>quality_gates: "passed"</code>).</li>
+    <li>Spec-compliance reviewer subagent: PASS.</li>
+  </ul>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>
