@@ -1,9 +1,10 @@
 # Local development stack — see specification/project-structure.md §1.
 #
 #   docker compose up -d --build   # start postgres + internal backend + frontend (:5173)
-#   docker compose up -d postgres  # start only Postgres 19 (for local go run / npm run dev)
+#   docker compose up -d postgres  # start only Postgres 18 (for local go run / npm run dev)
 #   docker compose down            # stop (data kept in the "pgdata" volume)
-#   docker compose down -v         # stop and wipe data
+#   docker compose down -v         # stop and wipe data (needed once after a Postgres
+#                                  # major change: a volume made by 19 won't start on 18)
 #
 # Open http://localhost:5173 — Nginx serves the SPA and proxies /api/* to
 # the internal backend service (no backend host port is exposed).
@@ -18,7 +19,7 @@ name: eneba-marketplace
 
 services:
   postgres:
-    image: postgres:19
+    image: postgres:18
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-eneba}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eneba} # local-only default, never used outside this machine

@@ -13,7 +13,7 @@ This plan splits the work into **19 small PRs** (plus one stretch goal). Each PR
 
 **How it is used:** when a PR starts, its detailed plan is written to `pr-plans/` (see [pr-plans/README.md](../pr-plans/README.md)) and approved first. This document is the roadmap; the `pr-plans/` file is the step-by-step plan.
 
-**Deploy early:** PR 3 puts a "walking skeleton" (the thinnest end-to-end slice) on Render right after the platform exists. Same-origin cookies, the proxy chain and the Postgres version are facts we can only learn from a real deploy, and the auth design depends on them ([system-design review](./reviews/system-design-review.md), H8).
+**Deploy early:** PR 3 puts a "walking skeleton" (the thinnest end-to-end slice) on Render right after the platform exists. Same-origin cookies and the proxy chain are facts we can only learn from a real deploy (the Postgres version is known: Render offers 18), and the auth design depends on them ([system-design review](./reviews/system-design-review.md), H8).
 
 ---
 
@@ -91,7 +91,7 @@ flowchart LR
 
 | Live service | Until it is set up | When it is set up (with PR 19b) |
 |:--|:--|:--|
-| Render (PR 3's runbook) | `TRUSTED_PROXY_HOPS` stays configurable, Postgres stays at 19 in CI, compose and `dbtest`, and the temporary `/api/diag/*` endpoints stay | Run the runbook's checks; set the measured hops; pin Postgres to Render's major; remove `/api/diag/*` |
+| Render (PR 3's runbook) | `TRUSTED_PROXY_HOPS` stays configurable and the temporary `/api/diag/*` endpoints stay. Postgres is already pinned to Render's major, 18 (2026-12-13) | Run the runbook's checks; set the measured hops; remove `/api/diag/*` |
 | Google OAuth (PR 6) | Tests use a fake Google server (`httptest`) | Create the OAuth app; set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OAUTH_CALLBACK_URL` |
 | Stripe (PR 11) | Tests use a fake Stripe server and locally signed webhooks; local runs use `PAYMENT_PROVIDER=mock` | Create the account; set the keys and the webhook secret |
 | Cloudflare R2 (PR 5) | Tests use a fake R2 server; local seeds without `R2_*` skip the covers | Create the bucket and an API token limited to it; set the `R2_*` variables. Also set `R2_PUBLIC_BASE_URL` to the bucket's public URL and add it to the CSP `img-src` (the API has required it since PR 7; until PR 19b any absolute URL lets it start); run the seed against production |
@@ -147,7 +147,7 @@ PRs whose checks need the live stack (PR 4's measured hops, PR 6's cookie result
 | **Goal** | Prove the hosting assumptions on the real platform before features depend on them |
 | **Main files** | Render config (static site + web service + Postgres), `backend/Dockerfile` or Render native build, SPA shell |
 | **Covers** | [operations.md §3](./operations.md): auto-deploy off, health check on `/healthz`, the migrate step at startup (`api` runs it before serving), the two static-site rewrites and headers; [api-conventions.md §3](./api-conventions.md) same-origin cookies |
-| **Checks on the live stack** | A test endpoint's `Set-Cookie` reaches the browser through the `/api/*` rewrite and comes back; the measured `X-Forwarded-For` chain sets `TRUSTED_PROXY_HOPS`; the Postgres major Render offers is pinned in CI, `compose.yaml` and `dbtest` ([ci.md](./ci.md), open decision 1). Steps: [deploy-runbook.md](./deploy-runbook.md) |
+| **Checks on the live stack** | A test endpoint's `Set-Cookie` reaches the browser through the `/api/*` rewrite and comes back; the measured `X-Forwarded-For` chain sets `TRUSTED_PROXY_HOPS`; the Postgres major `eneba-db` shows is 18, already pinned everywhere ([ci.md](./ci.md), open decision 1). Steps: [deploy-runbook.md](./deploy-runbook.md) |
 | **Temporary endpoints** | `GET /api/diag/cookie` and `GET /api/diag/forwarded` (`internal/platform/diag`) exist only for these checks. They echo only the caller's own request. They stay until the runbook's checks are run, with PR 19b (see "Live services come last") |
 | **Depends on** | 2 |
 | **Done when** | The deployed SPA shell loads, `/healthz` and `/readyz` are green, and the cookie check passes — or the custom domain is promoted to an MVP requirement |

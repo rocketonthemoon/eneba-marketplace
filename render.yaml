@@ -115,9 +115,10 @@ services:
 
 databases:
   # Free plan: deleted after 30 days (specs.md §4.2, operations.md §4).
-  # The Postgres major is Render's default; note it in the runbook (check 3).
+  # Postgres 18: Render offers 18 (18.7); CI, compose and dbtest use the same major.
   - name: eneba-db
     plan: free
+    postgresMajorVersion: "18"
     region: frankfurt
     databaseName: eneba
     user: eneba

@@ -4,7 +4,7 @@
 
 1. Does a cookie survive the static site's `/api/*` rewrite?
 2. How many proxies add themselves to `X-Forwarded-For`?
-3. Which Postgres major version does Render offer?
+3. Is the database on Postgres 18? (Render offers 18.7; everything is pinned to 18, so this is a confirmation.)
 
 This page is the step-by-step for roadmap PR 3 ([implementation.md](./implementation.md)): set up Render once, run the checks, and write down the answers.
 
@@ -148,7 +148,7 @@ Then set the measured value: `eneba-api` → Environment → `TRUSTED_PROXY_HOPS
 
 ### Check 3 — The Postgres version
 
-`eneba-db` → **Info** shows the PostgreSQL version. Write down the **major** number (e.g. `17`). CI, `compose.yaml` and `dbtest` use 19 today and are pinned to Render's major with PR 19b ([ci.md, open decision 1](./ci.md)).
+`eneba-db` → **Info** shows the PostgreSQL version. Write down the **major** number. It should be **18**: `render.yaml` asks for it, and CI, `compose.yaml`, `dbtest` and the e2e test are pinned to it ([ci.md, open decision 1](./ci.md)). If it differs, stop and bump them all in one PR.
 
 ### Check 4 — Response headers
 
@@ -184,7 +184,7 @@ Paste this table, filled in, into the conversation. The next PRs use it.
 
 | PR | Uses |
 |:--|:--|
-| The deploy work with roadmap PR 19b (live services come last, [implementation.md](./implementation.md)) | Sets the measured `TRUSTED_PROXY_HOPS`; handles the direct-call finding in the rate limiter; pins CI, `compose.yaml` and `dbtest` to the Postgres major; removes `/api/diag/*` |
+| The deploy work with roadmap PR 19b (live services come last, [implementation.md](./implementation.md)) | Sets the measured `TRUSTED_PROXY_HOPS`; handles the direct-call finding in the rate limiter; removes `/api/diag/*` (the Postgres major is already pinned to 18) |
 | Auth (roadmap PR 6, already built against a fake Google) | The cookie result; if it failed, the custom domain becomes a requirement |
 
 ---

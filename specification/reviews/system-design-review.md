@@ -54,7 +54,7 @@ Before writing any backend code, the specs were checked against standard system-
 | M9 | Migrations: no rule that they work with the previous release, no lock timeout, no checksum; a "pre-deploy" contradiction; Render auto-deploy racing CI | [operations.md §2–3](../operations.md), [ci.md §2.4](../ci.md) |
 | M10 | Backups shared the public bucket; no plan for the certain 30-day database deletion; the key secret had no off-platform copy | [operations.md §1, §4](../operations.md) |
 | M11 | No payment evidence on orders; no link forcing a key onto an order line for its own product; no safety net for the stock counter; generic query plans could ignore the sort indexes | [ER/database-schema.md](../ER/database-schema.md), [search.md](../search.md) |
-| M12 | CI, Compose and tests use Postgres 19, but whether Render offers it was still open | Settled in roadmap PR 3 ([ci.md](../ci.md), open decision 1) |
+| M12 | CI, Compose and tests used Postgres 19, but whether Render offers it was still open | Settled 2026-12-13: Render offers 18, and everything is pinned to 18 ([ci.md](../ci.md), open decision 1) |
 
 ---
 

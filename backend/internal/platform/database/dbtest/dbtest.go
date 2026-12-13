@@ -1,6 +1,6 @@
 // Package dbtest gives integration tests a real, migrated Postgres database.
 //
-// It uses Testcontainers: the first call to NewDatabase starts one postgres:19
+// It uses Testcontainers: the first call to NewDatabase starts one postgres:18
 // container for the whole test binary (one Go package) and applies every
 // db/migrations/*.sql file with the migrate package, as `api migrate` does.
 // Each test then gets its own fresh database, copied from that migrated
@@ -36,7 +36,7 @@ import (
 
 const (
 	// Image matches the production Postgres major version (specification/ci.md).
-	Image = "postgres:19"
+	Image = "postgres:18"
 
 	templateDB = "eneba" // migrated once; every test database is copied from it
 	user       = "eneba"

@@ -91,7 +91,7 @@ sequenceDiagram
     participant D as Docker
     T->>H: dbtest.NewDatabase(t)
     alt first call in this package
-        H->>D: start postgres:19, apply db/migrations with the migrate package
+        H->>D: start postgres:18, apply db/migrations with the migrate package
         D-->>H: ready (a broken migration fails here)
     end
     H->>D: CREATE DATABASE test_N TEMPLATE eneba
@@ -116,7 +116,7 @@ func TestCheckoutLastKeyRace(t *testing.T) {
 |:--|:--|
 | One container per Go package | Startup cost (~2–5 s) is paid once, not per test |
 | One database per test, copied from a migrated template | Tests don't see each other's rows and can run with `t.Parallel()` |
-| Real Postgres 19, same as production | Row locks (`FOR UPDATE SKIP LOCKED`) and constraints behave exactly as on Render |
+| Real Postgres 18, same major as production | Row locks (`FOR UPDATE SKIP LOCKED`) and constraints behave exactly as on Render |
 
 **The e2e test (Playwright) uses Testcontainers too**, through its Node library (`testcontainers`, added in PR 19a). See §2.6b.
 
@@ -159,7 +159,7 @@ Details:
 
 - **Steps:** `npm ci` → `npm run e2e:typecheck` → `npx playwright install --with-deps chromium` → `npm run e2e`.
 - **The journey** (`frontend/e2e/journey.spec.ts`): Google sign-in start → signed in → store → product → cart → checkout with the mock payment → confirmation → reveal the key.
-- **Global setup** (`frontend/e2e/global-setup.ts`): starts `postgres:19` with Testcontainers, builds the API and the seed from `backend/`, runs `api migrate` and the seed, and starts the API on `:8080`. Playwright's `webServer` builds the app and serves it with `vite preview` on `:5173`, which proxies `/api` as `vite dev` does. The production build, because a cold dev server re-bundles dependencies while the first pages load and a lazy route can fail to load (seen once in CI).
+- **Global setup** (`frontend/e2e/global-setup.ts`): starts `postgres:18` with Testcontainers, builds the API and the seed from `backend/`, runs `api migrate` and the seed, and starts the API on `:8080`. Playwright's `webServer` builds the app and serves it with `vite preview` on `:5173`, which proxies `/api` as `vite dev` does. The production build, because a cold dev server re-bundles dependencies while the first pages load and a lazy route can fail to load (seen once in CI).
 - **Sign-in:** Google's half runs between the API and Google, so the test checks the API's redirect to Google (`client_id`, `redirect_uri`, `state`, `nonce`, the state cookie) without contacting Google, then uses a session row like the one the callback creates. The API has no setting to trust a fake Google.
 - **On failure only:** the trace and HTML report are uploaded (kept 7 days). No retries, so a flaky step shows up.
 - **Timeout:** 15 minutes.
@@ -186,7 +186,7 @@ Findings appear on the PR and in **Security → Code scanning**.
 | Concurrency | Cancel older runs on the same branch | A new push makes the old run useless; saves free minutes |
 | Timeouts | 10 minutes per job (15 for `backend`, which pulls the Postgres image, and for `container`, which builds images; 20 for CodeQL) | A hung job fails fast instead of burning minutes |
 | Action pinning | Every third-party action pinned to a full commit SHA | A hijacked action tag can't inject code (supply-chain safety) |
-| Versions | **Latest stable everywhere**: Node 26 LTS · Go 1.27 (from `backend/go.mod`) · **Postgres 19** · latest golangci-lint, govulncheck, Gitleaks and Trivy | Dependabot bumps actions, npm and Go modules. Tool versions pinned inside `ci.yml` (golangci-lint, govulncheck, Gitleaks, Trivy) and the Postgres image tag are bumped by hand. Postgres 19 appears in `ci.yml`, `compose.yaml` and `dbtest.Image` — change all three together. Postgres must also be offered by Render — confirm |
+| Versions | **Latest stable everywhere, except Postgres, which follows Render**: Node 26 LTS · Go 1.27 (from `backend/go.mod`) · **Postgres 18** (Render's major, open decision 1) · latest golangci-lint, govulncheck, Gitleaks and Trivy | Dependabot bumps actions, npm and Go modules. Tool versions pinned inside `ci.yml` (golangci-lint, govulncheck, Gitleaks, Trivy) and the Postgres image tag are bumped by hand. Postgres 18 appears in `ci.yml`, `compose.yaml`, `dbtest.Image`, `frontend/e2e/global-setup.ts` and `render.yaml` (`postgresMajorVersion`) — change all five together, to Render's major |
 | Caching | npm cache, Go module + build cache | Faster runs |
 
 ### 2.9 Dependabot — `.github/dependabot.yml`
@@ -283,5 +283,5 @@ Some checks need Claude and can't run in GitHub Actions; some are too slow or ne
 
 ## Open decisions
 
-1. **Postgres version** — confirm Render offers Postgres 19; this doc uses the latest stable release. **Settled once the live Render checks run** (deploy runbook, with roadmap PR 19b; the user moved live setup to the end): CI, `compose.yaml` and `dbtest` are pinned to the newest major Render offers, so tests and `pg_dump` match production.
+1. ~~**Postgres version**~~ — **settled 2026-12-13:** Render offers Postgres 18 (18.7). CI, `compose.yaml`, `dbtest`, the e2e test and `render.yaml` are pinned to major 18, so tests and `pg_dump` match production. Revisit when Render offers a newer major: bump all of them in one PR.
 2. **Branch protection** — the repo owner turns it on in GitHub settings (§2.10); this session's GitHub access can't change it.

@@ -48,7 +48,7 @@ eneba-marketplace/
 ├── .github/
 │   ├── workflows/        # ci.yml, codeql.yml now; deploy.yml, backup.yml later (see ci.md)
 │   └── dependabot.yml    # weekly dependency update PRs
-├── compose.yaml          # local stack: Postgres 19 + internal backend + frontend Nginx (:5173)
+├── compose.yaml          # local stack: Postgres 18 + internal backend + frontend Nginx (:5173)
 ├── render.yaml           # Render Blueprint: API, static site, Postgres (deploy-runbook.md)
 ├── .dockerignore         # allowlist: only backend/, db/migrations/ and frontend/ source reach image builds
 ├── .env.example          # local defaults for Compose + backend (env var table: operations.md)
