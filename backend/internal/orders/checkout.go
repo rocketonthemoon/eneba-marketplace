@@ -308,10 +308,37 @@ func orderNumber(now time.Time) string {
 }
 
 // openSession asks the provider for a checkout session, then saves it (Tx 2).
-// The work runs to the end even if the buyer disconnects: an order must not
-// stay reserved because a browser closed. If the provider fails, the order
-// is expired and its keys released, since the buyer never got a URL.
+// Concurrent replays for the same order wait on the active in-flight call so
+// they never send duplicate parallel creates to the provider. If the provider
+// fails (except ErrSessionInProgress), the order is expired and keys released.
 func (s *Service) openSession(ctx context.Context, order pendingOrder, status int) (answer, error) {
+	s.sessionMu.Lock()
+	if call, ok := s.inFlight[order.id]; ok {
+		s.sessionMu.Unlock()
+		select {
+		case <-call.done:
+			ans := call.ans
+			if call.err == nil {
+				ans.status = status
+			}
+			return ans, call.err
+		case <-ctx.Done():
+			return answer{}, ctx.Err()
+		}
+	}
+	call := &inFlightCall{done: make(chan struct{})}
+	s.inFlight[order.id] = call
+	s.sessionMu.Unlock()
+
+	call.ans, call.err = s.createAndSaveSession(ctx, order, status)
+	s.sessionMu.Lock()
+	delete(s.inFlight, order.id)
+	s.sessionMu.Unlock()
+	close(call.done)
+	return call.ans, call.err
+}
+
+func (s *Service) createAndSaveSession(ctx context.Context, order pendingOrder, status int) (answer, error) {
 	ctx = context.WithoutCancel(ctx)
 	callCtx, cancel := context.WithTimeout(ctx, payment.CallTimeout)
 	session, callErr := s.provider.CreateCheckoutSession(callCtx, s.checkoutRequest(order))
@@ -320,6 +347,9 @@ func (s *Service) openSession(ctx context.Context, order pendingOrder, status in
 	dbCtx, cancelDB := context.WithTimeout(ctx, cleanupTimeout)
 	defer cancelDB()
 	if callErr != nil {
+		if errors.Is(callErr, payment.ErrSessionInProgress) {
+			return answer{}, &refusal{status: http.StatusServiceUnavailable, code: httpserver.CodeServiceUnavailable}
+		}
 		if _, err := s.release(dbCtx, order.id); err != nil {
 			return answer{}, errors.Join(fmt.Errorf("create checkout session: %w", callErr), err)
 		}

@@ -27,6 +27,10 @@ var (
 	// ErrUnavailable: the provider timed out, could not be reached, or answered
 	// 429 or 5xx. Checkout answers 503; the sweeper tries again on its next run.
 	ErrUnavailable = errors.New("payment: provider unavailable")
+	// ErrSessionInProgress: a concurrent create with the same idempotency key
+	// is currently running at the provider (HTTP 409). Callers must not expire
+	// the pending order while the first request may still succeed.
+	ErrSessionInProgress = errors.New("payment: session creation in progress")
 	// ErrNotFound: the provider has no such session.
 	ErrNotFound = errors.New("payment: session not found")
 	// ErrInvalidSignature: a webhook that is unsigned, badly signed or too old.

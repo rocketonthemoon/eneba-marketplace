@@ -1,7 +1,9 @@
 package httpserver
 
 import (
+	"maps"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -11,9 +13,13 @@ import (
 // Limits from specification/api-conventions.md §5.
 const (
 	defaultPerMinute      = 60
+	orderDetailPerMinute  = 240
 	autocompletePerMinute = 300
 	autocompletePath      = "/api/products/autocomplete"
+	ordersPrefix          = "/api/orders/"
 	sweepEvery            = time.Minute
+	// MaxLimiterKeys bounds the in-memory table against a burst of distinct keys.
+	MaxLimiterKeys = 65536
 )
 
 // Limiter is an in-process token bucket per key: perMinute requests in a
@@ -27,6 +33,7 @@ type Limiter struct {
 	now       func() time.Time
 	mu        sync.Mutex
 	tat       map[string]time.Time // per key: when its bucket is full again
+	peakKeys  int
 	lastSweep time.Time
 }
 
@@ -39,7 +46,7 @@ func NewLimiter(perMinute int, now func() time.Time) *Limiter {
 	if now == nil {
 		now = time.Now
 	}
-	interval := time.Minute / time.Duration(perMinute)
+	interval := max(time.Minute/time.Duration(perMinute), time.Nanosecond)
 	return &Limiter{
 		interval:  interval,
 		burst:     time.Duration(perMinute-1) * interval,
@@ -55,9 +62,15 @@ func (l *Limiter) Allow(key string) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
-	l.sweep(now)
+	l.sweep(now, false)
 
-	tat := l.tat[key]
+	tat, known := l.tat[key]
+	if !known && len(l.tat) >= MaxLimiterKeys {
+		l.sweep(now, true)
+		if len(l.tat) >= MaxLimiterKeys {
+			return false, time.Second
+		}
+	}
 	if tat.Before(now) {
 		tat = now
 	}
@@ -65,13 +78,16 @@ func (l *Limiter) Allow(key string) (bool, time.Duration) {
 		return false, ahead - l.burst
 	}
 	l.tat[key] = tat.Add(l.interval)
+	if len(l.tat) > l.peakKeys {
+		l.peakKeys = len(l.tat)
+	}
 	return true, 0
 }
 
-// sweep forgets keys whose bucket is full again: they hold no state worth
-// keeping, so memory is bounded by the clients active in the last minute.
-func (l *Limiter) sweep(now time.Time) {
-	if now.Sub(l.lastSweep) < sweepEvery {
+// sweep forgets keys whose bucket is full again and compacts the map after
+// large traffic bursts so freed hash buckets are returned to the allocator.
+func (l *Limiter) sweep(now time.Time, force bool) {
+	if !force && now.Sub(l.lastSweep) < sweepEvery {
 		return
 	}
 	l.lastSweep = now
@@ -79,6 +95,12 @@ func (l *Limiter) sweep(now time.Time) {
 		if !tat.After(now) {
 			delete(l.tat, k)
 		}
+	}
+	if l.peakKeys > 1024 && len(l.tat) <= l.peakKeys/4 {
+		compacted := make(map[string]time.Time, len(l.tat))
+		maps.Copy(compacted, l.tat)
+		l.tat = compacted
+		l.peakKeys = len(l.tat)
 	}
 }
 
@@ -102,6 +124,7 @@ func writeRateLimited(w http.ResponseWriter, r *http.Request, retry time.Duratio
 // checks are outside /api and never limited.
 func withIPRateLimit(next http.Handler, perMinute, hops int, now func() time.Time) http.Handler {
 	general := NewLimiter(perMinute, now)
+	orderDetail := NewLimiter(max(perMinute, orderDetailPerMinute), now)
 	autocomplete := NewLimiter(autocompletePerMinute, now)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
@@ -110,15 +133,39 @@ func withIPRateLimit(next http.Handler, perMinute, hops int, now func() time.Tim
 			return
 		}
 		l := general
-		if path == autocompletePath {
+		switch {
+		case path == autocompletePath:
 			l = autocomplete // fires as the buyer types
+		case isOrderDetailRequest(r.Method, path):
+			l = orderDetail // confirmation polls at 30/min; PerUser governs at 120/min
 		}
-		if ok, retry := l.Allow(ClientIP(r, hops)); !ok {
+		if ok, retry := l.Allow(rateLimitKey(ClientIP(r, hops))); !ok {
 			writeRateLimited(w, r, retry)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func isOrderDetailRequest(method, path string) bool {
+	if method != http.MethodGet && method != http.MethodHead {
+		return false
+	}
+	rest, ok := strings.CutPrefix(path, ordersPrefix)
+	return ok && rest != "" && !strings.Contains(rest, "/")
+}
+
+// rateLimitKey collapses IPv6 addresses to their /64 prefix so a single IPv6
+// subscriber allocation shares one rate-limit bucket instead of exhausting memory.
+func rateLimitKey(ip string) string {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	if addr.Is6() && !addr.Is4In6() {
+		return netip.PrefixFrom(addr, 64).Masked().String()
+	}
+	return addr.String()
 }
 
 // PerUser limits a route per signed-in user, for the routes that are

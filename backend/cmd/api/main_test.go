@@ -297,7 +297,7 @@ func assertPublicAndRateLimitedRoutes(t *testing.T, base string) {
 	} {
 		assertGetStatus(t, base+path, want)
 	}
-	// RATE_LIMIT_PER_MINUTE reaches the server: the twelfth /api call is refused.
+	// RATE_LIMIT_PER_MINUTE reaches the server: the eleventh /api call is refused.
 	assertGetStatus(t, base+"/api/diag/forwarded", http.StatusTooManyRequests)
 }
 
@@ -311,7 +311,7 @@ func TestRun_ServesHealthAndShutsDown(t *testing.T) {
 	var out bytes.Buffer
 	done := make(chan error, 1)
 	env := serveEnv(dsn, port)
-	env["RATE_LIMIT_PER_MINUTE"] = "11" // used up by /me, /wishlist, /account, two order calls, the mock page, checkout, two catalog and two diag calls (autocomplete has its own bucket)
+	env["RATE_LIMIT_PER_MINUTE"] = "10" // used up by /me, /wishlist, /account, /orders list, the mock page, checkout, two catalog and two diag calls (autocomplete and GET /api/orders/{id} use separate buckets)
 	go func() { done <- run(ctx, []string{"-dir", repoMigrations}, getenvOf(env), &out) }()
 
 	base := "http://127.0.0.1:" + port

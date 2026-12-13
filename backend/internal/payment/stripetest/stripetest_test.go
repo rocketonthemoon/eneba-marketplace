@@ -109,13 +109,15 @@ func TestStripeErrorMapping(t *testing.T) {
 	for _, c := range []struct {
 		status      int
 		unavailable bool
+		inProgress  bool
 	}{
-		{http.StatusTooManyRequests, true},
-		{http.StatusInternalServerError, true},
-		{http.StatusBadGateway, true},
-		{http.StatusServiceUnavailable, true},
-		{http.StatusBadRequest, false},
-		{http.StatusUnauthorized, false},
+		{http.StatusTooManyRequests, true, false},
+		{http.StatusConflict, true, true},
+		{http.StatusInternalServerError, true, false},
+		{http.StatusBadGateway, true, false},
+		{http.StatusServiceUnavailable, true, false},
+		{http.StatusBadRequest, false, false},
+		{http.StatusUnauthorized, false, false},
 	} {
 		p, fake := newTestStripe(t, payment.CallTimeout)
 		fake.FailWith(c.status)
@@ -125,6 +127,9 @@ func TestStripeErrorMapping(t *testing.T) {
 		}
 		if errors.Is(err, payment.ErrUnavailable) != c.unavailable {
 			t.Errorf("%d: errors.Is(err, payment.ErrUnavailable) = %v, want %v (err %v)", c.status, !c.unavailable, c.unavailable, err)
+		}
+		if errors.Is(err, payment.ErrSessionInProgress) != c.inProgress {
+			t.Errorf("%d: errors.Is(err, payment.ErrSessionInProgress) = %v, want %v (err %v)", c.status, !c.inProgress, c.inProgress, err)
 		}
 	}
 }

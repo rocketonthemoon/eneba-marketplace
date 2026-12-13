@@ -120,6 +120,7 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		w.Header().Set("Cache-Control", "public, max-age=30")
 		httpserver.WriteJSON(w, http.StatusOK, resp)
 		return nil
 	})
@@ -197,6 +198,7 @@ func (s *Service) toSummaries(rows []row) []Summary {
 func (s *Service) autocomplete(w http.ResponseWriter, r *http.Request) {
 	q := cleanQuery(r.URL.Query().Get("q"))
 	if len([]rune(q)) < 2 {
+		w.Header().Set("Cache-Control", "public, max-age=30")
 		httpserver.WriteJSON(w, http.StatusOK, map[string]any{"suggestions": []suggestion{}})
 		return
 	}
@@ -218,6 +220,7 @@ func (s *Service) autocomplete(w http.ResponseWriter, r *http.Request) {
 		if out == nil {
 			out = []suggestion{}
 		}
+		w.Header().Set("Cache-Control", "public, max-age=30")
 		httpserver.WriteJSON(w, http.StatusOK, map[string]any{"suggestions": out})
 		return nil
 	})
@@ -234,6 +237,7 @@ func (s *Service) detail(w http.ResponseWriter, r *http.Request) {
 			httpserver.WriteError(w, r, http.StatusNotFound, CodeProductNotFound, nil)
 			return nil
 		}
+		w.Header().Set("Cache-Control", "public, max-age=30")
 		httpserver.WriteJSON(w, http.StatusOK, map[string]any{"product": d})
 		return nil
 	})

@@ -187,6 +187,9 @@ func mapStripeError(op string, err error) error {
 		switch {
 		case se.HTTPStatusCode == http.StatusNotFound:
 			return fmt.Errorf("payment: stripe %s: %w", op, payment.ErrNotFound)
+		case se.HTTPStatusCode == http.StatusConflict:
+			return fmt.Errorf("payment: stripe %s: status %d: %w", op, se.HTTPStatusCode,
+				errors.Join(payment.ErrSessionInProgress, payment.ErrUnavailable))
 		case se.HTTPStatusCode == http.StatusTooManyRequests || se.HTTPStatusCode >= 500:
 			return fmt.Errorf("payment: stripe %s: status %d: %w", op, se.HTTPStatusCode, payment.ErrUnavailable)
 		default:

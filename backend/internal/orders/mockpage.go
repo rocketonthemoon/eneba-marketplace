@@ -13,6 +13,7 @@ import (
 
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/auth"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/payment"
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/httpserver"
 )
 
@@ -88,7 +89,14 @@ func (p *mockPage) order(w http.ResponseWriter, r *http.Request) (string, mockOr
 	user, _ := auth.UserFrom(r.Context())
 	session := r.PathValue("session")
 	var o mockOrder
-	err := p.s.pool.QueryRow(r.Context(), `
+	conn, err := database.Acquire(r.Context(), p.s.pool)
+	if err != nil {
+		p.s.failed(w, r, "mock checkout", err)
+		return "", o, false
+	}
+	defer conn.Release()
+
+	err = conn.QueryRow(r.Context(), `
 		SELECT id, order_number, total_cents FROM orders
 		WHERE provider = 'mock' AND provider_checkout_id = $1 AND user_id = $2`, session, user.ID).
 		Scan(&o.id, &o.number, &o.totalCents)

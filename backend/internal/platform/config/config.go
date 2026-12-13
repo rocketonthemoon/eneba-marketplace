@@ -162,13 +162,18 @@ func (c *checker) port() string {
 }
 
 func (c *checker) rateLimitPerMinute() int {
+	const maxRateLimitPerMinute = 1_000_000
 	v := c.getenv("RATE_LIMIT_PER_MINUTE")
 	if v == "" {
 		return 60
 	}
 	n, err := strconv.Atoi(v)
-	if err != nil || n < 1 {
-		c.problem("RATE_LIMIT_PER_MINUTE", "must be a whole number, 1 or more")
+	if err != nil {
+		c.problem("RATE_LIMIT_PER_MINUTE", "must be a whole number between 1 and %d", maxRateLimitPerMinute)
+		return n
+	}
+	if n < 1 || n > maxRateLimitPerMinute {
+		c.problem("RATE_LIMIT_PER_MINUTE", "must be a whole number between 1 and %d", maxRateLimitPerMinute)
 	}
 	return n
 }
@@ -207,14 +212,30 @@ func (c *checker) checkProduction(cfg *Config, keys keySecrets) {
 		c.problem("PAYMENT_PROVIDER", "mock is not allowed in production")
 	}
 	c.productionBasics(cfg.DatabaseURL, keys)
-	if isRepeatedByte(cfg.OAuthStateSecret) {
-		c.problem("OAUTH_STATE_SECRET", "looks like the example value; generate a real one in production")
+	c.checkProductionExamples(cfg)
+	if u, ok := parseHTTPURL(cfg.FrontendOrigin); ok && u.Scheme != "https" {
+		c.problem("FRONTEND_ORIGIN", "must use https in production")
 	}
 	if u, ok := parseHTTPURL(cfg.OAuthCallbackURL); ok && u.Scheme != "https" {
 		c.problem("OAUTH_CALLBACK_URL", "must use https in production")
 	}
 	if isValidNonHTTPSBaseURL(cfg.R2PublicBaseURL) {
 		c.problem("R2_PUBLIC_BASE_URL", "must use https in production")
+	}
+}
+
+func (c *checker) checkProductionExamples(cfg *Config) {
+	if isRepeatedByte(cfg.OAuthStateSecret) {
+		c.problem("OAUTH_STATE_SECRET", "looks like the example value; generate a real one in production")
+	}
+	if cfg.PaymentWebhookSecret == "dev-only-mock-webhook-secret" {
+		c.problem("PAYMENT_WEBHOOK_SECRET", "looks like the example value; generate a real one in production")
+	}
+	if cfg.GoogleClientID == "dev-client-id" {
+		c.problem("GOOGLE_CLIENT_ID", "looks like the example value; set a real OAuth client in production")
+	}
+	if cfg.GoogleClientSecret == "dev-client-secret" {
+		c.problem("GOOGLE_CLIENT_SECRET", "looks like the example value; set a real OAuth client in production")
 	}
 }
 
@@ -257,12 +278,16 @@ func (c *checker) productionBasics(dsn string, keys keySecrets) {
 	if isRepeatedByte(keys.hash) {
 		c.problem("KEY_HASH_SECRET", "looks like the example value; generate a real one in production")
 	}
+	if isRepeatedByte(keys.previous) {
+		c.problem("KEY_ENCRYPTION_SECRET_PREVIOUS", "looks like the example value; generate a real one in production")
+	}
 }
 
 // isStripeTestKey reports whether key is a Stripe test-mode secret or
 // restricted key; the MVP never takes real payments.
 func isStripeTestKey(key string) bool {
-	return strings.HasPrefix(key, "sk_test_") || strings.HasPrefix(key, "rk_test_")
+	return (strings.HasPrefix(key, "sk_test_") && len(key) > len("sk_test_")) ||
+		(strings.HasPrefix(key, "rk_test_") && len(key) > len("rk_test_"))
 }
 
 func isValidPort(p int, err error) bool {

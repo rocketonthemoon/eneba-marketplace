@@ -96,6 +96,15 @@ func TestLoadSeed_Rejects(t *testing.T) {
 			e["APP_ENV"] = "production"
 			e["DATABASE_URL"] = "postgres://u:p@db.example/eneba?sslmode=require"
 		}, "KEY_ENCRYPTION_SECRET"},
+		{"production with example previous key secret", func(e map[string]string) {
+			withR2(e)
+			e["APP_ENV"] = "production"
+			e["DATABASE_URL"] = "postgres://u:p@db.example/eneba?sslmode=require"
+			e["KEY_ENCRYPTION_SECRET"] = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+			e["KEY_HASH_SECRET"] = "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA="
+			e["KEY_ENCRYPTION_VERSION"] = "2"
+			e["KEY_ENCRYPTION_SECRET_PREVIOUS"] = "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+		}, "KEY_ENCRYPTION_SECRET_PREVIOUS"},
 		{"production without TLS", func(e map[string]string) {
 			withR2(e)
 			e["APP_ENV"] = "production"

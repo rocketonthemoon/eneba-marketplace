@@ -37,18 +37,35 @@ is_seed_var() {
 
 while IFS= read -r line || [[ -n "$line" ]]; do
   line="${line%$'\r'}"
-  [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
-  line="${line#export }"
+  line="${line#"${line%%[![:space:]]*}"}"
+  [[ "$line" =~ ^(#|$) ]] && continue
+  if [[ "$line" =~ ^export[[:space:]]+(.*)$ ]]; then line="${BASH_REMATCH[1]}"; fi
   [[ "$line" == *=* ]] || continue
   key="${line%%=*}"; key="${key//[[:space:]]/}"
   value="${line#*=}"
-  if [[ "$value" =~ ^\"(.*)\"$ || "$value" =~ ^\'(.*)\'$ ]]; then value="${BASH_REMATCH[1]}"; fi
+  value="${value#"${value%%[![:space:]]*}"}"
+  if [[ "$value" =~ ^\"([^\"]*)\"[[:space:]]*(#.*)?$ ]]; then
+    value="${BASH_REMATCH[1]}"
+  elif [[ "$value" =~ ^\'([^\']*)\'[[:space:]]*(#.*)?$ ]]; then
+    value="${BASH_REMATCH[1]}"
+  else
+    value="${value%%[[:space:]]#*}"
+    value="${value%"${value##*[![:space:]]}"}"
+  fi
   is_seed_var "$key" || continue
   [[ -n "${!key:-}" ]] && continue # the shell's value wins
   export "$key=$value"
 done < "$env_file"
 
-db_host="${DATABASE_URL:-}"; db_host="${db_host##*@}"; db_host="${db_host%%\?*}"
+if [[ "${DATABASE_URL:-}" == *@* ]]; then
+  db_host="${DATABASE_URL##*@}"; db_host="${db_host%%\?*}"
+elif [[ "${DATABASE_URL:-}" =~ host=([^[:space:]]+) ]]; then
+  db_host="${BASH_REMATCH[1]}"
+elif [[ -n "${DATABASE_URL:-}" ]]; then
+  db_host="<set>"
+else
+  db_host="<unset>"
+fi
 echo "Seed target"
 echo "  env file : $env_file"
 echo "  APP_ENV  : ${APP_ENV:-<unset>}"

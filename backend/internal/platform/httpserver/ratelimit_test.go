@@ -1,6 +1,7 @@
 package httpserver_test
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -118,6 +119,7 @@ func newLimitedHandler(t *testing.T, perMinute, hops int, clock *fakeClock) http
 	rt := httpserver.NewRouter()
 	ok := func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }
 	rt.HandleFunc("GET /api/things", ok)
+	rt.HandleFunc("GET /api/orders/{id}", ok)
 	rt.HandleFunc("GET /api/products/autocomplete", ok)
 	rt.HandleFunc("POST /api/webhooks/payment", ok)
 	rt.HandleFunc("GET /healthz", ok)
@@ -242,5 +244,56 @@ func TestPerUser(t *testing.T) {
 	}
 	if w := call(""); w.Code != http.StatusOK {
 		t.Errorf("no user = %d, want passed through (auth answers 401 itself)", w.Code)
+	}
+}
+
+func TestLimiter_NeverTruncatesInterval(t *testing.T) {
+	t.Parallel()
+	l := httpserver.NewLimiter(70_000_000_000, newClock().Now)
+	for range 2 {
+		if ok, _ := l.Allow("same"); !ok {
+			t.Fatal("should allow huge burst within limit")
+		}
+	}
+}
+
+func TestLimiter_CapsUniqueKeys(t *testing.T) {
+	t.Parallel()
+	capped := httpserver.NewLimiter(60, newClock().Now)
+	for i := range httpserver.MaxLimiterKeys + 50 {
+		ok, _ := capped.Allow(fmt.Sprintf("198.51.100.%d", i))
+		if i == httpserver.MaxLimiterKeys+49 && ok {
+			t.Fatal("expected excess excess key to be rejected when limiter map is saturated")
+		}
+	}
+	if capped.Len() > httpserver.MaxLimiterKeys {
+		t.Errorf("Len() = %d, exceeds MaxLimiterKeys %d", capped.Len(), httpserver.MaxLimiterKeys)
+	}
+}
+
+func TestRateLimit_IPv6SharesSlash64Bucket(t *testing.T) {
+	t.Parallel()
+	h := newLimitedHandler(t, 2, 1, newClock())
+	if w := get(h, "/api/things", "2001:db8:1:2::1"); w.Code != http.StatusOK {
+		t.Fatalf("first = %d", w.Code)
+	}
+	if w := get(h, "/api/things", "2001:db8:1:2::2"); w.Code != http.StatusOK {
+		t.Fatalf("second = %d", w.Code)
+	}
+	if w := get(h, "/api/things", "2001:db8:1:2::99"); w.Code != http.StatusTooManyRequests {
+		t.Errorf("third in same /64 = %d, want 429", w.Code)
+	}
+	if w := get(h, "/api/things", "2001:db8:1:3::1"); w.Code != http.StatusOK {
+		t.Errorf("different /64 = %d, want 200", w.Code)
+	}
+}
+
+func TestRateLimit_OrderDetailAllowsPollingAbove60IP(t *testing.T) {
+	t.Parallel()
+	h := newLimitedHandler(t, 60, 0, newClock())
+	for i := range 120 {
+		if w := get(h, "/api/orders/00000000-0000-0000-0000-000000000001", ""); w.Code != http.StatusOK {
+			t.Fatalf("order poll %d = %d, want 200", i+1, w.Code)
+		}
 	}
 }

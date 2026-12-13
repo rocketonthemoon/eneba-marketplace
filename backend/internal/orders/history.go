@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/auth"
+	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/httpserver"
 )
 
@@ -117,7 +118,14 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request) {
 	if q.after != nil {
 		afterTime, afterID = &q.after.CreatedAt, &q.after.ID
 	}
-	rows, err := s.pool.Query(r.Context(), `
+	conn, err := database.Acquire(r.Context(), s.pool)
+	if err != nil {
+		s.failed(w, r, "list orders", err)
+		return
+	}
+	defer conn.Release()
+
+	rows, err := conn.Query(r.Context(), `
 		SELECT o.id, o.order_number, o.status, o.total_cents,
 		       (SELECT coalesce(sum(i.quantity), 0) FROM order_items i WHERE i.order_id = o.id),
 		       o.created_at
@@ -193,8 +201,15 @@ func (s *Service) show(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, r, http.StatusNotFound, CodeOrderNotFound, nil)
 		return
 	}
+	conn, err := database.Acquire(r.Context(), s.pool)
+	if err != nil {
+		s.failed(w, r, "show order", err)
+		return
+	}
+	defer conn.Release()
+
 	var o orderDetail
-	err = s.pool.QueryRow(r.Context(), `
+	err = conn.QueryRow(r.Context(), `
 		SELECT id, order_number, status, total_cents, currency, created_at, completed_at
 		FROM orders WHERE id = $1 AND user_id = $2`, id, user.ID).
 		Scan(&o.ID, &o.OrderNumber, &o.Status, &o.TotalCents, &o.Currency, &o.CreatedAt, &o.CompletedAt)
@@ -212,7 +227,7 @@ func (s *Service) show(w http.ResponseWriter, r *http.Request) {
 		o.CompletedAt = &t
 	}
 
-	rows, err := s.pool.Query(r.Context(), `
+	rows, err := conn.Query(r.Context(), `
 		SELECT i.id, p.id, p.slug, p.title, p.platform, p.cover_key, i.quantity, i.unit_price_cents,
 		       EXISTS (SELECT 1 FROM digital_keys k WHERE k.order_item_id = i.id AND k.revealed_at IS NOT NULL)
 		FROM order_items i JOIN products p ON p.id = i.product_id

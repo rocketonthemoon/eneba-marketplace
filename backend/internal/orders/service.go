@@ -4,8 +4,10 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/auth"
@@ -65,6 +67,12 @@ type Config struct {
 	Now func() time.Time
 }
 
+type inFlightCall struct {
+	done chan struct{}
+	ans  answer
+	err  error
+}
+
 // Service serves the order endpoints.
 type Service struct {
 	pool     *pgxpool.Pool
@@ -76,6 +84,8 @@ type Service struct {
 	logger   *slog.Logger
 	// Per-user limits (api-conventions.md §5).
 	checkoutLimit, orderLimit, revealLimit *httpserver.Limiter
+	sessionMu                              sync.Mutex
+	inFlight                               map[uuid.UUID]*inFlightCall
 }
 
 // New returns the service. Provider, Vault and CoverURL are required.
@@ -103,6 +113,7 @@ func New(pool *pgxpool.Pool, cfg Config) (*Service, error) {
 		checkoutLimit: httpserver.NewLimiter(CheckoutPerMinute, cfg.Now),
 		orderLimit:    httpserver.NewLimiter(OrderPerMinute, cfg.Now),
 		revealLimit:   httpserver.NewLimiter(RevealPerMinute, cfg.Now),
+		inFlight:      make(map[uuid.UUID]*inFlightCall),
 	}, nil
 }
 
