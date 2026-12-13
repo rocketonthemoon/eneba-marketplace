@@ -84,11 +84,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const add = useCallback(
-    (product: ProductSummary) => {
+    (product: ProductSummary): boolean => {
       const { lines: next, outcome } = addLine(linesRef.current, product);
       if (outcome.kind === 'added') commit(next);
       const message = addMessage(outcome, product.title);
       showToast(t(message.key, message.params));
+      return outcome.kind === 'added' || outcome.kind === 'capped';
     },
     [commit, showToast, t],
   );

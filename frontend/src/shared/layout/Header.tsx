@@ -1,6 +1,8 @@
 import { useRef } from 'react';
 import type React from 'react';
+import { useLocation } from 'react-router-dom';
 import { Link, useNavigate } from '@/shared/i18n/router';
+import { loginHref } from '@/shared/i18n/routing';
 import { useCart, type CartLine } from '../cart/cart';
 import { formatCents } from '../money/money';
 import { useI18n } from '../i18n/i18n';
@@ -157,7 +159,7 @@ function buildDesktopAvatarRows(totalWallet: number, t: TranslateFn): AvatarMenu
     { id: 'settings', label: t('header.menu.settings'), path: '/settings', icon: <SettingsCogIcon size={18} /> },
     { id: 'balance', label: t('header.menu.balance'), path: '/wallet', icon: <WalletIcon size={18} />, badge: `€${totalWallet.toFixed(2)}` },
     { id: 'enebium', label: t('header.menu.enebium'), path: '/enebium', icon: <GemIcon size={18} /> },
-    { id: 'cashback', label: t('header.menu.cashback'), path: '/wallet', icon: <CashbackPlusIcon size={18} /> },
+    { id: 'cashback', label: t('header.menu.cashback'), path: '/wallet?tab=cashback', icon: <CashbackPlusIcon size={18} /> },
     { id: 'orders', label: t('header.menu.orders'), path: '/orders', icon: <CartIcon size={18} /> },
     { id: 'keys', label: t('header.menu.keys'), path: '/keys', icon: <GamepadIcon size={18} /> },
   ];
@@ -260,6 +262,7 @@ function DesktopAvatarPopover({ me, totalWallet, triggerRef, onClose, onSelectPa
 interface DesktopAccountControlProps {
   authStatus: 'loading' | 'signedOut' | 'signedIn';
   me: SessionUser | null;
+  loginTo: string;
   avatarMenuOpen: boolean;
   totalWallet: number;
   onToggleMenu: () => void;
@@ -272,6 +275,7 @@ interface DesktopAccountControlProps {
 function DesktopAccountControl({
   authStatus,
   me,
+  loginTo,
   avatarMenuOpen,
   totalWallet,
   onToggleMenu,
@@ -288,7 +292,7 @@ function DesktopAccountControl({
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--fs-13)', fontWeight: 800 }}>
         <UserIcon size={18} />
-        <Link to="/login" style={{ color: 'var(--color-text)', textDecoration: 'none' }}>{t('header.login')}</Link>
+        <Link to={loginTo} style={{ color: 'var(--color-text)', textDecoration: 'none' }}>{t('header.login')}</Link>
       </div>
     );
   }
@@ -350,7 +354,7 @@ function DesktopLocaleButton({ lang, onOpen, t }: { lang: Lang; onOpen: () => vo
         padding: '6px 4px',
       }}
     >
-      <img src="/assets/0d979506.svg" alt="LT" style={{ width: 18, height: 14, borderRadius: 999, objectFit: 'cover' }} />
+      <img src="/assets/0d979506.svg" alt="" aria-hidden="true" style={{ width: 18, height: 14, borderRadius: 999, objectFit: 'cover' }} />
       <span>{t('header.localeShort', { language: t(lang === 'lt' ? 'language.lt' : 'language.en') })}</span>
     </button>
   );
@@ -611,6 +615,8 @@ function DesktopCartControl({
 
 export function StoreHeader() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const loginTo = loginHref(location.pathname + location.search + location.hash);
   const {
     topupBalance,
     bonusBalance,
@@ -674,6 +680,7 @@ export function StoreHeader() {
             <DesktopAccountControl
               authStatus={auth.status}
               me={me}
+              loginTo={loginTo}
               avatarMenuOpen={avatarMenuOpen}
               totalWallet={totalWallet}
               onToggleMenu={() => {
@@ -699,7 +706,7 @@ export function StoreHeader() {
         me={me}
         cartCount={cartCount}
         onOpenCategories={() => setCategoriesDrawerOpen(true)}
-        onAccountClick={() => (me ? setAvatarMenuOpen(true) : navigate('/login'))}
+        onAccountClick={() => (me ? setAvatarMenuOpen(true) : navigate(loginTo))}
         t={t}
       />
 

@@ -32,7 +32,7 @@ export function LoginPage() {
           onClick={() => setLocaleModalOpen(true)}
           style={{ background: 'transparent', border: 'none', color: 'var(--color-text-secondary)', fontSize: 13, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6, minHeight: 36 }}
         >
-          <img src="/assets/0d979506.svg" alt="LT" style={{ width: 16, height: 12, borderRadius: 2 }} />
+          <img src="/assets/0d979506.svg" alt="" aria-hidden="true" style={{ width: 16, height: 12, borderRadius: 2 }} />
           <span>{t('footer.locale', { language: t(lang === 'lt' ? 'language.lt' : 'language.en') })}</span>
         </button>
       </header>

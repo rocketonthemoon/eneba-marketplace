@@ -8,6 +8,7 @@ import { CartPage } from '@/features/cart';
 // The wishlist is in the main bundle already: every product card shows its heart.
 import { WishlistPage } from '@/features/wishlist';
 import { PageSkeleton } from '@/shared/ui/PageSkeleton';
+import { NotFoundPage } from './NotFoundPage';
 
 // One chunk per feature, loaded the first time one of its pages is opened.
 const catalog = () => import('@/features/catalog');
@@ -55,7 +56,7 @@ export function AppRoutes() {
             <Route path="account" element={<AccountOverviewPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
-          <Route path="*" element={<HomePage />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Route>
         <Route path="*" element={<AddLang />} />
       </Routes>

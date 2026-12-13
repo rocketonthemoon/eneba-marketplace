@@ -6,6 +6,43 @@ import type { Reveal } from './types';
 /** How long the Copy button says "Copied!" (US-5.3). */
 const COPIED_MS = 2000;
 
+function selectCodeText(el: HTMLElement | null): void {
+  if (!el) return;
+  const selection = window.getSelection();
+  if (!selection) return;
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+function KeyCodeRow({ code }: { code: string }) {
+  const codeRef = useRef<HTMLSpanElement>(null);
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 10,
+        flexWrap: 'wrap',
+        border: '1px dashed var(--color-portal-border)',
+        backgroundColor: '#F9FAFB',
+        padding: '10px 14px',
+      }}
+    >
+      <span
+        ref={codeRef}
+        data-testid="key-code"
+        style={{ fontFamily: 'var(--font-mono, ui-monospace, monospace)', fontSize: 15, fontWeight: 800, letterSpacing: 0.5, color: 'var(--color-portal-text)', wordBreak: 'break-all' }}
+      >
+        {groupCode(code)}
+      </span>
+      <CopyButton code={code} onCopyFailed={() => selectCodeText(codeRef.current)} />
+    </div>
+  );
+}
+
 /**
  * The codes of one order line, with a Copy button each and the activation
  * steps alongside (US-5.2, US-5.3, edge case 6.5). The codes live only in
@@ -16,27 +53,7 @@ export function RevealedKeys({ reveal }: { reveal: Reveal }) {
   return (
     <div data-testid="revealed-keys" style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
       {reveal.codes.map((code, i) => (
-        <div
-          key={i}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            flexWrap: 'wrap',
-            border: '1px dashed var(--color-portal-border)',
-            backgroundColor: '#F9FAFB',
-            padding: '10px 14px',
-          }}
-        >
-          <span
-            data-testid="key-code"
-            style={{ fontFamily: 'var(--font-mono, ui-monospace, monospace)', fontSize: 15, fontWeight: 800, letterSpacing: 0.5, color: 'var(--color-portal-text)', wordBreak: 'break-all' }}
-          >
-            {groupCode(code)}
-          </span>
-          <CopyButton code={code} />
-        </div>
+        <KeyCodeRow key={i} code={code} />
       ))}
       {reveal.activationSteps.length > 0 && (
         <div>
@@ -53,7 +70,7 @@ export function RevealedKeys({ reveal }: { reveal: Reveal }) {
 }
 
 /** Copies the raw code; says "Copied!" for 2 s (US-5.3). */
-function CopyButton({ code }: { code: string }) {
+function CopyButton({ code, onCopyFailed }: { code: string; onCopyFailed: () => void }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const { t } = useI18n();
   const timer = useRef<number | undefined>(undefined);
@@ -64,7 +81,8 @@ function CopyButton({ code }: { code: string }) {
     try {
       await navigator.clipboard.writeText(code);
     } catch {
-      next = 'failed'; // no clipboard access: the code is still on screen to select
+      next = 'failed'; // no clipboard access: select on screen so Ctrl+C works at once
+      onCopyFailed();
     }
     setState(next);
     window.clearTimeout(timer.current);

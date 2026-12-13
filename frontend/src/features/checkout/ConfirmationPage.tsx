@@ -31,6 +31,7 @@ export function ConfirmationPage() {
   const cancelled = search.get('cancelled') === '1';
   const { clear } = useCartEditor();
   const [view, setView] = useState<View>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
   const cleared = useRef(false);
   const { t } = useI18n();
 
@@ -65,7 +66,7 @@ export function ConfirmationPage() {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [id, cancelled, clear]);
+  }, [id, cancelled, clear, attempt]);
 
   // Every view has a title and a text in the dictionaries: confirm.<view>.title / .text.
   const title = t(`confirm.${view.kind}.title` as const);
@@ -85,17 +86,31 @@ export function ConfirmationPage() {
           <span style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>{text}</span>
         </div>
 
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-          {view.kind === 'success' && (
-            <Link to="/keys" className="eneba-btn-primary" style={{ width: 220, height: 44 }}>{t('confirm.viewKeys')}</Link>
-          )}
-          {(view.kind === 'cancelled' || view.kind === 'expired') && (
-            <Link to="/cart" className="eneba-btn-primary" style={{ width: 220, height: 44 }}>{t('confirm.backToCart')}</Link>
-          )}
-          {/* Always there, so a buyer whose network dropped can find the order (edge case 5.8). */}
-          <Link to="/orders" className="eneba-btn-outline" style={{ width: 220, height: 44 }}>{t('confirm.checkOrders')}</Link>
-        </div>
+        <ConfirmationActions viewKind={view.kind} onRetry={() => { setView({ kind: 'loading' }); setAttempt((n) => n + 1); }} />
       </div>
     </CheckoutLayout>
+  );
+}
+
+function ConfirmationActions({ viewKind, onRetry }: { viewKind: View['kind']; onRetry: () => void }) {
+  const { t } = useI18n();
+  const retryable = viewKind === 'stillProcessing' || viewKind === 'unreachable';
+  const backCart = viewKind === 'cancelled' || viewKind === 'expired';
+  return (
+    <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+      {viewKind === 'success' && (
+        <Link to="/keys" className="eneba-btn-primary" style={{ width: 220, height: 44 }}>{t('confirm.viewKeys')}</Link>
+      )}
+      {backCart && (
+        <Link to="/cart" className="eneba-btn-primary" style={{ width: 220, height: 44 }}>{t('confirm.backToCart')}</Link>
+      )}
+      {retryable && (
+        <button type="button" className="eneba-btn-primary" style={{ width: 220, height: 44 }} onClick={onRetry}>
+          {t('common.tryAgain')}
+        </button>
+      )}
+      {/* Always there, so a buyer whose network dropped can find the order (edge case 5.8). */}
+      <Link to="/orders" className="eneba-btn-outline" style={{ width: 220, height: 44 }}>{t('confirm.checkOrders')}</Link>
+    </div>
   );
 }

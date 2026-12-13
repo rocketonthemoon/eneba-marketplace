@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from '@/shared/i18n/router';
 import type { CartLine } from '@/shared/cart/cart';
 import { useI18n } from '@/shared/i18n/i18n';
+import { pluralForm } from '@/shared/i18n/translate';
 import { CheckoutLayout } from '@/shared/layout/CheckoutLayout';
 import { formatCents } from '@/shared/money/money';
 import { useCartEditor } from './CartProvider';
@@ -44,9 +45,10 @@ export function CartPage() {
   const { lines, count, setQuantity, remove } = useCartEditor();
   const [reload, setReload] = useState(0);
   const latest = useLatest(reload);
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const statuses = statusesOf(lines, latest);
   const blocked = !statuses || [...statuses.values()].some((s) => s.kind !== 'ok');
+  const keysLabel = t(`cart.keysCount.${pluralForm(lang, count)}` as const, { count });
 
   return (
     <CheckoutLayout step={1}>
@@ -62,6 +64,12 @@ export function CartPage() {
         ) : (
           <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
             <div style={{ flex: 1, minWidth: 'min(300px, 100%)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {latest.status === 'loading' && (
+                <div className="eneba-panel" role="status" aria-live="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: '12px 16px' }}>
+                  <div className="eneba-spinner eneba-spinner--sm" aria-hidden="true" />
+                  <span style={{ fontSize: 13 }}>{t('cart.checking')}</span>
+                </div>
+              )}
               {latest.status === 'error' && (
                 <div className="eneba-panel" role="alert" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                   <span style={{ fontSize: 13 }}>{t('cart.checkFailed')}</span>
@@ -86,11 +94,11 @@ export function CartPage() {
                     <div style={{ flex: 1, minWidth: 180, display: 'flex', flexDirection: 'column', gap: 6 }}>
                       <Link to={`/product/${line.slug}`} style={{ fontSize: 14, fontWeight: 800, lineHeight: '20px', color: '#fff', textDecoration: 'none' }}>{line.title}</Link>
                       <span style={{ fontSize: 12, color: 'var(--color-teal)', fontWeight: 800 }}>{line.region} · {line.platform}</span>
-                      <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{formatCents(line.unitPriceCents)} each</span>
+                      <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{t('cart.each', { price: formatCents(line.unitPriceCents) })}</span>
                       <StatusBadge status={status} />
                       {fewLeft && (
                         <span role="status" style={{ fontSize: 12, fontWeight: 800, color: 'var(--color-yellow)' }}>
-                          Only {available} left
+                          {t('cart.onlyLeftInline', { count: available })}
                         </span>
                       )}
                     </div>
@@ -111,7 +119,7 @@ export function CartPage() {
             <aside className="eneba-sidebar-col" style={{ width: 350, flexShrink: 0, backgroundColor: 'var(--color-bg-tile)', padding: 22, boxShadow: 'var(--shadow-tile)', display: 'flex', flexDirection: 'column', gap: 14 }}>
               <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>{t('cart.summary')}</h2>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                <span>{count} {count === 1 ? 'key' : 'keys'}</span><span>{formatCents(totalCents(lines))}</span>
+                <span>{keysLabel}</span><span>{formatCents(totalCents(lines))}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: '1px solid var(--color-border-subtle)', paddingTop: 12 }}>
                 <span style={{ fontSize: 15, fontWeight: 800 }}>{t('cart.total')}</span>

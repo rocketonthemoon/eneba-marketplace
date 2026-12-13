@@ -4,11 +4,17 @@ import { PageSkeleton } from '../ui/PageSkeleton';
 import { useI18n } from './i18n';
 import { withLang } from './routing';
 import { isLang } from './translate';
+import { useRouteTitle } from './useRouteTitle';
 
 /** The parent route of every page, `/:lang`: a first segment that isn't a language gets one put in front. */
 export function LangGate() {
   const { lang } = useParams();
-  return isLang(lang) ? <Outlet /> : <AddLang />;
+  return isLang(lang) ? <LocalizedOutlet /> : <AddLang />;
+}
+
+function LocalizedOutlet() {
+  useRouteTitle();
+  return <Outlet />;
 }
 
 /**

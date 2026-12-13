@@ -18,7 +18,7 @@ export function WishlistHeart({ productId, title, layout }: { productId: string;
   const [prompt, setPrompt] = useState(false);
   const { t } = useI18n();
   const saved = ids.has(productId);
-  const label = saved ? `Remove ${title} from wishlist` : `Save ${title} to wishlist`;
+  const label = t(saved ? 'wishlist.removeLabel' : 'wishlist.saveLabel', { title });
 
   const onClick = (e: React.MouseEvent) => {
     e.stopPropagation();

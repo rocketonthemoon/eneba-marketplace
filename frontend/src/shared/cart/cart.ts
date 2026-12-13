@@ -25,8 +25,8 @@ export interface Cart {
   lines: readonly CartLine[];
   /** Keys in the cart: the sum of quantities, for the header badge. */
   count: number;
-  /** Adds one of the product, capped by stock and the cart limits (US-4.1). */
-  add: (product: ProductSummary) => void;
+  /** Adds one of the product, capped by stock and cart limits (US-4.1); returns true when the product is in the cart. */
+  add: (product: ProductSummary) => boolean;
   remove: (productId: string) => void;
 }
 
