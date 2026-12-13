@@ -48,7 +48,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   export "$key=$value"
 done < "$env_file"
 
-db_host="${DATABASE_URL:-}"; db_host="${db_host#*@}"; db_host="${db_host%%\?*}"
+db_host="${DATABASE_URL:-}"; db_host="${db_host##*@}"; db_host="${db_host%%\?*}"
 echo "Seed target"
 echo "  env file : $env_file"
 echo "  APP_ENV  : ${APP_ENV:-<unset>}"
