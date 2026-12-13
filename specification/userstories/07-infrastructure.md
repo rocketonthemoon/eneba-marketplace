@@ -52,10 +52,10 @@ Stories covering developer experience, CI, and deployment reliability.
 
 - [ ] `go run ./cmd/seed` populates the database with:
   - Sample products (games, DLCs, gift cards, e-gifts) across multiple platforms. The games and DLCs are real titles with their real publisher, developer, release date and genres; descriptions are written for this project and prices are test prices.
-  - Covers are generated gradients, so the repository ships no third-party artwork. Real cover art can be added locally later.
+  - Games and DLCs use portrait store art committed in `backend/cmd/seed/covers/` and embedded in the seed (from Steam, or eneba.com for titles not on Steam). The art belongs to its publishers and is for this demo only. Gift cards and e-gifts get generated gradient covers.
   - Cover images uploaded to Cloudflare R2 (required in production; a dev or test seed without the `R2_*` variables skips them, [operations.md §1](../operations.md)).
   - AES-256-GCM encrypted test keys (multiple per product, various statuses).
-- [ ] The seeder is idempotent — running it twice doesn't create duplicates.
+- [ ] The seeder is idempotent — running it twice doesn't create duplicates. A re-run only brings the cover and description of products seeded by an older version up to date.
 - [ ] The seeder reads secrets from environment variables (never hardcoded).
 
 ---
