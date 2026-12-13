@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #48 — Add Stripe test card numbers to user guide PDF</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #48 — Add Stripe test card numbers to user guide PDF</h1>
+  <p class="meta">2026-12-13 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/48">GitHub PR #48</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-48.md"><code>pr-plans/pr-48.md</code></a> · <span class="pill">docs</span></p>
+
+  <h2>Why</h2>
+  <p>Because the live deployment processes checkout in Stripe Test Mode, buyers and reviewers need explicit guidance not to enter real bank cards and a quick reference for Stripe's official test card numbers.</p>
+
+  <h2>What changed</h2>
+  <ul>
+    <li><strong>Updated <code>docs/Eneba-Marketplace-User-Guide.pdf</code>:</strong> Added Section 5.4 detailing Stripe Test Mode input rules (any future expiration date, any 3-digit CVC, sample postal code) and test card numbers for Visa success (<code>4242 4242 4242 4242</code>), Mastercard success (<code>5555 5555 5555 4444</code>), 3D Secure verification (<code>4000 0000 0000 3220</code>), generic decline (<code>4000 0000 0000 0002</code>), insufficient funds (<code>4000 0000 0000 9995</code>), and expired card (<code>4000 0000 0000 0069</code>), keeping Section 7 cleanly grouped on page 7.</li>
+  </ul>
+
+  <h2>Checks</h2>
+  <ul>
+    <li>Verified all 8 pages of the regenerated PDF visually with <code>read_file</code>.</li>
+    <li>CodeScene <code>pre_commit_code_health_safeguard</code> passed (<code>quality_gates: "passed"</code>).</li>
+  </ul>
+</main>
+</body>
+</html>
