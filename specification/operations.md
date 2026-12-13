@@ -34,7 +34,6 @@ All secrets and settings come from environment variables — never from code ([G
 | `R2_ACCOUNT_ID` · `R2_ACCESS_KEY_ID` · `R2_SECRET_ACCESS_KEY` · `R2_BUCKET` | Seed | In `production`; optional in `dev` and `test` | Product cover images. Set all four or none. Without them, `dev` and `test` seeds skip the upload and log it; `cover_key` is still stored |
 | `R2_PUBLIC_BASE_URL` | Backend | Yes | Base URL the frontend uses for cover images. The API sends `coverUrl` = this URL + `/` + `cover_key`. An absolute URL with no query, `https` in production |
 | `R2_BACKUP_BUCKET` · `BACKUP_ENCRYPTION_PUBLIC_KEY` | `backup.yml` | When backups exist | A **separate, private** bucket, and the `age` public key the dump is encrypted with (section 4) |
-| `SENTRY_DSN` · `VITE_SENTRY_DSN` | Backend · frontend build | No (empty = off) | Error tracking (section 6) |
 | `PORT` | Backend | No | Default `8080` |
 | `RATE_LIMIT_PER_MINUTE` | Backend | No | Default `60`. Requests per minute per client IP on `/api` routes ([api-conventions.md §5](./api-conventions.md)) |
 | `VITE_API_URL` | Frontend build | No | Default `/api` (same origin via the Render rewrite) |
@@ -82,7 +81,11 @@ The migration step is a small subcommand of the backend binary (`api migrate`) t
 ## 3. Deploys
 
 - `main` is always deployable. Render deploys the frontend (static site) and backend (web service) from it.
-- **Render auto-deploy is off.** Otherwise Render would deploy every push to `main` before CI is green. Until `deploy.yml` exists, deploys are started by hand from the Render dashboard after CI passes; then `deploy.yml` calls the deploy hooks on green `main` and polls `/readyz`, failing loudly if it doesn't turn 200 ([ci.md §4](./ci.md)).
+- **Render auto-deploy is off.** Otherwise Render would deploy every push to `main` before CI is green. Deploys are started by [`deploy.yml`](../.github/workflows/deploy.yml) (or by hand from the dashboard until its secrets exist, [deploy-runbook.md](./deploy-runbook.md)):
+  1. It runs only after the `CI` workflow succeeds for a push to `main`, one deploy at a time.
+  2. A deploy hook deploys the newest commit on `main`, so it first checks that `main` is still the green commit. If not, it skips: the newer commit's own CI run deploys it.
+  3. It calls the API's hook, waits 90 s, then polls `/readyz` for up to 10 minutes and fails loudly if it never returns 200. Then it calls the static site's hook.
+  - **Limit:** Render keeps the old instance serving until the new one is healthy, so a 200 from `/readyz` shows the service is up, not which commit answered. **Upgrade path:** read the deploy's status from Render's API (needs a Render API key as a secret), or have `/healthz` report the commit.
 - Order on each backend deploy (free plan): **build → start → `api` runs the migrate step before it listens (section 2) → `/readyz` returns 200** → traffic switches.
 - **Render's health-check path is `/healthz`**, not `/readyz`. A brief database blip makes `/readyz` return 503, and Render would then restart a healthy instance.
 - **Rollback:** redeploy the previous commit from the dashboard. It works because every migration stays compatible with the previous release (section 2).
@@ -137,9 +140,14 @@ The MVP holds only seed and test data, so nothing real is lost — but the date 
 - Events that need a human carry `"alert": true` (table below).
 - Render keeps logs only briefly on the free tier, which is why the money-relevant facts are also stored in the database (`orders.paid_*`, `webhook_events.payload`).
 
-### Error tracking and alerts
+### Alerts
 
-**Sentry free tier** (Go SDK in the backend, browser SDK in the SPA) receives every `5xx`, every panic and every event logged with `alert: true`, and emails the team. The DSNs are optional, so local runs and tests need no account.
+**The MVP has no error-tracking service** (decision of 2026-12-13: Sentry was dropped because it needs a subscription). Events that need a human are JSON log lines with `"alert": true`, and every `5xx` and panic is logged too. The money-relevant facts are also in the database, so nothing is lost when Render drops old logs.
+
+- **Where to look:** `eneba-api` → **Logs** on Render, searching for `"alert":true`.
+- **How often:** after each deploy, and at least daily while there are test buyers. The `NEEDS_FULFILLMENT` runbook query below finds the stuck orders even if the log line is gone.
+- **Limit:** nobody is told in real time; a stuck order waits until someone looks.
+- **Upgrade path:** before real buyers, send `alert: true` events and `5xx` to an error tracker or alerting service that emails or pages the team (for example Sentry, Grafana Cloud or Better Stack, after comparing their free tiers then). The `alert` field stays the switch.
 
 | Alert | Raised by |
 |:--|:--|
