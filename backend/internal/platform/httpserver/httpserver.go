@@ -19,9 +19,9 @@ const (
 
 // Options configures the middleware chain.
 type Options struct {
-	FrontendOrigin     string // exact origin allowed on non-GET requests
-	TrustedProxyHops   int    // see ClientIP
-	RateLimitPerMinute int    // per client IP on /api routes; 0 means 60
+	FrontendOrigin     string     // exact origin allowed on non-GET requests
+	ProxyTrust         ProxyTrust // see ClientIP
+	RateLimitPerMinute int        // per client IP on /api routes; 0 means 60
 	Logger             *slog.Logger
 	Now                func() time.Time // the rate limiter's clock; nil means time.Now
 }
@@ -42,10 +42,10 @@ func NewHandler(opts Options, rt *Router) http.Handler {
 	if perMinute <= 0 {
 		perMinute = defaultPerMinute
 	}
-	h = withIPRateLimit(h, perMinute, opts.TrustedProxyHops, opts.Now)
+	h = withIPRateLimit(h, perMinute, opts.ProxyTrust, opts.Now)
 	h = withSecurityHeaders(h)
 	h = withRecovery(h, logger)
-	h = withAccessLog(h, logger, opts.TrustedProxyHops)
+	h = withAccessLog(h, logger, opts.ProxyTrust)
 	h = withRequestID(h)
 	return h
 }

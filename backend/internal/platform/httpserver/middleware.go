@@ -77,7 +77,7 @@ func (sw *statusWriter) Unwrap() http.ResponseWriter { return sw.ResponseWriter 
 
 // withAccessLog writes one JSON line per request (operations.md §6). It never
 // logs bodies, cookies or the Authorization header.
-func withAccessLog(next http.Handler, logger *slog.Logger, hops int) http.Handler {
+func withAccessLog(next http.Handler, logger *slog.Logger, trust ProxyTrust) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		info := &logInfo{}
@@ -94,7 +94,7 @@ func withAccessLog(next http.Handler, logger *slog.Logger, hops int) http.Handle
 			slog.String("route", info.route),
 			slog.Int("status", status),
 			slog.Int64("latency_ms", time.Since(start).Milliseconds()),
-			slog.String("client_ip", logSafe(ClientIP(r, hops))),
+			slog.String("client_ip", logSafe(ClientIP(r, trust))),
 		}
 		if cid := clientRequestID(r); cid != "" {
 			attrs = append(attrs, slog.String("client_request_id", cid))

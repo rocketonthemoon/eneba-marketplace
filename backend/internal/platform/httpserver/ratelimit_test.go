@@ -116,6 +116,12 @@ func TestLimiter_SweepsIdleBuckets(t *testing.T) {
 // newLimitedHandler wires the real chain with a small limit and a fake clock.
 func newLimitedHandler(t *testing.T, perMinute, hops int, clock *fakeClock) http.Handler {
 	t.Helper()
+	return newTrustedHandler(t, perMinute, httpserver.ProxyTrust{Hops: hops}, clock)
+}
+
+// newTrustedHandler is newLimitedHandler with a full ProxyTrust.
+func newTrustedHandler(t *testing.T, perMinute int, trust httpserver.ProxyTrust, clock *fakeClock) http.Handler {
+	t.Helper()
 	rt := httpserver.NewRouter()
 	ok := func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }
 	rt.HandleFunc("GET /api/things", ok)
@@ -125,7 +131,7 @@ func newLimitedHandler(t *testing.T, perMinute, hops int, clock *fakeClock) http
 	rt.HandleFunc("GET /healthz", ok)
 	return httpserver.NewHandler(httpserver.Options{
 		FrontendOrigin:     origin,
-		TrustedProxyHops:   hops,
+		ProxyTrust:         trust,
 		RateLimitPerMinute: perMinute,
 		Now:                clock.Now,
 	}, rt)
@@ -178,6 +184,36 @@ func TestRateLimit_ForgedLeftmostEntryKeepsTheBucket(t *testing.T) {
 	w := get(h, "/api/things", "1.2.3.4, 203.0.113.7")
 	if w.Code != http.StatusTooManyRequests {
 		t.Errorf("forged entry = %d, want 429 (same bucket)", w.Code)
+	}
+}
+
+func TestRateLimit_StoreVisitorsThroughTheRelayHaveOwnBuckets(t *testing.T) {
+	t.Parallel()
+	h := newTrustedHandler(t, 1, liveTrust, newClock())
+	via := func(client string) string {
+		return client + ", 162.159.120.167, 162.159.120.167, 74.220.48.2, 172.69.109.180, 10.30.243.106"
+	}
+	if w := get(h, "/api/things", via("88.222.185.23")); w.Code != http.StatusOK {
+		t.Fatalf("first visitor = %d, want 200", w.Code)
+	}
+	if w := get(h, "/api/things", via("88.222.185.23")); w.Code != http.StatusTooManyRequests {
+		t.Errorf("first visitor again = %d, want 429", w.Code)
+	}
+	// Another visitor through the same store site is not affected.
+	if w := get(h, "/api/things", via("198.51.100.9")); w.Code != http.StatusOK {
+		t.Errorf("second visitor = %d, want 200", w.Code)
+	}
+}
+
+func TestRateLimit_DirectCallerCannotForgeThroughTheRelayRule(t *testing.T) {
+	t.Parallel()
+	h := newTrustedHandler(t, 1, liveTrust, newClock())
+	direct := func(forged string) string { return forged + "88.222.185.23, 172.70.246.239, 10.29.95.47" }
+	get(h, "/api/things", direct(""))
+	// Forged entries shaped like a relay chain land left of the real address.
+	w := get(h, "/api/things", direct("203.0.113.9, 162.159.120.167, 162.159.120.167, 74.220.48.2, "))
+	if w.Code != http.StatusTooManyRequests {
+		t.Errorf("forged relay chain = %d, want 429 (same bucket)", w.Code)
 	}
 }
 

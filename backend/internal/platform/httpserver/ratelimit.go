@@ -122,7 +122,7 @@ func writeRateLimited(w http.ResponseWriter, r *http.Request, retry time.Duratio
 // withIPRateLimit limits every /api route per client IP. The payment webhook
 // is exempt (few provider IPs; it has a signature check instead); health
 // checks are outside /api and never limited.
-func withIPRateLimit(next http.Handler, perMinute, hops int, now func() time.Time) http.Handler {
+func withIPRateLimit(next http.Handler, perMinute int, trust ProxyTrust, now func() time.Time) http.Handler {
 	general := NewLimiter(perMinute, now)
 	orderDetail := NewLimiter(max(perMinute, orderDetailPerMinute), now)
 	autocomplete := NewLimiter(autocompletePerMinute, now)
@@ -139,7 +139,7 @@ func withIPRateLimit(next http.Handler, perMinute, hops int, now func() time.Tim
 		case isOrderDetailRequest(r.Method, path):
 			l = orderDetail // confirmation polls at 30/min; PerUser governs at 120/min
 		}
-		if ok, retry := l.Allow(rateLimitKey(ClientIP(r, hops))); !ok {
+		if ok, retry := l.Allow(rateLimitKey(ClientIP(r, trust))); !ok {
 			writeRateLimited(w, r, retry)
 			return
 		}

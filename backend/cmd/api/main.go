@@ -37,7 +37,6 @@ import (
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/config"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/database/migrate"
-	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/diag"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/health"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/platform/httpserver"
 	"github.com/rocketonthemoon/eneba-marketplace/backend/internal/wishlist"
@@ -169,12 +168,12 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		return err
 	}
 	ordersService, err := orders.New(pool, orders.Config{
-		Provider:         provider,
-		Vault:            vault,
-		CoverURL:         catalogService.CoverURL,
-		FrontendOrigin:   cfg.FrontendOrigin,
-		TrustedProxyHops: cfg.TrustedProxyHops,
-		Logger:           logger,
+		Provider:       provider,
+		Vault:          vault,
+		CoverURL:       catalogService.CoverURL,
+		FrontendOrigin: cfg.FrontendOrigin,
+		ProxyTrust:     proxyTrust(cfg),
+		Logger:         logger,
 	})
 	if err != nil {
 		return err
@@ -190,11 +189,10 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	}
 	rt.HandleFunc("GET /healthz", health.Live)
 	rt.Handle("GET /readyz", health.Ready(pool))
-	diag.Register(rt) // temporary: removed after the live Render checks (with PR 19)
 
 	srv := httpserver.NewServer(net.JoinHostPort("", cfg.Port), httpserver.NewHandler(httpserver.Options{
 		FrontendOrigin:     cfg.FrontendOrigin,
-		TrustedProxyHops:   cfg.TrustedProxyHops,
+		ProxyTrust:         proxyTrust(cfg),
 		RateLimitPerMinute: cfg.RateLimitPerMinute,
 		Logger:             logger,
 	}, rt))
@@ -235,4 +233,10 @@ func newPaymentProvider(cfg config.Config) payment.PaymentProvider {
 		return stripetest.New(stripetest.Config{SecretKey: cfg.StripeSecretKey, WebhookSecret: cfg.PaymentWebhookSecret})
 	}
 	return mock.New(cfg.PaymentWebhookSecret)
+}
+
+// proxyTrust says which X-Forwarded-For entries the API trusts
+// (api-conventions.md §5).
+func proxyTrust(cfg config.Config) httpserver.ProxyTrust {
+	return httpserver.ProxyTrust{Hops: cfg.TrustedProxyHops, Relays: cfg.TrustedRelays, RelayHops: cfg.TrustedRelayHops}
 }

@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"bytes"
+	"net/netip"
 	"reflect"
 	"strings"
 	"testing"
@@ -63,6 +64,22 @@ func TestLoad_Valid(t *testing.T) {
 	}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Errorf("Load() = %+v, want %+v", cfg, want)
+	}
+}
+
+func TestLoad_TrustedRelay(t *testing.T) {
+	t.Parallel()
+	env := validEnv()
+	env["TRUSTED_PROXY_HOPS"] = "3"
+	env["TRUSTED_RELAY_CIDRS"] = "74.220.48.0/24, 74.220.56.0/24"
+	env["TRUSTED_RELAY_HOPS"] = "3"
+	cfg, err := config.Load(getenv(env))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	want := []netip.Prefix{netip.MustParsePrefix("74.220.48.0/24"), netip.MustParsePrefix("74.220.56.0/24")}
+	if !reflect.DeepEqual(cfg.TrustedRelays, want) || cfg.TrustedRelayHops != 3 || cfg.TrustedProxyHops != 3 {
+		t.Errorf("relay = %v, %d hops (proxy hops %d); want %v, 3 (3)", cfg.TrustedRelays, cfg.TrustedRelayHops, cfg.TrustedProxyHops, want)
 	}
 }
 
@@ -157,6 +174,12 @@ func TestLoad_RejectsCoreAndNetwork(t *testing.T) {
 		{name: "unknown PAYMENT_PROVIDER", change: map[string]string{"PAYMENT_PROVIDER": "paypal"}, wantErr: []string{"PAYMENT_PROVIDER"}},
 		{name: "negative TRUSTED_PROXY_HOPS", change: map[string]string{"TRUSTED_PROXY_HOPS": "-1"}, wantErr: []string{"TRUSTED_PROXY_HOPS"}},
 		{name: "non-numeric TRUSTED_PROXY_HOPS", change: map[string]string{"TRUSTED_PROXY_HOPS": "two"}, wantErr: []string{"TRUSTED_PROXY_HOPS"}},
+		{name: "relay range that is not a CIDR", change: map[string]string{"TRUSTED_PROXY_HOPS": "3", "TRUSTED_RELAY_CIDRS": "74.220.48.2", "TRUSTED_RELAY_HOPS": "3"}, wantErr: []string{"TRUSTED_RELAY_CIDRS"}},
+		{name: "relay range with host bits", change: map[string]string{"TRUSTED_PROXY_HOPS": "3", "TRUSTED_RELAY_CIDRS": "74.220.48.2/24", "TRUSTED_RELAY_HOPS": "3"}, wantErr: []string{"TRUSTED_RELAY_CIDRS"}},
+		{name: "relay range without TRUSTED_RELAY_HOPS", change: map[string]string{"TRUSTED_PROXY_HOPS": "3", "TRUSTED_RELAY_CIDRS": "74.220.48.0/24"}, wantErr: []string{"TRUSTED_RELAY_HOPS"}},
+		{name: "TRUSTED_RELAY_HOPS without a range", change: map[string]string{"TRUSTED_PROXY_HOPS": "3", "TRUSTED_RELAY_HOPS": "3"}, wantErr: []string{"TRUSTED_RELAY_CIDRS"}},
+		{name: "zero TRUSTED_RELAY_HOPS", change: map[string]string{"TRUSTED_PROXY_HOPS": "3", "TRUSTED_RELAY_CIDRS": "74.220.48.0/24", "TRUSTED_RELAY_HOPS": "0"}, wantErr: []string{"TRUSTED_RELAY_HOPS"}},
+		{name: "relay with no proxy hops", change: map[string]string{"TRUSTED_RELAY_CIDRS": "74.220.48.0/24", "TRUSTED_RELAY_HOPS": "3"}, wantErr: []string{"TRUSTED_RELAY_CIDRS", "TRUSTED_PROXY_HOPS"}},
 		{name: "FRONTEND_ORIGIN with a path", change: map[string]string{"FRONTEND_ORIGIN": "http://localhost:5173/app"}, wantErr: []string{"FRONTEND_ORIGIN"}},
 		{name: "bad PORT", change: map[string]string{"PORT": "eighty"}, wantErr: []string{"PORT"}},
 		{name: "zero RATE_LIMIT_PER_MINUTE", change: map[string]string{"RATE_LIMIT_PER_MINUTE": "0"}, wantErr: []string{"RATE_LIMIT_PER_MINUTE"}},

@@ -173,9 +173,31 @@ Over the limit → `429 RATE_LIMITED` with `Retry-After`. The SPA waits that lon
 
 ### Which IP is "the client"?
 
-Every browser call reaches the API through two proxies: the static site's `/api/*` rewrite and Render's own load balancer. The TCP address (`RemoteAddr`) is therefore always a proxy — using it would put **every buyer in one bucket**. The leftmost `X-Forwarded-For` entry is no better: the browser can write anything there.
+Every browser call reaches the API through proxies: the static site's `/api/*` rewrite and Render's own edge. The TCP address (`RemoteAddr`) is therefore always a proxy — using it would put **every buyer in one bucket**. The leftmost `X-Forwarded-For` entry is no better: the browser can write anything there.
 
-**Rule:** the client IP is the entry **`TRUSTED_PROXY_HOPS` from the right** of `X-Forwarded-For` ([operations.md §1](./operations.md)). Each trusted proxy appends the address it received the request from, so entries the client added itself sit further left and are ignored. The value is measured on the walking-skeleton deploy and covered by a test with a forged header.
+**Rule:** the client IP is the entry **`TRUSTED_PROXY_HOPS` from the right** of `X-Forwarded-For` ([operations.md §1](./operations.md)). Each trusted proxy appends the address it received the request from, so entries the client added itself sit further left and are ignored.
+
+**The store site is a relay.** The API is public, so it can be called through the store site or directly, and the two paths have different lengths (measured 2026-12-13, [deploy-runbook.md](./deploy-runbook.md) Check 2):
+
+| Path | Entries the proxies append | Where the client is |
+|:--|:--|:--|
+| Direct | 3 | 3rd from the right |
+| Through the store site | 6; the 3rd from the right is the store site's own address (`74.220.48.x`) | 6th from the right |
+
+One fixed count can't serve both: 6 lets a direct caller pick their IP with 3 forged entries, and 3 puts every store visitor in the store site's bucket. So:
+
+1. Take the entry `TRUSTED_PROXY_HOPS` (3) from the right. The API's own edge writes it from the TCP connection, so no caller can fake it.
+2. If it is inside `TRUSTED_RELAY_CIDRS` (the store site's outbound range), the request came through the store site: the client is `TRUSTED_RELAY_HOPS` (3) entries further left.
+3. Otherwise that entry is the client.
+
+```text
+Through the store site:  [forged], 88.222.185.23, 162.159.x, 162.159.x, 74.220.48.2, 172.69.x, 10.30.x  → 88.222.185.23
+Direct, forging a chain: [forged…], 74.220.48.2, 88.222.185.23, 172.70.x, 10.29.x                    → 88.222.185.23
+```
+
+If the relay's chain is too short or holds something that isn't an IP, the relay's address is used. Both paths are covered by tests with forged headers.
+
+**Limit:** anything else running on Render in the same region shares that outbound range, so it could call the API as a "relay" and choose its IP. That needs an attacker hosting on Render, and only dodges the rate limit. **Upgrade path:** a custom domain with Cloudflare in front of both services, so the API is reached only through one known proxy chain.
 
 **How it counts:** a token bucket per key. A client may send the whole minute's allowance at once, and then earns one request back every `60 / limit` seconds (one per second at 60). `Retry-After` is the wait for the next one, rounded up to whole seconds. "Everything else" is set by `RATE_LIMIT_PER_MINUTE` ([operations.md §1](./operations.md)).
 
