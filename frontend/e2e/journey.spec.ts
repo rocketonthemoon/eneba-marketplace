@@ -23,6 +23,17 @@ async function snap(page: Page, name: string): Promise<void> {
 test('a buyer signs in, buys a game with the mock payment and reveals the key', async ({ page, context }) => {
   const pageErrors: string[] = [];
   page.on('pageerror', (e) => pageErrors.push(e.message));
+  // Printed to the job log, so a CI failure can be read without the uploaded report.
+  page.on('console', (m) => {
+    if (m.type() === 'error') console.log(`[browser console] ${m.text()} (${m.location().url})`);
+  });
+  page.on('requestfailed', (r) => {
+    const why = r.failure()?.errorText;
+    if (why !== 'net::ERR_ABORTED') console.log(`[request failed] ${r.method()} ${r.url()}: ${why}`); // aborts are navigations
+  });
+  page.on('response', (r) => {
+    if (r.status() >= 400) console.log(`[response ${r.status()}] ${r.request().method()} ${r.url()}`);
+  });
   await context.route('https://covers.example.invalid/**', (r) =>
     r.fulfill({ status: 200, contentType: 'image/svg+xml', body: COVER }),
   );
