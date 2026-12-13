@@ -79,5 +79,5 @@ Before writing any backend code, the specs were checked against standard system-
 | Managed key service (KMS) | Free tier; env-var secret plus a password-manager copy is acceptable for test data | Before real buyers |
 | `/api/v1` versioning | An "additive changes only" rule covers the MVP | If a breaking change is ever needed |
 | `ORDER_NOT_COMPLETED` as 409 instead of 400 | The current code is documented and consistent; renaming codes later is worse than a debatable status | — |
-| Metrics and tracing | Logs plus Sentry are enough for one instance | More than one instance or real traffic |
+| Metrics and tracing | Logs (with `"alert": true` for events that need a human) are enough for one instance | More than one instance or real traffic |
 | Outbox table for provider calls, `REFUNDED` status | The two-transaction checkout and the sweeper's provider check cover the MVP's failure cases | With refunds and the admin console |

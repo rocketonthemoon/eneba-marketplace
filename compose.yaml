@@ -63,7 +63,6 @@ services:
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-dev-only-mock-webhook-secret}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       R2_PUBLIC_BASE_URL: ${R2_PUBLIC_BASE_URL:-https://covers.example.invalid}
-      SENTRY_DSN: ${SENTRY_DSN:-}
 
   frontend:
     build:
@@ -71,7 +70,6 @@ services:
       dockerfile: frontend/Dockerfile
       args:
         VITE_API_URL: ${VITE_API_URL:-/api}
-        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
     depends_on:
       - backend
     ports:

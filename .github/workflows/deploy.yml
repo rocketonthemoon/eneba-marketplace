@@ -1,0 +1,101 @@
+# Deploy green main to Render — see specification/operations.md §3 and ci.md §4.
+# Runs only after the CI workflow succeeds for a push to main. Render's own
+# auto-deploy stays off, so nothing reaches production without green CI.
+#
+# Needs, in the "production" environment (Settings → Environments → production,
+# deployment branches limited to main):
+#   secret   RENDER_DEPLOY_HOOK_API   deploy hook URL of eneba-api
+#   secret   RENDER_DEPLOY_HOOK_WEB   deploy hook URL of eneba-web
+#   variable API_PUBLIC_URL           https://<eneba-api host>, for the /readyz check
+# Until all three exist the job skips with a notice (roadmap PR 19b sets them).
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One deploy at a time; a newer one waits instead of cancelling a deploy mid-way.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: production
+    env:
+      API_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_API }}
+      WEB_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_WEB }}
+      API_URL: ${{ vars.API_PUBLIC_URL }}
+      GREEN_SHA: ${{ github.event.workflow_run.head_sha }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Skip until the deploy hooks are set up
+        id: setup
+        run: |
+          if [ -z "$API_HOOK" ] || [ -z "$WEB_HOOK" ] || [ -z "$API_URL" ]; then
+            echo "::notice::Deploy skipped: RENDER_DEPLOY_HOOK_API, RENDER_DEPLOY_HOOK_WEB and the API_PUBLIC_URL variable are not all set (specification/deploy-runbook.md)."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$API_URL" in
+            https://*) ;;
+            *) echo "::error::API_PUBLIC_URL must start with https://"; exit 1 ;;
+          esac
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
+      # A deploy hook deploys the newest commit on main. If main has moved on
+      # since this CI run, that newer commit isn't green yet: skip, and let its
+      # own CI run deploy it.
+      - name: Deploy only if main is still the green commit
+        id: fresh
+        if: steps.setup.outputs.go == 'true'
+        run: &fresh |
+          head="$(gh api "repos/$REPO/commits/main" --jq .sha)"
+          if [ "$head" != "$GREEN_SHA" ]; then
+            echo "::notice::Deploy skipped: main is now $head, newer than the green $GREEN_SHA; its own CI run deploys it."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
+      # The API goes first: it applies migrations at startup, and every
+      # migration stays compatible with the previous release (operations.md §2).
+      - name: Deploy the API
+        if: steps.fresh.outputs.go == 'true'
+        run: curl --fail --silent --show-error --max-time 30 -X POST "$API_HOOK" -o /dev/null
+
+      # Render switches traffic only once the new instance is healthy, so the
+      # old one keeps answering meanwhile. Wait before the first check, then
+      # require /readyz to answer 200.
+      - name: Wait for /readyz to return 200
+        if: steps.fresh.outputs.go == 'true'
+        run: |
+          sleep 90
+          for i in $(seq 1 40); do
+            status="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 20 "$API_URL/readyz" || true)"
+            echo "attempt $i: /readyz answered $status"
+            if [ "$status" = "200" ]; then exit 0; fi
+            sleep 15
+          done
+          echo "::error::/readyz did not return 200 within 10 minutes of the API deploy. Check eneba-api's logs on Render; roll back from the dashboard if needed (deploy-runbook.md)."
+          exit 1
+
+      # Checked again: the /readyz wait takes minutes, and the site's hook would
+      # deploy whatever is newest on main by then.
+      - name: Check again that main is still the green commit
+        id: fresh_web
+        if: steps.fresh.outputs.go == 'true'
+        run: *fresh
+
+      - name: Deploy the static site
+        if: steps.fresh_web.outputs.go == 'true'
+        run: curl --fail --silent --show-error --max-time 30 -X POST "$WEB_HOOK" -o /dev/null

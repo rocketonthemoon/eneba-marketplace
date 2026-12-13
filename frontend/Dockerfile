@@ -7,9 +7,7 @@
 FROM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS build
 WORKDIR /src/frontend
 ARG VITE_API_URL=/api
-ARG VITE_SENTRY_DSN=
-ENV VITE_API_URL=${VITE_API_URL} \
-    VITE_SENTRY_DSN=${VITE_SENTRY_DSN}
+ENV VITE_API_URL=${VITE_API_URL}
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./

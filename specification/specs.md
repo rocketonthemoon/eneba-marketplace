@@ -218,14 +218,16 @@ Full detail — what runs now, what comes later, and why — is in [ci.md](./ci.
 
 ### On every PR and push to `main` (`ci.yml`)
 
-- **Frontend:** Install dependencies → lint → build → dependency audit; Playwright smoke test added once the checkout flow runs end to end ([ci.md §3](./ci.md))
+- **Frontend:** Install dependencies → lint → build → dependency audit
+- **E2E:** Playwright runs the buyer journey (sign in → browse → checkout with the mock payment → reveal key) against a Testcontainers Postgres ([ci.md §2.6b](./ci.md))
 - **Backend:** Lint (`golangci-lint`) → vet → `go test -race`; integration tests start an ephemeral Postgres container with Testcontainers (tests include concurrent key-locking races and duplicate webhook handling)
 - **Migrations:** Apply all SQL migrations to a fresh Postgres to verify they're clean
 - **Security:** Gitleaks over the full history, Trivy filesystem scan, and a container job that builds and Trivy-scans any Dockerfile; CodeQL runs in its own workflow
 
 ### On green `main` (`deploy.yml`)
 
-- Trigger Render deploy hooks for both the frontend static site and the backend web service
+- Runs after `ci.yml` succeeds for a push to `main`: calls the backend's Render deploy hook, waits for `/readyz` to return 200, then calls the static site's hook ([operations.md §3](./operations.md))
+- Skips with a notice until the hook secrets exist (roadmap PR 19b)
 
 ### Nightly (`backup.yml`) — stretch goal
 

@@ -24,9 +24,9 @@ For this project the stakes are concrete:
 
 | Phase | What | Trigger to add it |
 |:--|:--|:--|
-| **Now** | Build, lint, type check, Go tests with race detector (integration tests via Testcontainers), migrations, secret scan, dependency vulnerability scans (incl. Trivy), container build + Trivy image scan, CodeQL, Dependabot, branch protection | Immediately — all of these work on the code that exists today |
-| **When code exists** | Vitest, `sqlc diff`, Playwright smoke test | The first test / `sqlc.yaml` / runnable checkout flow |
-| **Later (scale)** | Deploy and backup workflows, path filters, coverage, merge queue | Deploy secrets exist, CI gets slow, or team grows |
+| **Now** | Build, lint, type check, Go tests with race detector (integration tests via Testcontainers), Playwright end-to-end test, migrations, secret scan, dependency vulnerability scans (incl. Trivy), container build + Trivy image scan, CodeQL, Dependabot, branch protection | Immediately — all of these work on the code that exists today |
+| **When code exists** | Vitest, `sqlc diff` (the Playwright test is done, PR 19a) | The first frontend unit test / the first `sqlc.yaml` |
+| **Later (scale)** | Backup workflow, path filters, coverage, merge queue (`deploy.yml` is written and waits for its secrets, PR 19b) | Backup secrets exist, CI gets slow, or team grows |
 
 ```mermaid
 flowchart LR
@@ -35,12 +35,14 @@ flowchart LR
     pr --> mig[migrations job]
     pr --> sec[security job]
     pr --> ctr[container job]
+    pr --> e2e[e2e job]
     pr --> cql[CodeQL workflow]
     fe --> gate{All green?}
     be --> gate
     mig --> gate
     sec --> gate
     ctr --> gate
+    e2e --> gate
     cql --> gate
     gate -- Yes --> merge([Merge allowed])
     gate -- No --> block([Merge blocked<br/>branch protection])
@@ -116,7 +118,7 @@ func TestCheckoutLastKeyRace(t *testing.T) {
 | One database per test, copied from a migrated template | Tests don't see each other's rows and can run with `t.Parallel()` |
 | Real Postgres 19, same as production | Row locks (`FOR UPDATE SKIP LOCKED`) and constraints behave exactly as on Render |
 
-**E2E tests (Playwright) use Testcontainers too**, through its Node library (`testcontainers` + `@testcontainers/postgresql`). Playwright's global setup starts Postgres, applies migrations and seeds, starts the API against it, and tears everything down after the run. These packages are added with the first Playwright test (§3).
+**The e2e test (Playwright) uses Testcontainers too**, through its Node library (`testcontainers`, added in PR 19a). See §2.6b.
 
 ### 2.4 `migrations` job
 
@@ -150,6 +152,17 @@ Details:
 - **Build context is the repo root.** The backend image needs `db/migrations` as well as `backend/`. The root `.dockerignore` is an allowlist, so only those two folders (minus tests) reach the build, and never `.env` files or `node_modules`.
 - **Hadolint and Trivy binaries are checksum-pinned** in the workflow, like every other downloaded tool.
 - **Base images are pinned by digest** in the Dockerfile; Dependabot's `docker` entry proposes updates (§2.9).
+
+### 2.6b `e2e` job
+
+**Why:** unit and integration tests check the parts; this checks that a buyer can really get from sign-in to a key in a browser.
+
+- **Steps:** `npm ci` → `npm run e2e:typecheck` → `npx playwright install --with-deps chromium` → `npm run e2e`.
+- **The journey** (`frontend/e2e/journey.spec.ts`): Google sign-in start → signed in → store → product → cart → checkout with the mock payment → confirmation → reveal the key.
+- **Global setup** (`frontend/e2e/global-setup.ts`): starts `postgres:19` with Testcontainers, builds the API and the seed from `backend/`, runs `api migrate` and the seed, and starts the API on `:8080`. Playwright's `webServer` builds the app and serves it with `vite preview` on `:5173`, which proxies `/api` as `vite dev` does. The production build, because a cold dev server re-bundles dependencies while the first pages load and a lazy route can fail to load (seen once in CI).
+- **Sign-in:** Google's half runs between the API and Google, so the test checks the API's redirect to Google (`client_id`, `redirect_uri`, `state`, `nonce`, the state cookie) without contacting Google, then uses a session row like the one the callback creates. The API has no setting to trust a fake Google.
+- **On failure only:** the trace and HTML report are uploaded (kept 7 days). No retries, so a flaky step shows up.
+- **Timeout:** 15 minutes.
 
 ### 2.7 CodeQL — `codeql.yml`
 
@@ -200,7 +213,7 @@ CI only *reports*; branch protection *enforces*. US-7.2 says "PR cannot be merge
 | Rule | Value |
 |:--|:--|
 | Require a pull request before merging | On |
-| Required status checks | `frontend`, `backend`, `migrations`, `security`, `container`, `analyze (javascript-typescript)`, `analyze (go)` |
+| Required status checks | `frontend`, `backend`, `migrations`, `e2e`, `security`, `container`, `analyze (javascript-typescript)`, `analyze (go)` |
 | Require branch to be up to date before merging | On |
 
 Turn it on **after** `ci.yml` has passed once, so the check names exist.
@@ -215,7 +228,7 @@ Each of these is wired in by the PR that creates its trigger.
 |:--|:--|:--|:--|
 | **Vitest** (`npm test`) | First frontend unit test | Hooks and components (e.g. optimistic wishlist, cart merge) | `frontend` |
 | **`sqlc diff`** | First `backend/sqlc.yaml` | Generated Go code matches each feature's `queries.sql` — no hand edits, no stale code | `backend` |
-| **Playwright smoke test** | Backend has the mock payment adapter + seed data | Login → browse → checkout → key reveal end to end (specs.md §7, §8). Database via Testcontainers (§2.3) | new `e2e` job; upload traces only on failure |
+| ~~**Playwright smoke test**~~ | Backend has the mock payment adapter + seed data | **Done in roadmap PR 19a** (§2.6b) | `e2e` |
 | ~~**Hadolint**~~ | First Dockerfile | **Done in roadmap PR 3** — now part of the `container` job (§2.6) | `container` |
 
 ---
@@ -224,7 +237,7 @@ Each of these is wired in by the PR that creates its trigger.
 
 | Add | Trigger | Notes |
 |:--|:--|:--|
-| **`deploy.yml`** | Render deploy hook URLs stored as GitHub secrets | Runs on green `main` only; calls the frontend and backend deploy hooks (specs.md §7) |
+| **`deploy.yml`** | **Written in roadmap PR 19a**; active once the Render deploy hook URLs are secrets of the `production` environment (19b) | Runs after `CI` succeeds for a push to `main`; checks `main` is still the green commit before each hook; calls the API hook, waits for `/readyz` = 200, then the static-site hook ([operations.md §3](./operations.md)). Skips with a notice until its secrets exist |
 | **`backup.yml`** | R2 credentials + `DATABASE_URL` stored as secrets | Nightly `pg_dump \| gzip` → R2 `backups/pg-YYYY-MM-DD.sql.gz` (specs.md §7). Stretch goal in [scope.md](./scope.md) |
 | **Path filters** | CI takes more than ~5 minutes | Run only the `frontend` or `backend` job when only that side changed |
 | **Coverage report** | Team agrees on a coverage target | Upload `go test -coverprofile` / Vitest coverage as an artifact or PR comment |
@@ -242,6 +255,7 @@ Some checks need Claude and can't run in GitHub Actions; some are too slow or ne
 | Go race + integration tests | ✅ needs Docker running (Testcontainers) | ✅ always |
 | CodeQL | — | ✅ |
 | Migrations on fresh DB | — | ✅ |
+| Playwright end-to-end test | ✅ `npm run e2e` in `frontend/` (needs Docker and Go) | ✅ `e2e` job |
 | Gitleaks | ✅ | ✅ |
 | Dependency vulnerabilities | Trivy `fs` | Trivy `fs` + `govulncheck` + `npm audit` |
 | Container image scan | Trivy `image` (when a Dockerfile exists) | ✅ `container` job |
@@ -262,12 +276,12 @@ Some checks need Claude and can't run in GitHub Actions; some are too slow or ne
 | One Postgres version tested | Matrix over two versions only if Render's version changes |
 | Each Go package starts its own Postgres container | Fine for a handful of packages. If startup time adds up, share one container across packages (Testcontainers reuse) or move integration tests into one package |
 | Anonymous Docker Hub pulls are rate-limited | Log in to Docker Hub in CI, or pull the image from a mirror such as `public.ecr.aws/docker/library/postgres` |
-| Playwright on every PR gets slow | Run the full e2e suite nightly; keep one smoke test per PR |
+| One e2e journey on every PR | Fine while it takes seconds. When more journeys are added and the job slows PRs, run the full suite nightly and keep the one journey per PR |
 | Single repo-wide `ci.yml` grows long | Split into reusable workflows (`frontend.yml`, `backend.yml`) called from `ci.yml` |
 
 ---
 
 ## Open decisions
 
-1. **Postgres version** — confirm Render offers Postgres 19; this doc uses the latest stable release. **Settled once the live Render checks run** (deploy runbook, with roadmap PR 19; the user moved live setup to the end): CI, `compose.yaml` and `dbtest` are pinned to the newest major Render offers, so tests and `pg_dump` match production.
+1. **Postgres version** — confirm Render offers Postgres 19; this doc uses the latest stable release. **Settled once the live Render checks run** (deploy runbook, with roadmap PR 19b; the user moved live setup to the end): CI, `compose.yaml` and `dbtest` are pinned to the newest major Render offers, so tests and `pg_dump` match production.
 2. **Branch protection** — the repo owner turns it on in GitHub settings (§2.10); this session's GitHub access can't change it.

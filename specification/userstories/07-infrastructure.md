@@ -36,6 +36,7 @@ Stories covering developer experience, CI, and deployment reliability.
   - Invalid HMAC webhook rejection test.
   - Expired session / banned user auth test (`banned_at` set directly in the test database — no ban endpoint exists in the MVP).
 - [ ] SQL migration job: applies all migrations to a fresh Postgres to verify they're clean.
+- [ ] E2E job: Playwright runs the buyer journey (sign in → browse → checkout with the mock payment → reveal key) against a Testcontainers Postgres ([ci.md §2.6b](../ci.md)).
 - [ ] Security job: Gitleaks (full history) and Trivy filesystem scan. Container job: builds each Dockerfile and scans the image with Trivy (passes while no Dockerfile exists). CodeQL analyzes Go and TypeScript ([ci.md](../ci.md)).
 - [ ] PR cannot be merged if any check fails.
 

@@ -94,7 +94,7 @@ backend/
         │   └── dbtest/          # test helper: Testcontainers Postgres, one migrated DB per test
         ├── httpserver/          # router, Origin (CSRF) check, rate limit, request ID, error-code responses
         ├── health/              # /healthz, /readyz
-        ├── diag/                # TEMPORARY (roadmap PR 3 → removed after the live Render checks, with PR 19): live-stack cookie and X-Forwarded-For checks
+        ├── diag/                # TEMPORARY (roadmap PR 3 → removed after the live Render checks, with PR 19b): live-stack cookie and X-Forwarded-For checks
         └── storage/             # Cloudflare R2 client (covers for the seed CLI)
 ```
 
@@ -244,9 +244,10 @@ frontend/
 ├── security-headers.conf        # security headers (CSP, HSTS, nosniff, Referrer-Policy) matching api-conventions.md §9
 ├── package.json
 ├── vite.config.ts
+├── playwright.config.ts         # end-to-end test: Chromium, the production build via vite preview on :5173, global setup in e2e/
 ├── tsconfig.json
 ├── public/                      # fonts, static images served as-is
-├── e2e/                         # Playwright: login → browse → checkout → reveal (specs.md §8, Phase 4); DB via Testcontainers
+├── e2e/                         # Playwright: sign in → browse → checkout (mock) → reveal; global-setup.ts starts Postgres (Testcontainers), the API and the seed
 └── src/
     ├── main.tsx                 # Vite entry — renders <App />
     ├── deferred/                # out-of-MVP prototype pages, kept for later
