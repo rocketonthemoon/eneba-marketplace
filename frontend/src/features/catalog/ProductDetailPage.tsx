@@ -81,11 +81,13 @@ export function ProductDetailPage() {
   return (
     <div className="eneba-page" style={{ minHeight: '100vh' }}>
       <StoreHeader />
-      {result.status === 'ready' ? (
-        <ProductView product={result.product} />
-      ) : (
-        <ProductUnavailableSection status={result.status} onRetry={() => setAttempt((n) => n + 1)} />
-      )}
+      <main id="main-content" tabIndex={-1}>
+        {result.status === 'ready' ? (
+          <ProductView product={result.product} />
+        ) : (
+          <ProductUnavailableSection status={result.status} onRetry={() => setAttempt((n) => n + 1)} />
+        )}
+      </main>
       <StoreFooterFull />
     </div>
   );
@@ -109,26 +111,26 @@ function ProductHero({ product }: { product: ProductDetail }) {
 
   return (
     <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-      <img src={product.coverUrl} alt={product.title} loading="lazy" style={{ width: 210, height: 290, objectFit: 'cover', flexShrink: 0 }} />
-      <div style={{ flex: 1, minWidth: 240, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <img src={product.coverUrl} alt={product.title} loading="lazy" style={{ width: 210, maxWidth: '100%', height: 290, objectFit: 'cover', flexShrink: 0 }} />
+      <div style={{ flex: 1, minWidth: 'min(240px, 100%)', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
           <span className="eneba-badge-deal">{TYPE_LABELS[product.productType] ?? 'Digital key'}</span>
           <WishlistHeart productId={product.id} title={product.title} layout="detail" />
         </div>
-        <h1 style={{ fontSize: 26, fontWeight: 800, lineHeight: '32px', margin: 0 }}>{product.title}</h1>
-        <span style={{ fontSize: 13, fontWeight: 800, color: outOfStock ? 'var(--color-danger-bright)' : 'var(--color-lime)' }} data-testid="stock">
+        <h1 style={{ fontSize: 'clamp(22px, 4vw, 26px)', fontWeight: 800, lineHeight: 1.28, margin: 0 }}>{product.title}</h1>
+        <span style={{ fontSize: 13, fontWeight: 800, lineHeight: '20px', color: outOfStock ? 'var(--color-danger-bright)' : 'var(--color-lime)' }} data-testid="stock">
           {stockLabel}
         </span>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, paddingTop: 8 }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--color-teal)' }}>{product.region}</span>
             <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{t('product.region')}</span>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span style={{ fontSize: 13, fontWeight: 800 }}>{product.platform}</span>
             <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{t('product.platform')}</span>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span style={{ fontSize: 13, fontWeight: 800 }}>{t('product.instant')}</span>
             <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{t('product.digitalKey')}</span>
           </div>
@@ -225,7 +227,7 @@ function ProductPurchaseSidebar({ product, onAdd }: { product: ProductDetail; on
         )}
       </div>
       <div className="eneba-panel" style={{ padding: 18 }}>
-        <span style={{ fontSize: 14, fontWeight: 800 }}>{t('product.safeCheckout')}</span>
+        <h2 style={{ fontSize: 14, fontWeight: 800, margin: 0 }}>{t('product.safeCheckout')}</h2>
         <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{t('product.safeCheckoutNote')}</span>
       </div>
     </aside>
@@ -251,7 +253,7 @@ function ProductView({ product }: { product: ProductDetail }) {
   return (
     <section className="eneba-section" style={{ paddingTop: 24, paddingBottom: 48 }}>
       <div className="eneba-container" style={{ gap: 22 }}>
-        <div style={{ display: 'flex', gap: 6, fontSize: 12, color: 'var(--color-text-secondary)', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '6px 8px', fontSize: 12, lineHeight: '18px', color: 'var(--color-text-secondary)', flexWrap: 'wrap' }}>
           <Link to="/store" style={{ color: 'var(--color-text-secondary)', textDecoration: 'none' }}>{t('product.store')}</Link>
           <span>›</span>
           <Link to={`/store?platform=${encodeURIComponent(product.platform)}`} style={{ color: 'var(--color-text-secondary)', textDecoration: 'none' }}>{product.platform}</Link>
@@ -260,7 +262,7 @@ function ProductView({ product }: { product: ProductDetail }) {
         </div>
 
         <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: 300, display: 'flex', flexDirection: 'column', gap: 22 }}>
+          <div style={{ flex: 1, minWidth: 'min(300px, 100%)', display: 'flex', flexDirection: 'column', gap: 22 }}>
             <ProductHero product={product} />
 
             <div style={{ backgroundColor: 'var(--color-bg-card)', border: '1px solid var(--color-yellow)', padding: '14px 18px', display: 'flex', gap: 12, alignItems: 'center' }}>

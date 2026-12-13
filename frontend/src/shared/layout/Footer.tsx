@@ -39,7 +39,7 @@ export function StoreFooterFull() {
         <div className="eneba-container" style={{ gap: 'var(--space-12)' }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 'var(--space-12)' }}>
             <div style={{ display: 'flex', flexDirection: 'column', minWidth: 150 }}>
-              <span className="eneba-footer-heading">{t('footer.marketplace')}</span>
+              <h2 className="eneba-footer-heading" style={{ marginTop: 0 }}>{t('footer.marketplace')}</h2>
               <Link to="/" className="eneba-footer-link">{t('footer.home')}</Link>
               <Link to="/store" className="eneba-footer-link">{t('footer.allProducts')}</Link>
               <Link to="/store?type=game" className="eneba-footer-link">{t('footer.games')}</Link>
@@ -48,23 +48,24 @@ export function StoreFooterFull() {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', minWidth: 150 }}>
-              <span className="eneba-footer-heading">{t('footer.myAccount')}</span>
+              <h2 className="eneba-footer-heading" style={{ marginTop: 0 }}>{t('footer.myAccount')}</h2>
               <Link to="/account" className="eneba-footer-link">{t('footer.accountOverview')}</Link>
               <Link to="/wallet" className="eneba-footer-link">{t('footer.walletCashback')}</Link>
-              <Link to="/orders" className="eneba-footer-link">{t('footer.ordersKeys')}</Link>
+              <Link to="/orders" className="eneba-footer-link">{t('portal.orders')}</Link>
+              <Link to="/keys" className="eneba-footer-link">{t('portal.keys')}</Link>
               <Link to="/enebium" className="eneba-footer-link">{t('footer.enebium')}</Link>
               <Link to="/settings" className="eneba-footer-link">{t('footer.settings2fa')}</Link>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', minWidth: 150 }}>
-              <span className="eneba-footer-heading">{t('footer.checkoutAccess')}</span>
+              <h2 className="eneba-footer-heading" style={{ marginTop: 0 }}>{t('footer.checkoutAccess')}</h2>
               <Link to="/cart" className="eneba-footer-link">{t('footer.cart')}</Link>
               <Link to="/checkout" className="eneba-footer-link">{t('footer.checkout')}</Link>
               <Link to="/login" className="eneba-footer-link">{t('footer.signIn')}</Link>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', alignItems: 'flex-start', gap: 12 }}>
-              <span className="eneba-footer-heading" style={{ marginBottom: 0 }}>{t('footer.regionCurrency')}</span>
+              <h2 className="eneba-footer-heading" style={{ marginTop: 0, marginBottom: 0 }}>{t('footer.regionCurrency')}</h2>
               <button
                 type="button"
                 onClick={() => setLocaleModalOpen(true)}

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #44 — WCAG 2.2 AA accessibility, 320px reflow, typography spacing, and separate /keys library</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #44 — WCAG 2.2 AA accessibility, 320px reflow, typography spacing, and separate /keys library</h1>
+  <p class="meta">2026-12-13 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/44">GitHub PR #44</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-44.md"><code>pr-plans/pr-44.md</code></a> · <span class="pill">frontend</span> <span class="pill">a11y</span> <span class="pill">ux</span></p>
+
+  <h2>Why</h2>
+  <p>A comprehensive UI, keyboard, contrast, and mobile reflow audit surfaced WCAG 2.2 AA gaps (clickable non-semantic card <code>&lt;div&gt;</code>s, missing dialog <code>Escape</code>/focus traps/focus restore, missing <code>:focus-visible</code> and reduced-motion rules, muted borders and green badge contrast, tight multiline text spacing, and <code>320px</code> header/panel horizontal overflow). In addition, both "Orders" and "Keys library" previously pointed to the same <code>/orders</code> route.</p>
+
+  <h2>What changed</h2>
+  <ul>
+    <li><strong>Tokens &amp; global CSS (<code>tokens.css</code>, <code>globals.css</code>):</strong> Strengthened border contrast (<code>--color-border-subtle</code>, <code>--color-portal-border</code>), updated green balance contrast (<code>#047857</code>), added global <code>:focus-visible</code> rings, <code>input::placeholder</code> rules, <code>.eneba-skip-link</code>, <code>body</code> <code>line-height: 1.5</code> / <code>h1, h2, h3</code> <code>line-height: 1.25</code>, <code>@media (prefers-reduced-motion: reduce)</code>, tablet hero strip breakpoints, and <code>320px</code> responsive widths/header sizing.</li>
+    <li><strong>Semantic product cards &amp; targets (<code>ProductCard.tsx</code>, <code>WishlistHeart.tsx</code>):</strong> Replaced <code>&lt;div onClick&gt;</code> cards with semantic <code>&lt;article&gt;</code> and <code>&lt;Link&gt;</code> stretched links, kept action buttons unnested, dimmed only cover imagery on out-of-stock cards, and enlarged mobile card targets to <code>&gt;= 44px</code>.</li>
+    <li><strong>Shared dialog &amp; popover focus management (<code>useDialogFocus.ts</code>):</strong> Handles <code>Escape</code> close, modal <code>Tab</code> trapping, outside-click dismissal for popovers, and focus restoration across <code>StatusModal</code>, <code>LocaleModal</code>, <code>CategorySidePanel</code>, <code>Header</code> popovers/drawers, and <code>StoreCatalogPage</code> sort/filter drawers.</li>
+    <li><strong>Header search &amp; mobile store search (<code>HeaderSearch.tsx</code>, <code>StoreCatalogPage.tsx</code>):</strong> Removed the <code>180ms</code> blur timeout race, added ARIA combobox/listbox <code>ArrowDown</code>/<code>ArrowUp</code>/<code>Escape</code> navigation, exposed a mobile Store search form, and wired <code>GlobalFeedbackOverlay</code> as an <code>aria-live="polite"</code> status region.</li>
+    <li><strong>Separate Orders &amp; Keys Library routes (<code>OrdersPage.tsx</code>, <code>KeysLibraryPage.tsx</code>, <code>OrderLineRow.tsx</code>, <code>routes.tsx</code>, <code>ConfirmationPage.tsx</code>, <code>journey.spec.ts</code>):</strong> Mounted <code>/keys</code> for direct reveal and copy of completed purchases' keys, kept <code>/orders</code> focused on order details, totals, and status (plus a "View in Keys library" link for completed orders), updated post-purchase confirmation "View my keys" to <code>/keys</code>, and updated EN/LT translations.</li>
+  </ul>
+
+  <h2>Navigation separation</h2>
+  <div class="mermaid">
+flowchart LR
+    header[Header / Portal / Footer] -->|/orders| orders["OrdersPage: items, totals &amp; status"]
+    header -->|/keys| keys["KeysLibraryPage: completed items, Reveal Key &amp; Copy"]
+    orders -->|Completed order link| keys
+  </div>
+
+  <h2>Screenshots</h2>
+  <figure class="shot"><img src="screenshots/pr-44/home-desktop.png" alt="Desktop home page"><figcaption>Desktop home (1440px): dark hero scrim and full-contrast card metadata.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-44/home-skip-link-focus.png" alt="Visible skip link on Tab focus"><figcaption>Keyboard navigation: skip-to-main-content link appears on Tab.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-44/locale-modal.png" alt="Accessible locale modal dialog"><figcaption>Region/language dialog with <code>aria-modal="true"</code>, <code>Escape</code> close, and stronger borders.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-44/home-tablet-960.png" alt="Tablet home layout at 960px"><figcaption>Tablet hero (960px): secondary preview strips collapse cleanly without clipping.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-44/home-mobile-320.png" alt="Mobile 320px home page"><figcaption>Mobile home (320px): header icons fit without clipping and zero horizontal overflow.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-44/store-mobile-320.png" alt="Mobile 320px store page with search"><figcaption>Mobile store (320px): dedicated search bar, readable spacing, zero overflow.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-44/product-mobile-320.png" alt="Mobile 320px product detail page"><figcaption>Mobile product detail (320px): responsive heading and multiline spacing.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-44/orders-mobile-320.png" alt="Mobile 320px orders page showing order details and status"><figcaption>Mobile Orders (320px): shows order details, status, item subtotal, and link to Keys library.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-44/keys-mobile-320.png" alt="Mobile 320px Keys library page showing revealed key"><figcaption>Mobile Keys library (320px): dedicated view for completed purchases with Reveal Key &amp; Copy.</figcaption></figure>
+
+  <h2>Checks</h2>
+  <ul>
+    <li><code>npm run lint</code>, <code>npx tsc --noEmit</code>, <code>npm run e2e:typecheck</code>, and <code>npm run build</code>: all pass.</li>
+    <li>CodeScene: <code>pre_commit_code_health_safeguard</code> passed (all modified files Green, 9.09–10.0).</li>
+    <li>Spec-compliance subagent reviews (initial + <code>/keys</code> re-check): PASS.</li>
+    <li>Headless Chrome verification (1440px, 960px, 320px against mocked API): <code>&lt;main id="main-content"&gt;</code>, single <code>&lt;h1&gt;</code>, skip link focus, <code>Escape</code> dialog close, and zero horizontal overflow verified across tested routes.</li>
+    <li>Full-stack Postgres/Docker E2E runs in GitHub Actions CI (local Windows Testcontainers container runtime unavailable).</li>
+  </ul>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>

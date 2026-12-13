@@ -23,22 +23,23 @@ export function LoginPage() {
   if (state.status === 'signedIn') return <Navigate to={returnTo} replace />;
 
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: 'var(--color-bg-card)', color: '#fff', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '24px 32px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Link to="/" style={{ textDecoration: 'none' }}><EnebaLogo width={132} height={41} /></Link>
+    <div style={{ minHeight: '100vh', backgroundColor: 'var(--color-bg-card)', color: '#fff', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: 'clamp(16px, 4vw, 24px) clamp(14px, 4vw, 32px)' }}>
+      <a href="#main-content" className="eneba-skip-link">{t('common.skipToContent')}</a>
+      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <Link to="/" aria-label={t('header.home')} style={{ textDecoration: 'none' }}><EnebaLogo width={132} height={41} /></Link>
         <button
           type="button"
           onClick={() => setLocaleModalOpen(true)}
-          style={{ background: 'transparent', border: 'none', color: 'var(--color-text-secondary)', fontSize: 13, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}
+          style={{ background: 'transparent', border: 'none', color: 'var(--color-text-secondary)', fontSize: 13, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6, minHeight: 36 }}
         >
           <img src="/assets/0d979506.svg" alt="LT" style={{ width: 16, height: 12, borderRadius: 2 }} />
           <span>{t('footer.locale', { language: t(lang === 'lt' ? 'language.lt' : 'language.en') })}</span>
         </button>
-      </div>
+      </header>
 
-      <div style={{ maxWidth: 1080, width: '100%', margin: '32px auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 40, flexWrap: 'wrap' }}>
+      <main id="main-content" tabIndex={-1} style={{ maxWidth: 1080, width: '100%', margin: '32px auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 40, flexWrap: 'wrap' }}>
         <div style={{ maxWidth: 440 }}>
-          <h1 style={{ fontSize: 48, fontWeight: 800, lineHeight: '54px', margin: 0 }}>
+          <h1 style={{ fontSize: 'clamp(32px, 6vw, 48px)', fontWeight: 800, lineHeight: 1.12, margin: 0 }}>
             {t('login.hi')}<br />{t('login.nice')}
           </h1>
           <p style={{ fontSize: 14, color: 'var(--color-text-secondary)', marginTop: 14 }}>
@@ -66,13 +67,13 @@ export function LoginPage() {
             {t('login.google')}
           </button>
         </div>
-      </div>
+      </main>
 
-      <div style={{ display: 'flex', justifyContent: 'center', gap: 20, fontSize: 12, color: 'var(--color-text-secondary)', flexWrap: 'wrap' }}>
+      <footer style={{ display: 'flex', justifyContent: 'center', gap: 20, fontSize: 12, color: 'var(--color-text-secondary)', flexWrap: 'wrap' }}>
         <span>{t('login.terms')}</span>
         <span>{t('login.privacy')}</span>
         <span>{t('checkout.copyright', { year: new Date().getFullYear() })}</span>
-      </div>
+      </footer>
     </div>
   );
 }

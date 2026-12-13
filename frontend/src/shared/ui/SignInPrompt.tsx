@@ -17,6 +17,7 @@ export function SignInPrompt({ title, message, onClose }: { title: string; messa
       tag={t('signIn.tag')}
       title={title}
       message={message}
+      onClose={onClose}
       actions={[
         { label: t('signIn.google'), onClick: () => signIn() },
         { label: t('common.notNow'), variant: 'outline', onClick: onClose },

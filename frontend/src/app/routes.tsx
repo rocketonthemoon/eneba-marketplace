@@ -18,6 +18,7 @@ const checkout = () => import('@/features/checkout');
 const CheckoutPage = lazy(() => checkout().then((m) => ({ default: m.CheckoutPage })));
 const ConfirmationPage = lazy(() => checkout().then((m) => ({ default: m.ConfirmationPage })));
 const OrdersPage = lazy(() => import('@/features/orders').then((m) => ({ default: m.OrdersPage })));
+const KeysLibraryPage = lazy(() => import('@/features/orders').then((m) => ({ default: m.KeysLibraryPage })));
 const account = () => import('@/features/account');
 const AccountOverviewPage = lazy(() => account().then((m) => ({ default: m.AccountOverviewPage })));
 const WalletPage = lazy(() => import('@/deferred/WalletPage').then((m) => ({ default: m.WalletPage })));
@@ -41,7 +42,7 @@ export function AppRoutes() {
           <Route path="product/:slug" element={<ProductDetailPage />} />
           <Route path="login" element={<LoginPage />} />
           <Route path="register" element={<Navigate to="/login" replace />} />
-          <Route path="key-reveal" element={<Navigate to="/orders" replace />} />
+          <Route path="key-reveal" element={<Navigate to="/keys" replace />} />
           <Route path="enebium" element={<EnebiumPage />} />
           <Route path="wallet" element={<WalletPage />} />
           <Route element={<RequireAuth />}>
@@ -49,6 +50,7 @@ export function AppRoutes() {
             <Route path="cart" element={<CartPage />} />
             <Route path="checkout" element={<CheckoutPage />} />
             <Route path="orders" element={<OrdersPage />} />
+            <Route path="keys" element={<KeysLibraryPage />} />
             <Route path="orders/:id/confirmation" element={<ConfirmationPage />} />
             <Route path="account" element={<AccountOverviewPage />} />
             <Route path="settings" element={<SettingsPage />} />

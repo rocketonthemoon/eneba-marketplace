@@ -6,6 +6,7 @@ export const en = {
   'common.close': 'Close',
   'common.loading': 'Loading…',
   'common.seeAll': 'See all',
+  'common.skipToContent': 'Skip to main content',
   'language.saveFailed': 'Your language changed, but we couldn\'t save it to your account.',
   'language.en': 'English',
   'language.lt': 'Lietuvių',
@@ -377,7 +378,7 @@ export const en = {
   'auth.sessionExpired': 'Session expired — please sign in again',
   // 09orders
   'orders.title': 'Orders & keys',
-  'orders.hint': 'Your purchases, newest first. Open an order to reveal its keys.',
+  'orders.hint': 'Your purchases, newest first. Open an order to inspect items and status.',
   'orders.loading': 'Loading your orders…',
   'orders.loadFailed': 'We couldn\'t load your orders.',
   'orders.empty': 'No orders yet',
@@ -408,6 +409,12 @@ export const en = {
   'orders.reveal.rateLimited': 'You\'ve revealed a lot of keys in a short time. Wait a minute, then try again.',
   'orders.reveal.network': 'We couldn\'t reach the server. Check your connection and try again.',
   'orders.reveal.failed': 'Something went wrong while revealing your key. Please try again.',
+  'orders.openKeysLibrary': 'View in Keys library',
+  'keys.hint': 'Your completed digital key purchases, ready to reveal and copy.',
+  'keys.loading': 'Loading your keys…',
+  'keys.loadFailed': 'We couldn\'t load your keys library.',
+  'keys.empty': 'No keys in your library yet',
+  'keys.emptyHint': 'Completed purchases will appear here once payment succeeds.',
 } as const;
 
 export type MessageKey = keyof typeof en;

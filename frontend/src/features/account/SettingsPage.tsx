@@ -46,6 +46,7 @@ export function SettingsPage() {
 
   return (
     <PortalLayout breadcrumb={t('portal.settings')}>
+      <h1 className="eneba-portal-h1" style={{ marginBottom: 14 }}>{t('portal.settings')}</h1>
       <div role="tablist" style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
         {SETTINGS_TABS.map((item) => (
           <button
@@ -193,7 +194,7 @@ function DetailsForm({ user, onSaved }: { user: User; onSaved: (user: User) => v
       </div>
       {errors.form && <span role="alert" style={errorText}>{t(errors.form)}</span>}
       <div style={{ marginTop: 6 }}>
-        <button type="submit" className="eneba-btn-primary" disabled={!dirty || saving} style={{ width: 'auto', padding: '0 24px', opacity: !dirty || saving ? 0.6 : 1 }}>
+        <button type="submit" className="eneba-btn-primary" disabled={!dirty || saving} style={{ width: 'auto', padding: '0 24px', height: 40 }}>
           {t(saving ? 'settings.saving' : 'settings.save')}
         </button>
       </div>
@@ -265,7 +266,7 @@ function NotificationsTab() {
               <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--color-portal-text)' }}>{pref.label}</div>
               <div style={portalMuted}>{pref.desc}</div>
             </div>
-            <input type="checkbox" readOnly checked={false} style={{ width: 18, height: 18, accentColor: '#4618AC' }} />
+            <input type="checkbox" readOnly checked={false} style={{ width: 24, height: 24, accentColor: '#4618AC' }} />
           </label>
         ))}
       </div>

@@ -65,7 +65,7 @@ export function WishlistPage() {
   return (
     <div className="eneba-page" style={{ minHeight: '100vh' }}>
       <StoreHeader />
-      <section className="eneba-section" style={{ paddingTop: 32, paddingBottom: 40, backgroundColor: 'var(--color-bg-primary)' }}>
+      <main id="main-content" tabIndex={-1} className="eneba-section" style={{ paddingTop: 32, paddingBottom: 40, backgroundColor: 'var(--color-bg-primary)' }}>
         <div className="eneba-container" style={{ gap: 20 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
             <h1 style={{ fontSize: 'var(--fs-26)', fontWeight: 800, margin: 0, color: 'var(--color-text)' }}>{t('wishlist.title')}</h1>
@@ -104,7 +104,7 @@ export function WishlistPage() {
           ) : items.length === 0 ? (
             <div className="eneba-panel" style={{ alignItems: 'center', textAlign: 'center', padding: 48, gap: 12 }}>
               <HeartIcon size={34} />
-              <span style={{ fontSize: 20, fontWeight: 800 }}>{t('wishlist.empty')}</span>
+              <h2 style={{ fontSize: 20, fontWeight: 800, margin: 0 }}>{t('wishlist.empty')}</h2>
               <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{t('wishlist.emptyHint')}</span>
               <Link to="/store" className="eneba-btn-primary" style={{ width: 180, height: 40 }}>
                 {t('wishlist.browse')}
@@ -122,7 +122,7 @@ export function WishlistPage() {
             </div>
           )}
         </div>
-      </section>
+      </main>
       <StoreFooterFull />
     </div>
   );

@@ -10,7 +10,7 @@ import { AccountError, AccountLoading, portalMuted } from './AccountStatus';
 import { useAccount } from './useAccount';
 
 const cardHeader = { padding: '18px 24px', borderBottom: '1px solid var(--color-portal-divider)' } as const;
-const cardTitle = { fontSize: 13, fontWeight: 800, letterSpacing: '0.4px', color: 'var(--color-portal-text)' } as const;
+const cardTitle = { fontSize: 13, fontWeight: 800, letterSpacing: '0.4px', color: 'var(--color-portal-text)', margin: 0 } as const;
 const textLink = { fontSize: 13, fontWeight: 800, color: '#4618AC', textDecoration: 'none' } as const;
 
 /** /account (US-6.1): the buyer's profile at a glance, from GET /api/account. */
@@ -25,14 +25,14 @@ export function AccountOverviewPage() {
       {account.kind === 'error' && <AccountError onRetry={retry} />}
       {account.kind === 'ready' && (
         <div style={{ width: '100%', maxWidth: 1100, display: 'flex', alignItems: 'flex-start', gap: 24, flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: 300, display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <div style={{ flex: 1, minWidth: 'min(300px, 100%)', display: 'flex', flexDirection: 'column', gap: 20 }}>
             <ProfileCard user={account.user} />
             <BalanceCard />
           </div>
           <div className="eneba-sidebar-col" style={{ width: 360, flexShrink: 0 }}>
             <div className="eneba-portal-card">
               <div style={cardHeader}>
-                <span style={cardTitle}>{t('account.orders')}</span>
+                <h2 style={cardTitle}>{t('account.orders')}</h2>
               </div>
               <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <span style={portalMuted}>{t('account.ordersHint')}</span>
@@ -86,7 +86,7 @@ function ProfileCard({ user }: { user: User }) {
   return (
     <div className="eneba-portal-card" data-testid="profile-card">
       <div style={cardHeader}>
-        <span style={cardTitle}>{t('account.profile')}</span>
+        <h2 style={cardTitle}>{t('account.profile')}</h2>
       </div>
       <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--color-portal-divider)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
@@ -114,7 +114,7 @@ function BalanceCard() {
       <div className="eneba-portal-card">
         <div style={{ padding: '22px 24px', borderBottom: '1px solid var(--color-portal-divider)', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.4px', color: 'var(--color-portal-text)' }}>TOTAL BALANCE</span>
+            <h2 style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.4px', color: 'var(--color-portal-text)', margin: 0 }}>TOTAL BALANCE</h2>
             <span style={{ fontSize: 28, fontWeight: 800, lineHeight: '34px', color: 'var(--color-portal-balance)' }}>
               &euro;{(topupBalance + bonusBalance).toFixed(2)}
             </span>

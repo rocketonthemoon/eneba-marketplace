@@ -20,12 +20,13 @@ export function EnebiumPage() {
     <div className="eneba-page" style={{ minHeight: '100vh' }}>
       <StoreHeader />
 
+      <main id="main-content" tabIndex={-1}>
       <MaintenanceZone>
 
       <section style={{ width: '100%', backgroundColor: '#220a52', padding: '44px 20px' }}>
         <div className="eneba-container" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 28 }}>
           <div style={{ maxWidth: 520, display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <h1 style={{ fontSize: 42, fontWeight: 800, margin: 0 }}>Enebium Club</h1>
+            <h1 style={{ fontSize: 'clamp(28px, 5vw, 42px)', fontWeight: 800, margin: 0 }}>Enebium Club</h1>
             <span style={{ fontSize: 20, fontWeight: 600 }}>Collect Enebium and enjoy awesome perks!</span>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 14, color: 'var(--color-cashback)', fontWeight: 600 }}>
               <span>✓ Collect Enebium on each purchase</span>
@@ -84,8 +85,9 @@ export function EnebiumPage() {
               <div key={item.q} className="eneba-panel" style={{ padding: '14px 20px', gap: 8 }}>
                 <button
                   type="button"
+                  aria-expanded={openFaq === idx}
                   onClick={() => setOpenFaq(openFaq === idx ? null : idx)}
-                  style={{ background: 'transparent', border: 'none', color: '#fff', fontSize: 14, fontWeight: 800, display: 'flex', justifyContent: 'space-between', width: '100%', textAlign: 'left', padding: 0 }}
+                  style={{ background: 'transparent', border: 'none', color: '#fff', fontSize: 14, fontWeight: 800, display: 'flex', justifyContent: 'space-between', width: '100%', textAlign: 'left', padding: '4px 0', minHeight: 32 }}
                 >
                   <span>{item.q}</span>
                   <span>{openFaq === idx ? '▲' : '▼'}</span>
@@ -99,6 +101,7 @@ export function EnebiumPage() {
         </div>
       </section>
       </MaintenanceZone>
+      </main>
 
       <StoreFooterFull />
     </div>

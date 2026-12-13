@@ -87,7 +87,7 @@ export function ConfirmationPage() {
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           {view.kind === 'success' && (
-            <Link to="/orders" className="eneba-btn-primary" style={{ width: 220, height: 44 }}>{t('confirm.viewKeys')}</Link>
+            <Link to="/keys" className="eneba-btn-primary" style={{ width: 220, height: 44 }}>{t('confirm.viewKeys')}</Link>
           )}
           {(view.kind === 'cancelled' || view.kind === 'expired') && (
             <Link to="/cart" className="eneba-btn-primary" style={{ width: 220, height: 44 }}>{t('confirm.backToCart')}</Link>

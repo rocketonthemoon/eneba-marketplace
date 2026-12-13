@@ -87,20 +87,9 @@ function DesktopHero({ slides }: { slides: HeroSlide[] }) {
         <button
           key={slide.id}
           type="button"
+          className="eneba-hero-thumb"
           aria-label={t('hero.show', { title: slide.title })}
           onClick={() => setActive(idx)}
-          style={{
-            width: 144,
-            height: 288,
-            padding: 0,
-            border: 'none',
-            borderLeft: '1px solid rgba(255,255,255,0.08)',
-            overflow: 'hidden',
-            flexShrink: 0,
-            display: 'block',
-            background: '#1a0640',
-            cursor: 'pointer',
-          }}
         >
           <img src={slide.image} alt="" style={{ width: '100%', height: 288, objectFit: 'cover', display: 'block', opacity: 0.75 }} />
         </button>
@@ -121,7 +110,8 @@ function MobileHero({ slides }: { slides: HeroSlide[] }) {
   };
   const goTo = (idx: number) => {
     const el = track.current;
-    el?.scrollTo({ left: idx * el.clientWidth, behavior: 'smooth' });
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el?.scrollTo({ left: idx * el.clientWidth, behavior: reduced ? 'auto' : 'smooth' });
   };
 
   return (
@@ -155,7 +145,7 @@ function MobileHero({ slides }: { slides: HeroSlide[] }) {
 function Dots({ count, active, onPick }: { count: number; active: number; onPick: (idx: number) => void }) {
   const { t } = useI18n();
   return (
-    <div style={{ display: 'flex', gap: 8 }}>
+    <div style={{ display: 'flex', gap: 2 }}>
       {Array.from({ length: count }, (_, idx) => (
         <button
           key={idx}
@@ -164,16 +154,28 @@ function Dots({ count, active, onPick }: { count: number; active: number; onPick
           aria-current={idx === active ? 'true' : undefined}
           onClick={() => onPick(idx)}
           style={{
-            width: idx === active ? 20 : 8,
-            height: 8,
+            minWidth: 24,
+            minHeight: 24,
             padding: 0,
             border: 'none',
-            borderRadius: 999,
-            backgroundColor: idx === active ? 'var(--color-yellow)' : 'rgba(255,255,255,0.45)',
-            transition: 'width 150ms ease',
+            background: 'transparent',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
             cursor: 'pointer',
           }}
-        />
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              width: idx === active ? 20 : 8,
+              height: 8,
+              borderRadius: 999,
+              backgroundColor: idx === active ? 'var(--color-yellow)' : 'rgba(255,255,255,0.58)',
+              transition: 'width 150ms ease',
+            }}
+          />
+        </button>
       ))}
     </div>
   );
@@ -196,6 +198,14 @@ function SlideCard({ slide, size }: { slide: HeroSlide; size: 'large' | 'small' 
         draggable={false}
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', filter: 'blur(28px) brightness(0.55)', transform: 'scale(1.15)' }}
       />
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background: 'linear-gradient(90deg, rgba(16, 4, 43, 0.88) 0%, rgba(16, 4, 43, 0.64) 55%, rgba(16, 4, 43, 0.8) 100%)',
+        }}
+      />
       <div style={{ position: 'relative', height: '100%', display: 'flex', alignItems: 'center', gap: large ? 32 : 16, padding: large ? '0 56px' : '0 20px' }}>
         <img
           src={slide.image}
@@ -203,11 +213,11 @@ function SlideCard({ slide, size }: { slide: HeroSlide; size: 'large' | 'small' 
           draggable={false}
           style={{ height: large ? 232 : 136, aspectRatio: '3 / 4', objectFit: 'cover', boxShadow: '0 12px 32px rgba(0,0,0,0.45)', flexShrink: 0 }}
         />
-        <div style={{ display: 'flex', flexDirection: 'column', gap: large ? 12 : 6, minWidth: 0 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: large ? 12 : 8, minWidth: 0 }}>
           <span style={{ alignSelf: 'flex-start', backgroundColor: 'var(--color-yellow)', color: '#000', fontSize: large ? 11 : 10, fontWeight: 800, letterSpacing: '0.6px', padding: '4px 8px' }}>
             {t('hero.bestSeller')}
           </span>
-          <span style={{ fontSize: large ? 30 : 18, lineHeight: large ? '36px' : '22px', fontWeight: 800, color: '#fff', overflowWrap: 'anywhere' }}>{slide.title}</span>
+          <span style={{ fontSize: large ? 30 : 18, lineHeight: large ? '38px' : '24px', fontWeight: 800, color: '#fff', overflowWrap: 'anywhere' }}>{slide.title}</span>
           <span style={{ fontSize: large ? 22 : 16, fontWeight: 800, color: '#fff' }}>{formatCents(slide.priceCents)}</span>
           {large && <span className="eneba-btn-primary" style={{ alignSelf: 'flex-start', width: 'auto', padding: '0 24px' }}>{t('hero.viewDeal')}</span>}
         </div>
