@@ -15,8 +15,8 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# Versions: latest stable everywhere (Node 26 LTS, Go from backend/go.mod, Postgres 19).
-# Render must offer Postgres 19 — confirm (specification/ci.md, open decision 1).
+# Versions: Node 26 LTS, Go from backend/go.mod, Postgres 18 (Render's major,
+# specification/ci.md open decision 1).
 
 jobs:
   frontend:
@@ -84,7 +84,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:19
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres # throwaway CI-only container, not a real secret
           POSTGRES_DB: eneba_fresh

@@ -1,7 +1,7 @@
 // Global setup for the end-to-end test (specification/ci.md §3).
 //
 // It starts everything the journey needs and returns the teardown:
-//   1. a throwaway Postgres 19 from Testcontainers (same image as dbtest and CI),
+//   1. a throwaway Postgres 18 from Testcontainers (same image as dbtest and CI),
 //   2. the API and the seed, built from ../backend,
 //   3. `api migrate`, the seed, then the API itself on :8080 (the port the Vite
 //      dev server proxies /api to),
@@ -91,7 +91,7 @@ async function signInBuyer(pg: StartedTestContainer): Promise<string> {
 export default async function globalSetup(): Promise<() => Promise<void>> {
   mkdirSync(BIN, { recursive: true });
   const [pg] = await Promise.all([
-    new GenericContainer('postgres:19')
+    new GenericContainer('postgres:18')
       .withEnvironment({ POSTGRES_USER: PG.user, POSTGRES_PASSWORD: PG.password, POSTGRES_DB: PG.db })
       .withExposedPorts(5432)
       .withWaitStrategy(Wait.forLogMessage(/database system is ready to accept connections/, 2))
