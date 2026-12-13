@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useSyncExternalStore } from 'react';
 import type React from 'react';
 import { useLocation } from 'react-router-dom';
 import { Link, useNavigate } from '@/shared/i18n/router';
@@ -152,7 +152,23 @@ interface AvatarMenuRow {
   badge?: string;
 }
 
-function buildDesktopAvatarRows(totalWallet: number, t: TranslateFn): AvatarMenuRow[] {
+const MOBILE_MEDIA_QUERY = '(max-width: 860px)';
+
+function subscribeMediaQuery(callback: () => void): () => void {
+  const media = window.matchMedia(MOBILE_MEDIA_QUERY);
+  media.addEventListener('change', callback);
+  return () => media.removeEventListener('change', callback);
+}
+
+function getIsMobileSnapshot(): boolean {
+  return window.matchMedia(MOBILE_MEDIA_QUERY).matches;
+}
+
+function useIsMobile(): boolean {
+  return useSyncExternalStore(subscribeMediaQuery, getIsMobileSnapshot, () => false);
+}
+
+function buildAvatarMenuRows(totalWallet: number, t: TranslateFn): AvatarMenuRow[] {
   return [
     { id: 'wishlist', label: t('header.menu.wishlist'), path: '/wishlist', icon: <HeartIcon size={18} /> },
     { id: 'account', label: t('header.menu.account'), path: '/account', icon: <UserIcon size={18} /> },
@@ -176,7 +192,7 @@ interface DesktopAvatarPopoverProps {
 }
 
 function DesktopAvatarPopover({ me, totalWallet, triggerRef, onClose, onSelectPath, onSignOut, t }: DesktopAvatarPopoverProps) {
-  const rows = buildDesktopAvatarRows(totalWallet, t);
+  const rows = buildAvatarMenuRows(totalWallet, t);
   const popoverRef = useRef<HTMLDivElement>(null);
   useDialogFocus({ open: true, containerRef: popoverRef, triggerRef, isModal: false, onClose });
 
@@ -387,12 +403,14 @@ function DesktopNavBar({ categoriesOpen, onToggleCategories, t }: { categoriesOp
 interface MobileHeaderBarProps {
   me: SessionUser | null;
   cartCount: number;
+  avatarMenuOpen: boolean;
+  accountTriggerRef: React.RefObject<HTMLButtonElement | null>;
   onOpenCategories: () => void;
   onAccountClick: () => void;
   t: TranslateFn;
 }
 
-function MobileHeaderBar({ me, cartCount, onOpenCategories, onAccountClick, t }: MobileHeaderBarProps) {
+function MobileHeaderBar({ me, cartCount, avatarMenuOpen, accountTriggerRef, onOpenCategories, onAccountClick, t }: MobileHeaderBarProps) {
   return (
     <header
       className="eneba-mobile-only eneba-mobile-header"
@@ -437,9 +455,12 @@ function MobileHeaderBar({ me, cartCount, onOpenCategories, onAccountClick, t }:
           )}
         </Link>
         <button
+          ref={accountTriggerRef}
           type="button"
           className="eneba-mobile-header-btn"
           aria-label={t('header.accountMenu')}
+          aria-haspopup={me ? 'dialog' : undefined}
+          aria-expanded={me ? avatarMenuOpen : undefined}
           onClick={onAccountClick}
           style={{ background: 'transparent', border: 'none', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
         >
@@ -459,24 +480,17 @@ function MobileHeaderBar({ me, cartCount, onOpenCategories, onAccountClick, t }:
 interface MobileAvatarDrawerProps {
   me: SessionUser;
   totalWallet: number;
+  triggerRef: React.RefObject<HTMLButtonElement | null>;
   onClose: () => void;
   onSelectPath: (path: string) => void;
   onSignOut: () => void;
   t: TranslateFn;
 }
 
-function MobileAvatarDrawer({ me, totalWallet, onClose, onSelectPath, onSignOut, t }: MobileAvatarDrawerProps) {
+function MobileAvatarDrawer({ me, totalWallet, triggerRef, onClose, onSelectPath, onSignOut, t }: MobileAvatarDrawerProps) {
   const drawerRef = useRef<HTMLDivElement>(null);
-  useDialogFocus({ open: true, containerRef: drawerRef, isModal: true, onClose });
-  const rows = [
-    { id: 'wishlist', label: t('header.menu.wishlist'), path: '/wishlist' },
-    { id: 'account', label: t('header.menu.account'), path: '/account' },
-    { id: 'balance', label: t('header.menu.balance'), path: '/wallet', badge: `€${totalWallet.toFixed(2)}` },
-    { id: 'enebium', label: t('header.menu.enebium'), path: '/enebium' },
-    { id: 'orders', label: t('header.menu.orders'), path: '/orders' },
-    { id: 'keys', label: t('header.menu.keys'), path: '/keys' },
-    { id: 'settings', label: t('header.menu.settings'), path: '/settings' },
-  ];
+  useDialogFocus({ open: true, containerRef: drawerRef, triggerRef, isModal: true, onClose });
+  const rows = buildAvatarMenuRows(totalWallet, t);
 
   return (
     <div
@@ -522,16 +536,20 @@ function MobileAvatarDrawer({ me, totalWallet, onClose, onSelectPath, onSignOut,
             justifyContent: 'space-between',
           }}
         >
-          <span>{row.label}</span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            {row.icon}
+            <span>{row.label}</span>
+          </span>
           {row.badge && <span style={{ color: 'var(--color-cashback)', fontWeight: 800 }}>{row.badge}</span>}
         </button>
       ))}
       <button
         type="button"
         onClick={onSignOut}
-        style={{ height: 54, padding: '0 20px', background: 'transparent', border: 'none', color: 'var(--color-danger-bright)', fontSize: 15, fontWeight: 800, textAlign: 'left' }}
+        style={{ height: 54, padding: '0 20px', background: 'transparent', border: 'none', color: 'var(--color-danger-bright)', fontSize: 15, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 12 }}
       >
-        {t('header.logout')}
+        <LogoutIcon size={18} />
+        <span>{t('header.logout')}</span>
       </button>
     </div>
   );
@@ -632,6 +650,8 @@ export function StoreHeader() {
   const { Search } = useHeaderSlots();
   const { state: auth, signOut } = useSession();
   const { lang, t } = useI18n();
+  const isMobile = useIsMobile();
+  const mobileAccountRef = useRef<HTMLButtonElement>(null);
   const me = auth.status === 'signedIn' ? auth.user : null;
 
   const handleSignOut = () => {
@@ -667,7 +687,7 @@ export function StoreHeader() {
               cart={cart}
               cartCount={cartCount}
               subtotalCents={cartSubtotalCents}
-              open={cartPopoverOpen}
+              open={!isMobile && cartPopoverOpen}
               onToggle={() => {
                 setCartPopoverOpen(!cartPopoverOpen);
                 setAvatarMenuOpen(false);
@@ -681,7 +701,7 @@ export function StoreHeader() {
               authStatus={auth.status}
               me={me}
               loginTo={loginTo}
-              avatarMenuOpen={avatarMenuOpen}
+              avatarMenuOpen={!isMobile && avatarMenuOpen}
               totalWallet={totalWallet}
               onToggleMenu={() => {
                 setAvatarMenuOpen(!avatarMenuOpen);
@@ -705,6 +725,8 @@ export function StoreHeader() {
       <MobileHeaderBar
         me={me}
         cartCount={cartCount}
+        avatarMenuOpen={avatarMenuOpen}
+        accountTriggerRef={mobileAccountRef}
         onOpenCategories={() => setCategoriesDrawerOpen(true)}
         onAccountClick={() => (me ? setAvatarMenuOpen(true) : navigate(loginTo))}
         t={t}
@@ -712,10 +734,11 @@ export function StoreHeader() {
 
       <CategorySidePanel open={categoriesDrawerOpen} onClose={() => setCategoriesDrawerOpen(false)} />
 
-      {avatarMenuOpen && me && (
+      {isMobile && avatarMenuOpen && me && (
         <MobileAvatarDrawer
           me={me}
           totalWallet={totalWallet}
+          triggerRef={mobileAccountRef}
           onClose={() => setAvatarMenuOpen(false)}
           onSelectPath={selectMenuPath}
           onSignOut={handleSignOut}
