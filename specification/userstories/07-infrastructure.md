@@ -51,7 +51,8 @@ Stories covering developer experience, CI, and deployment reliability.
 ### Acceptance Criteria
 
 - [ ] `go run ./cmd/seed` populates the database with:
-  - Sample products (games, DLCs, gift cards, e-gifts) across multiple platforms.
+  - Sample products (games, DLCs, gift cards, e-gifts) across multiple platforms. The games and DLCs are real titles with their real publisher, developer, release date and genres; descriptions are written for this project and prices are test prices.
+  - Covers are generated gradients, so the repository ships no third-party artwork. Real cover art can be added locally later.
   - Cover images uploaded to Cloudflare R2 (required in production; a dev or test seed without the `R2_*` variables skips them, [operations.md §1](../operations.md)).
   - AES-256-GCM encrypted test keys (multiple per product, various statuses).
 - [ ] The seeder is idempotent — running it twice doesn't create duplicates.

@@ -576,12 +576,12 @@ func TestReturnPathMustBeSameOrigin(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	tests := map[string]string{
-		"//evil.example":         "/",
-		"https://evil.example/x": "/",
-		"/\\evil.example":        "/",
-		"cart":                   "/",
-		"/orders?page=2":         "/orders?page=2",
-		"/product/lantern-grove": "/product/lantern-grove",
+		"//evil.example":          "/",
+		"https://evil.example/x":  "/",
+		"/\\evil.example":         "/",
+		"cart":                    "/",
+		"/orders?page=2":          "/orders?page=2",
+		"/product/stardew-valley": "/product/stardew-valley",
 	}
 	for in, want := range tests {
 		wantRedirect(t, e.signIn(in, nil), want)

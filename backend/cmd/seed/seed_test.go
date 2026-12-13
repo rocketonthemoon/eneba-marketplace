@@ -233,7 +233,7 @@ func TestSeededKeysDecryptAndMatchTheirHash(t *testing.T) {
 
 func TestCoverIsADeterministicPNG(t *testing.T) {
 	t.Parallel()
-	a1, a2, b := coverPNG("starfall-odyssey"), coverPNG("starfall-odyssey"), coverPNG("lantern-grove")
+	a1, a2, b := coverPNG("cyberpunk-2077"), coverPNG("cyberpunk-2077"), coverPNG("stardew-valley")
 	if !bytes.Equal(a1, a2) {
 		t.Error("the same slug gave two different covers")
 	}
