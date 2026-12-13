@@ -195,9 +195,9 @@ Through the store site:  [forged], 88.222.185.23, 162.159.x, 162.159.x, 74.220.4
 Direct, forging a chain: [forged…], 74.220.48.2, 88.222.185.23, 172.70.x, 10.29.x                    → 88.222.185.23
 ```
 
-If the relay's chain is too short or holds something that isn't an IP, the relay's address is used. Both paths are covered by tests with forged headers.
+If there are fewer entries than `TRUSTED_PROXY_HOPS`, or that entry isn't an IP, the TCP address is used. If the relay's chain is too short or holds something that isn't an IP, the relay's address is used. Both paths are covered by tests with forged headers.
 
-**Limit:** anything else running on Render in the same region shares that outbound range, so it could call the API as a "relay" and choose its IP. That needs an attacker hosting on Render, and only dodges the rate limit. **Upgrade path:** a custom domain with Cloudflare in front of both services, so the API is reached only through one known proxy chain.
+**Limit:** anything else running on Render in the same region shares that outbound range, so it could call the API as a "relay" and choose its IP. That needs an attacker hosting on Render. It doesn't give access to any data, but the chosen IP is used everywhere the client IP is: the rate limit, the access log and the key-reveal audit line. So until the upgrade, the IP in those logs can't be fully trusted for requests from that range. **Upgrade path:** a custom domain with Cloudflare in front of both services, so the API is reached only through one known proxy chain.
 
 **How it counts:** a token bucket per key. A client may send the whole minute's allowance at once, and then earns one request back every `60 / limit` seconds (one per second at 60). `Retry-After` is the wait for the next one, rounded up to whole seconds. "Everything else" is set by `RATE_LIMIT_PER_MINUTE` ([operations.md §1](./operations.md)).
 

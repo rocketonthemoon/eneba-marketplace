@@ -199,7 +199,7 @@ Paste this table, filled in, into the conversation. The next PRs use it.
 
 | PR | Uses |
 |:--|:--|
-| The deploy work with roadmap PR 19b (live services come last, [implementation.md](./implementation.md)) | Sets the measured `TRUSTED_PROXY_HOPS`; handles the direct-call finding in the rate limiter; removes `/api/diag/*` (the Postgres major is already pinned to 18) |
+| The deploy work with roadmap PR 19b (live services come last, [implementation.md](./implementation.md)) | **Done (2026-12-13):** `TRUSTED_PROXY_HOPS=3` plus the store site as a relay (`TRUSTED_RELAY_*`); `/api/diag/*` removed; asset cache headers fixed (the Postgres major is already pinned to 18) |
 | Auth (roadmap PR 6, already built against a fake Google) | The cookie result; if it failed, the custom domain becomes a requirement |
 
 ---

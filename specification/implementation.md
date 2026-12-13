@@ -362,7 +362,7 @@ Shipped as three PRs (user's choice), each with its own screenshots:
 | **Tests first** | Playwright: sign in → browse → checkout (mock) → reveal key, against Testcontainers Postgres |
 | **Depends on** | 18a, 18b, 18c |
 | **New dependencies** | `@playwright/test`, `testcontainers` (Node), dev only (approved 2026-12-13). No Sentry: dropped on 2026-12-13 because it needs a subscription ([operations.md §6](./operations.md)) |
-| **Split (2026-12-13)** | **19a:** the e2e test, the `e2e` CI job and `deploy.yml`, which skips until its secrets exist. **19b:** once the user has set up Render, Google, Stripe and R2: the hook secrets, the runbook's live checks and the "Live services come last" table above |
+| **Split (2026-12-13)** | **19a:** the e2e test, the `e2e` CI job and `deploy.yml`, which skips until its secrets exist. **19b:** once the user has set up Render, Google, Stripe and R2: the hook secrets, the runbook's live checks (which added the relay-aware client IP, `TRUSTED_RELAY_*`, the `render.yaml` cache-header order and the removal of `/api/diag/*`) and the "Live services come last" table above |
 | **Done when** | 19a: the `e2e` CI job is green and `deploy.yml` skips cleanly. 19b: `main` deploys through `deploy.yml` |
 
 ### Stretch — Nightly backup

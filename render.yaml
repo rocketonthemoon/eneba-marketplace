@@ -29,7 +29,7 @@ services:
       # refuses a database URL that doesn't require TLS (operations.md §1).
       - key: DATABASE_URL
         sync: false
-      # The static site's URL, e.g. https://eneba-web.onrender.com (no trailing slash).
+      # The static site's URL, here https://eneba-web-jpx2.onrender.com (no trailing slash).
       - key: FRONTEND_ORIGIN
         sync: false
       # Production refuses "mock".
