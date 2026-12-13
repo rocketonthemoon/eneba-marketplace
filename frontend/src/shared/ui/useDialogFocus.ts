@@ -68,9 +68,12 @@ function useInitialFocusRestore(open: boolean, containerRef: RefObject<HTMLEleme
   useEffect(() => {
     const container = containerRef.current;
     if (!open || !container) return;
+    if (!isVisibleElement(container)) return;
 
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const frame = window.requestAnimationFrame(() => focusFirstElement(container));
+    const frame = window.requestAnimationFrame(() => {
+      if (isVisibleElement(container)) focusFirstElement(container);
+    });
 
     return () => {
       window.cancelAnimationFrame(frame);
@@ -90,6 +93,7 @@ function useModalKeyTrap(
     if (!open || !container) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!isVisibleElement(container)) return;
       if (event.key === 'Escape') {
         event.stopPropagation();
         invokeClose(onCloseRef);
@@ -115,6 +119,7 @@ function useOutsideClickDismiss(
     const trigger = triggerRef ? triggerRef.current : null;
 
     const onMouseDown = (event: MouseEvent) => {
+      if (!isVisibleElement(container)) return;
       if (isOutsideTarget(event.target, container, trigger)) {
         invokeClose(onCloseRef);
       }

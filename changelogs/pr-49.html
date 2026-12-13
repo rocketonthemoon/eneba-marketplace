@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #49 — Fix mobile right-side profile navigation drawer</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; max-width: 420px; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #49 — Fix mobile right-side profile navigation drawer</h1>
+  <p class="meta">2026-12-13 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/49">GitHub PR #49</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-49.md"><code>pr-plans/pr-49.md</code></a> · <span class="pill">frontend</span> <span class="pill">mobile</span> <span class="pill">bugfix</span></p>
+
+  <h2>Why</h2>
+  <p>On mobile viewports (<code>&lt;= 860px</code>), tapping the top-right account avatar opened <code>MobileAvatarDrawer</code>, but selecting any option inside the drawer closed it without navigating. Because the CSS-hidden desktop header stayed mounted in the DOM, opening <code>avatarMenuOpen</code> also mounted <code>DesktopAvatarPopover</code> with a global <code>mousedown</code> outside-click dismiss handler that fired before button <code>click</code> handlers inside the mobile drawer.</p>
+
+  <h2>What changed</h2>
+  <ul>
+    <li><strong>Visibility guard in <code>shared/ui/useDialogFocus.ts</code>:</strong> Prevented hidden containers (<code>getClientRects().length === 0</code>) from stealing initial focus, intercepting key events, or registering/triggering outside-click dismissal.</li>
+    <li><strong>Viewport-gated popovers &amp; mobile drawer parity in <code>shared/layout/Header.tsx</code>:</strong> Added <code>useIsMobile()</code> (<code>useSyncExternalStore</code> matching <code>(max-width: 860px)</code>) so desktop cart/account popovers and <code>MobileAvatarDrawer</code> only mount in their active viewport range, restored focus back to the mobile avatar trigger on close, and shared <code>buildAvatarMenuRows</code> so mobile includes icons and the <code>Cashback</code> link.</li>
+  </ul>
+
+  <h2>Root cause &amp; fix flow</h2>
+  <div class="mermaid">
+flowchart LR
+    before["Before (&lt;=860px): tap row in MobileAvatarDrawer"] --> md["document mousedown hits hidden DesktopAvatarPopover"] --> close["setAvatarMenuOpen(false) before click fires"]
+    after["After (&lt;=860px): only MobileAvatarDrawer mounts"] --> click["tap row fires onSelectPath(row.path)"] --> nav["Navigates to /account, /orders, /keys, etc."]
+  </div>
+
+  <h2>Screenshots</h2>
+  <figure class="shot"><img src="screenshots/pr-49/mobile-profile-drawer.png" alt="Mobile profile drawer open at 390px"><figcaption>Signed-in <code>MobileAvatarDrawer</code> open at <code>390×844</code> with desktop-matching icons and the <code>Cashback</code> row.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-49/mobile-account-loaded.png" alt="Account Overview after clicking My account on mobile"><figcaption>Selecting <code>My account</code> from the mobile profile drawer navigates cleanly to <code>/en/account</code>.</figcaption></figure>
+
+  <h2>Checks</h2>
+  <ul>
+    <li><code>npm run lint</code>, <code>npx tsc --noEmit</code>, <code>npm run e2e:typecheck</code>, and <code>npm run build</code>: all pass.</li>
+    <li>Chrome Playwright regression test (<code>390×844</code> mobile + <code>1280×800</code> desktop): verified mobile drawer opening, navigation to <code>/en/account</code> and <code>/en/wallet?tab=cashback</code>, <code>Escape</code> focus restoration, desktop popover isolation, and <code>0</code> hidden overlapping dialogs.</li>
+    <li>CodeScene: <code>code_health_review</code> scored <code>10.0</code> on both <code>Header.tsx</code> and <code>useDialogFocus.ts</code>; <code>pre_commit_code_health_safeguard</code> passed (<code>quality_gates: "passed"</code>).</li>
+    <li>Spec-compliance reviewer subagent: PASS.</li>
+  </ul>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>
