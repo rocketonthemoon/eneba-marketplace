@@ -82,7 +82,7 @@ services:
       # If the backend's URL differs (name taken), change it here and in the runbook.
       - type: rewrite
         source: /api/*
-        destination: https://eneba-api.onrender.com/api/*
+        destination: https://eneba-api-u7y4.onrender.com/api/*
       - type: rewrite
         source: /*
         destination: /index.html
@@ -90,7 +90,7 @@ services:
       - path: /*
         name: Content-Security-Policy
         # img-src gains the R2 public URL when product images move to R2 (roadmap PR 5).
-        value: "default-src 'self'; script-src 'self'; img-src 'self' https://lh3.googleusercontent.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        value: "default-src 'self'; script-src 'self'; img-src 'self' https://pub-171d376f3ed341e7a6b2fcd2aae836c3.r2.dev https://lh3.googleusercontent.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
       - path: /*
         name: Strict-Transport-Security
         value: max-age=31536000
