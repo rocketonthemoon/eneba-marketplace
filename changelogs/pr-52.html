@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #52 — Frontend security, session isolation, pagination races &amp; headers</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #52 — Frontend security, session isolation, pagination races &amp; headers</h1>
+  <p class="meta">2026-12-13 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/52">GitHub PR #52</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-52.md"><code>pr-plans/pr-52.md</code></a> · <span class="pill">frontend</span> <span class="pill">security</span> <span class="pill">infra</span></p>
+
+  <h2>Why</h2>
+  <p>Follow-up to PR #51 completing all remaining verified High and Medium audit findings across checkout submission, session boundaries, pagination retry/abort behavior, out-of-order optimistic mutations, static security headers, and CI deploy hook validation while keeping Render static-site deployment intact.</p>
+
+  <h2>What changed</h2>
+  <ul>
+    <li><strong>Checkout &amp; confirmation safety (<code>CheckoutPage.tsx</code>, <code>checkout/api.ts</code>, <code>ConfirmationPage.tsx</code>):</strong> Added a synchronous <code>submittingRef</code> double-submit guard, passed an unmount-aborted <code>AbortSignal</code> through <code>startCheckout</code>, and reset <code>cleared.current</code> on <code>:id</code> route changes in <code>ConfirmationPage</code>.</li>
+    <li><strong>User &amp; tab isolation (<code>RequireAuth.tsx</code>, <code>AuthProvider.tsx</code>, <code>shared/session/session.ts</code>, <code>CartProvider.tsx</code>):</strong> Keyed <code>&lt;Outlet key={state.user.id} /&gt;</code>, cleared checkout <code>sessionStorage</code> keys on <code>signOut</code> and <code>endSession</code> without breaking <code>routes.tsx</code> chunk splitting, and added a <code>storage</code> event listener to keep multi-tab carts synchronized.</li>
+    <li><strong>Pagination &amp; request ordering (<code>KeysLibraryPage.tsx</code>, <code>useProductList.ts</code>, <code>WishlistProvider.tsx</code>, <code>useChangeLanguage.ts</code>):</strong> Kept <code>Load more</code> accessible on <code>KeysLibraryPage</code> even when the first order page contains zero completed orders, added inline load-more failure recovery and clean abort handling, wired <code>AbortController</code> into <code>useProductList</code> pagination, and added sequence tokens to prevent out-of-order wishlist/language mutations from overwriting newer state.</li>
+    <li><strong>Redirect, CSV &amp; infra hardening (<code>routing.ts</code>, <code>router.tsx</code>, <code>LangGate.tsx</code>, <code>WalletPage.tsx</code>, <code>deploy.yml</code>, <code>security-headers.conf</code>, <code>nginx.conf</code>, <code>render.yaml</code>, <code>compose.yaml</code>):</strong> Blocked <code>/\</code> protocol-relative paths alongside <code>//</code>, escaped CSV formula prefixes in wallet transaction exports, required <code>https://</code> on Render deploy hook secrets in <code>deploy.yml</code>, added <code>X-Frame-Options: DENY</code> and <code>Permissions-Policy</code> headers, enabled <code>server_tokens off;</code> in Nginx, and applied <code>cap_drop: [ALL]</code> + <code>no-new-privileges:true</code> in <code>compose.yaml</code>.</li>
+  </ul>
+
+  <h2>Session &amp; checkout cleanup flow</h2>
+  <div class="mermaid">
+flowchart LR
+    SO["signOut / endSession (401 or cross-tab)"] --> CL["clearCheckoutSessionStorage()"]
+    CL --> K1["Remove eneba_checkout_key_v1"]
+    CL --> K2["Remove eneba_checkout_order_v1"]
+    RA["RequireAuth Outlet keyed by user.id"] --> FL["Fresh per-user route subtree"]
+  </div>
+
+  <h2>Checks</h2>
+  <ul>
+    <li><code>npm run lint</code>, <code>npm run e2e:typecheck</code>, and <code>npm run build</code> (with clean <code>checkout</code> code-splitting): passed.</li>
+    <li>CodeScene <code>pre_commit_code_health_safeguard</code>: passed (<code>quality_gates: "passed"</code>; <code>CheckoutPage.tsx</code>, <code>WishlistProvider.tsx</code>, and <code>useProductList.ts</code> improved).</li>
+    <li>Spec-compliance reviewer subagent: PASS.</li>
+  </ul>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>
