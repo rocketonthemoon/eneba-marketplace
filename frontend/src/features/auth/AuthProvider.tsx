@@ -3,7 +3,7 @@ import { useNavigate } from '@/shared/i18n/router';
 import { ApiError, setUnauthorizedHandler } from '@/shared/api/client';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useI18n } from '@/shared/i18n/i18n';
-import { SessionContext, type AuthState, type Session, type User } from '@/shared/session/session';
+import { clearCheckoutSessionStorage, SessionContext, type AuthState, type Session, type User } from '@/shared/session/session';
 import { useApp } from '@/shared/state/AppContext';
 import { fetchMe, googleSignInUrl, logout } from './api';
 import { isAuthMessage, openAuthChannel, type AuthMessage } from './channel';
@@ -39,6 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (stateRef.current.status !== 'signedIn') return; // never signed in: no toast, no redirect
       stateRef.current = { status: 'signedOut' };
       setState(stateRef.current);
+      clearCheckoutSessionStorage();
       if (tellOtherTabs) channelRef.current?.postMessage(message);
       if (message.type === 'expired') showToast(t(SESSION_EXPIRED));
       navigate(loginPath(currentPath()), { replace: true });
@@ -107,6 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     stateRef.current = { status: 'signedOut' };
     setState(stateRef.current);
+    clearCheckoutSessionStorage();
     channelRef.current?.postMessage({ type: 'signedOut' } satisfies AuthMessage);
     showToast(t('auth.signedOut'));
     navigate('/', { replace: true });

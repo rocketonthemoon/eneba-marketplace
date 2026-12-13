@@ -19,7 +19,7 @@ import { stripLang, withLang } from './routing';
 import type { Lang } from './translate';
 
 function isAppPath(path: string): boolean {
-  return path.startsWith('/') && !path.startsWith('//');
+  return path.startsWith('/') && !/^\/[\\/]/.test(path);
 }
 
 /** `to` with the language in front, when it is an app path. */

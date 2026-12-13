@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '@/shared/api/client';
 import { useI18n } from '@/shared/i18n/i18n';
+import type { Message } from '@/shared/i18n/message';
 import { useSession } from '@/shared/session/session';
 import { useApp } from '@/shared/state/AppContext';
 import { addToWishlist, getWishlist, removeFromWishlist } from './api';
@@ -17,24 +18,15 @@ interface Wishlist {
 
 const WishlistContext = createContext<Wishlist | null>(null);
 
-/** Knows which products the signed-in buyer has saved, for every heart on the page. */
-export function WishlistProvider({ children }: { children: ReactNode }) {
-  const { state } = useSession();
-  const { showToast } = useApp();
-  const { t } = useI18n();
-  const [ids, setIds] = useState<ReadonlySet<string>>(new Set());
-  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
-  const idsRef = useRef(ids);
-  const userId = state.status === 'signedIn' ? state.user.id : null;
-
-  const apply = useCallback((next: ReadonlySet<string>) => {
-    idsRef.current = next;
-    setIds(next);
-  }, []);
-
-  // Load the ids for this user; forget them on sign-out.
+function useWishlistSync(
+  userId: string | null,
+  apply: (next: ReadonlySet<string>) => void,
+  resetSeq: () => void,
+  resetRemoved: () => void,
+) {
   useEffect(() => {
-    setRemoved(new Set());
+    resetSeq();
+    resetRemoved();
     if (!userId) {
       apply(new Set());
       return;
@@ -46,33 +38,72 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
         if (!controller.signal.aborted && !(err instanceof ApiError)) console.error(err);
       });
     return () => controller.abort();
-  }, [userId, apply]);
+  }, [userId, apply, resetSeq, resetRemoved]);
+}
+
+interface RollbackInput {
+  err: unknown;
+  adding: boolean;
+  productId: string;
+  idsRef: { current: ReadonlySet<string> };
+  apply: (next: ReadonlySet<string>) => void;
+  markRemoved: (gone: boolean) => void;
+  notify: (message: Message) => void;
+}
+
+function rollbackIfUnchanged({ err, adding, productId, idsRef, apply, markRemoved, notify }: RollbackInput) {
+  const now = idsRef.current;
+  if (now.has(productId) === adding) {
+    apply(flip(now, productId));
+    markRemoved(adding);
+  }
+  if (err instanceof ApiError && err.status === 401) return;
+  notify(failureMessage(err, adding));
+}
+
+/** Knows which products the signed-in buyer has saved, for every heart on the page. */
+export function WishlistProvider({ children }: { children: ReactNode }) {
+  const { state } = useSession();
+  const { showToast } = useApp();
+  const { t } = useI18n();
+  const [ids, setIds] = useState<ReadonlySet<string>>(new Set());
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  const idsRef = useRef(ids);
+  const opSeqRef = useRef(new Map<string, number>());
+  const userId = state.status === 'signedIn' ? state.user.id : null;
+
+  const apply = useCallback((next: ReadonlySet<string>) => {
+    idsRef.current = next;
+    setIds(next);
+  }, []);
+
+  const resetSeq = useCallback(() => opSeqRef.current.clear(), []);
+  const resetRemoved = useCallback(() => setRemoved(new Set()), []);
+  useWishlistSync(userId, apply, resetSeq, resetRemoved);
+
+  const notify = useCallback((m: Message) => showToast(t(m.key, m.params)), [showToast, t]);
 
   const toggle = useCallback(
     (productId: string, title: string) => {
       const adding = !idsRef.current.has(productId);
+      const seq = (opSeqRef.current.get(productId) ?? 0) + 1;
+      opSeqRef.current.set(productId, seq);
       apply(flip(idsRef.current, productId));
-      const markRemoved = (gone: boolean) =>
-        setRemoved((r) => (r.has(productId) === gone ? r : flip(r, productId)));
+      const markRemoved = (gone: boolean) => setRemoved((r) => (r.has(productId) === gone ? r : flip(r, productId)));
       markRemoved(!adding);
-      (adding ? addToWishlist(productId) : removeFromWishlist(productId))
-        .then(() => {
-          showToast(t(adding ? 'wishlist.saved' : 'wishlist.removed', { title }));
-        })
-        .catch((err: unknown) => {
-          // Roll back only this product: other clicks may have happened since.
-          const now = idsRef.current;
-          if (now.has(productId) === adding) {
-            apply(flip(now, productId));
-            markRemoved(adding);
-          }
-          if (!(err instanceof ApiError && err.status === 401)) {
-            const message = failureMessage(err, adding);
-            showToast(t(message.key, message.params));
-          }
-        });
+      const req = adding ? addToWishlist(productId) : removeFromWishlist(productId);
+      req.then(
+        () => {
+          if (opSeqRef.current.get(productId) !== seq) return;
+          notify({ key: adding ? 'wishlist.saved' : 'wishlist.removed', params: { title } });
+        },
+        (err: unknown) => {
+          if (opSeqRef.current.get(productId) !== seq) return;
+          rollbackIfUnchanged({ err, adding, productId, idsRef, apply, markRemoved, notify });
+        },
+      );
     },
-    [apply, showToast, t],
+    [apply, notify],
   );
 
   const value = useMemo<Wishlist>(() => ({ ids, toggle, removed }), [ids, toggle, removed]);

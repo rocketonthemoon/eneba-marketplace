@@ -43,6 +43,20 @@ export function displayName(user: User): string {
   return user.username || user.fullName || user.email.split('@')[0];
 }
 
+/** Session-scoped storage keys shared with checkout cleanup on sign-out. */
+export const CHECKOUT_IDEMPOTENCY_STORAGE_KEY = 'eneba_checkout_key_v1';
+export const PENDING_ORDER_STORAGE_KEY = 'eneba_checkout_order_v1';
+
+/** Clears checkout idempotency and pending-order keys when a session ends. */
+export function clearCheckoutSessionStorage(): void {
+  try {
+    sessionStorage.removeItem(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
+    sessionStorage.removeItem(PENDING_ORDER_STORAGE_KEY);
+  } catch {
+    // Storage blocked: nothing to clear.
+  }
+}
+
 /** One or two capital letters for the avatar circle. */
 export function initials(user: User): string {
   const source = user.fullName?.trim() || user.username || user.email;

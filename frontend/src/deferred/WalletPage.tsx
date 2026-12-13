@@ -28,10 +28,15 @@ function tabFrom<T extends string>(params: URLSearchParams, tabs: readonly T[]):
   return tabs.find((t) => t === raw) ?? tabs[0];
 }
 
+function csvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 function downloadTransactionsCsv(rows: readonly WalletTx[]) {
   const header = 'ID,Type,Title,Meta,AmountEUR,Status';
   const lines = rows.map((t) =>
-    [t.id, t.type, `"${t.title.replace(/"/g, '""')}"`, `"${t.meta.replace(/"/g, '""')}"`, t.amount.toFixed(2), t.status].join(','),
+    [csvCell(t.id), csvCell(t.type), csvCell(t.title), csvCell(t.meta), csvCell(t.amount.toFixed(2)), csvCell(t.status)].join(','),
   );
   const blob = new Blob([[header, ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);

@@ -44,6 +44,31 @@ function load(userId: string | null): CartLine[] {
   }
 }
 
+function useCartPersistence(owner: string | null, lines: readonly CartLine[], commit: (next: readonly CartLine[]) => void) {
+  useEffect(() => {
+    if (!owner) return;
+    const key = storageKey(owner);
+    const serialized = serializeCart(lines);
+    try {
+      if (localStorage.getItem(key) !== serialized) localStorage.setItem(key, serialized);
+    } catch {
+      // Quota or blocked storage: the cart still works for this visit.
+    }
+  }, [owner, lines]);
+
+  // Keep open tabs signed in as the same buyer in sync when another tab edits the cart.
+  useEffect(() => {
+    if (!owner) return;
+    const key = storageKey(owner);
+    const onStorage = (e: StorageEvent) => {
+      if (e.storageArea !== localStorage || e.key !== key) return;
+      commit(parseStoredCart(e.newValue));
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [owner, commit]);
+}
+
 /**
  * The signed-in buyer's cart (US-4.1, US-4.2). It lives in the browser
  * (edge case 4.3), saved per user, and is empty while signed out.
@@ -67,21 +92,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setLines(next);
   }
 
-  // Save every change for this user.
-  useEffect(() => {
-    if (!owner) return;
-    try {
-      localStorage.setItem(storageKey(owner), serializeCart(lines));
-    } catch {
-      // Quota or blocked storage: the cart still works for this visit.
-    }
-  }, [owner, lines]);
-
   const commit = useCallback((next: readonly CartLine[]) => {
     if (next === linesRef.current) return;
     linesRef.current = next;
     setLines(next);
   }, []);
+
+  useCartPersistence(owner, lines, commit);
 
   const add = useCallback(
     (product: ProductSummary): boolean => {
