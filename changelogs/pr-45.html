@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #45 — Dedicated 404 route, purchase flow guards, price validation, and full EN/LT parity</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  figure.shot { margin: 16px 0; }
+  figure.shot img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  figure.shot figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #45 — Dedicated 404 route, purchase flow guards, price validation, and full EN/LT parity</h1>
+  <p class="meta">2026-12-13 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/45">GitHub PR #45</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-45.md"><code>pr-plans/pr-45.md</code></a> · <span class="pill">frontend</span> <span class="pill">flows</span> <span class="pill">i18n</span></p>
+
+  <h2>Why</h2>
+  <p>Following PR #44's WCAG accessibility, reflow, and <code>/keys</code> separation work, this follow-up closes remaining Medium and Minor UX edge cases across routing, validation, cart/checkout feedback, confirmation recovery, clipboard fallback, and English/Lithuanian translation parity.</p>
+
+  <h2>What changed</h2>
+  <ul>
+    <li><strong>Dedicated 404 route (<code>app/NotFoundPage.tsx</code>, <code>app/routes.tsx</code>, <code>06-account.md</code>):</strong> Unknown routes now render a localized 404 page with Home and Store actions instead of silently falling back to the home page, with <code>specification/userstories/06-account.md</code> updated to match.</li>
+    <li><strong>Buy Now failure guard (<code>shared/cart/cart.ts</code>, <code>CartProvider.tsx</code>, <code>ProductDetailPage.tsx</code>):</strong> <code>Cart.add</code> returns whether the product is in the cart (<code>added</code> or <code>capped</code>) so "Buy now" avoids navigating to <code>/checkout</code> when adding fails (out of stock or cart full).</li>
+    <li><strong>Cart &amp; Checkout checking indicator (<code>CartPage.tsx</code>, <code>CheckoutPage.tsx</code>):</strong> Shows an accessible <code>role="status"</code> spinner banner while live price/stock validation is loading instead of silently keeping the checkout/pay CTA disabled.</li>
+    <li><strong>Confirmation timeout retry (<code>ConfirmationPage.tsx</code>):</strong> Adds a "Try again" button when order polling ends in <code>stillProcessing</code> or <code>unreachable</code> so the buyer can resume checking without manually reloading.</li>
+    <li><strong>Store inline price validation (<code>StoreCatalogPage.tsx</code>):</strong> Validates numeric inputs and <code>min &lt;= max</code> via <code>validatePriceRange</code>, surfacing inline <code>role="alert"</code> messages and <code>aria-invalid</code> state.</li>
+    <li><strong>Header <code>return_to</code> &amp; Cashback tab (<code>routing.ts</code>, <code>Header.tsx</code>):</strong> Preserves current in-app location on desktop and mobile Log in triggers via <code>loginHref</code>, and routes the avatar menu Cashback item directly to <code>/wallet?tab=cashback</code>.</li>
+    <li><strong>Clipboard selection fallback (<code>RevealedKeys.tsx</code>):</strong> Selects the key code text in the DOM when <code>navigator.clipboard.writeText</code> is unavailable so "Select to copy" is immediately actionable.</li>
+    <li><strong>EN/LT parity, plurals, titles &amp; flag <code>alt</code> (<code>en.ts</code>, <code>lt.ts</code>, <code>useRouteTitle.ts</code>, layouts):</strong> Localized remaining hardcoded UI strings with Lithuanian 3-form <code>pluralForm</code> support, added route-aware localized <code>document.title</code> management, and set decorative LT flag icons next to text to <code>alt="" aria-hidden="true"</code>.</li>
+  </ul>
+
+  <h2>Purchase &amp; recovery flow</h2>
+  <div class="mermaid">
+flowchart LR
+    detail["ProductDetailPage: Buy now"] -->|Cart.add == true| checkout["Cart / Checkout: Checking latest prices"]
+    detail -->|outOfStock or full| stay["Stay on product with toast"]
+    checkout -->|Pay &amp; redirect| confirm["ConfirmationPage: Poll order"]
+    confirm -->|stillProcessing / unreachable| retry["Try again button restarts poll"]
+  </div>
+
+  <h2>Screenshots</h2>
+  <figure class="shot"><img src="screenshots/pr-45/not-found-404.png" alt="404 Page not found view"><figcaption>Dedicated 404 route with localized heading, Home/Store links, and preserved <code>?return_to=</code> on Log in.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-45/store-price-validation.png" alt="Store inline price validation alert"><figcaption>Store catalog inline validation error when min price exceeds max price.</figcaption></figure>
+  <figure class="shot"><img src="screenshots/pr-45/lt-product-detail.png" alt="Lithuanian product detail page"><figcaption>Lithuanian mode (<code>/lt/product/...</code>): localized type badge, 3-form stock plural (<code>Yra 3 raktai</code>), headings, and browser tab title.</figcaption></figure>
+
+  <h2>Checks</h2>
+  <ul>
+    <li><code>npm run lint</code>, <code>npx tsc --noEmit</code>, <code>npm run e2e:typecheck</code>, and <code>npm run build</code>: all pass.</li>
+    <li>CodeScene: <code>pre_commit_code_health_safeguard</code> passed (all modified files Green, 9.09–10.0; <code>ConfirmationPage.tsx</code> improved).</li>
+    <li>Spec-compliance reviewer subagent: PASS (after updating <code>06-account.md</code> per user approval, moving <code>NotFoundPage.tsx</code> to <code>app/</code>, and fixing <code>ProductDetailPage</code> title effect deps).</li>
+    <li>Headless Chrome verification: 404 page, Store min&gt;max validation alert, Login <code>return_to</code> href, and Lithuanian product title/plural checks all passed.</li>
+  </ul>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>
