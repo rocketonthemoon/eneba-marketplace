@@ -137,9 +137,9 @@ function WalletOverviewTab({
           <span>Top-up balance</span>
           <span>&euro;{topupBalance.toFixed(2)}</span>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid var(--color-portal-border)', fontSize: 13, fontWeight: 700 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '10px 0', borderBottom: '1px solid var(--color-portal-border)', fontSize: 13, fontWeight: 700 }}>
           <span>Bonus balance</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <span>&euro;{bonusBalance.toFixed(2)}</span>
             {bonusBalance > 0 && (
               <button
@@ -366,13 +366,13 @@ function WalletGiftCardTab({
       <p style={{ marginTop: 6, fontSize: 12, fontWeight: 600, color: 'var(--color-portal-muted)' }}>
         Enter your Eneba Gift Card voucher code to credit your Top-up Balance.
       </p>
-      <div style={{ marginTop: 14, display: 'flex', gap: 8 }}>
+      <div style={{ marginTop: 14, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <input
           type="text"
           value={giftCode}
           onChange={(e) => onChangeCode(e.target.value)}
           placeholder="Enter gift card code"
-          style={{ flex: 1, height: 42, padding: '0 12px', border: '1px solid var(--color-portal-border)', fontWeight: 700 }}
+          style={{ flex: '1 1 160px', minWidth: 0, height: 42, padding: '0 12px', border: '1px solid var(--color-portal-border)', fontWeight: 700 }}
         />
         <button type="button" onClick={onRedeem} className="eneba-btn-primary" style={{ width: 'auto', padding: '0 20px' }}>
           Redeem
@@ -437,13 +437,13 @@ export function WalletPage() {
   return (
     <PortalLayout breadcrumb="Balance">
       <h1 className="eneba-portal-h1" style={{ marginBottom: 14 }}>Balance</h1>
+      <WalletTabsBar
+        tab={tab}
+        cashbackBalance={cashbackBalance}
+        transactionCount={transactions.length}
+        onSelectTab={(nextTab) => setSearchParams({ tab: nextTab })}
+      />
       <MaintenanceZone>
-        <WalletTabsBar
-          tab={tab}
-          cashbackBalance={cashbackBalance}
-          transactionCount={transactions.length}
-          onSelectTab={(nextTab) => setSearchParams({ tab: nextTab })}
-        />
 
         {tab === 'overview' && (
           <WalletOverviewTab

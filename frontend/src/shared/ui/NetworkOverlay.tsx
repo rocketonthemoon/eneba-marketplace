@@ -14,6 +14,7 @@ export function GlobalFeedbackOverlay() {
         position: 'fixed',
         bottom: 68,
         left: 20,
+        right: 20,
         zIndex: 9000,
         backgroundColor: '#150734',
         border: '1px solid var(--color-cashback)',
@@ -22,7 +23,7 @@ export function GlobalFeedbackOverlay() {
         color: '#fff',
         fontSize: 13,
         fontWeight: 800,
-        maxWidth: 360,
+        maxWidth: 'min(360px, calc(100vw - 40px))',
       }}
     >
       {toastMessage}

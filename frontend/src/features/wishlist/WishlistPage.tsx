@@ -70,7 +70,7 @@ export function WishlistPage() {
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
             <h1 style={{ fontSize: 'var(--fs-26)', fontWeight: 800, margin: 0, color: 'var(--color-text)' }}>{t('wishlist.title')}</h1>
             {load.status === 'ready' && items.length > 0 && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12, maxWidth: '100%' }}>
                 <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
                   {t(`wishlist.count.${pluralForm(lang, items.length)}` as const, { count: items.length })}
                 </span>
@@ -78,10 +78,10 @@ export function WishlistPage() {
                   aria-label={t('wishlist.sortLabel')}
                   value={sort}
                   onChange={(e) => setSort(e.target.value as WishlistSort)}
-                  style={{ height: 40, padding: '0 10px', backgroundColor: 'var(--color-bg-card)', border: '1px solid var(--color-border-subtle)', color: '#fff', fontSize: 13, fontWeight: 800 }}
+                  style={{ height: 40, padding: '0 10px', backgroundColor: 'var(--color-bg-card)', border: '1px solid var(--color-border-subtle)', color: '#fff', fontSize: 13, fontWeight: 800, maxWidth: '100%' }}
                 >
                   {SORTS.map((s) => (
-                    <option key={s.id} value={s.id}>{t(s.label)}</option>
+                    <option key={s.id} value={s.id} style={{ backgroundColor: '#290e67', color: '#fff' }}>{t(s.label)}</option>
                   ))}
                 </select>
               </div>

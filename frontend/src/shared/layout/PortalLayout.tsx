@@ -1,7 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from '@/shared/i18n/router';
 import { useI18n } from '@/shared/i18n/i18n';
 import { initials, useSession } from '../session/session';
+import { useApp } from '../state/AppContext';
+import { useIsMobile } from '../ui/useIsMobile';
+import { DesktopAvatarPopover, MobileAvatarDrawer } from './AccountMenu';
 import { CartIcon, EnebaLogo, GamepadIcon, SettingsCogIcon, UserIcon, WalletIcon } from '../ui/EnebaIcons';
 
 type PortalGroupKey = 'account' | 'balance' | 'settings';
@@ -29,21 +32,52 @@ function AccordionChevron({ expanded }: { expanded: boolean }) {
 }
 
 function PortalTopbar() {
-  const { state: auth, signIn } = useSession();
+  const { state: auth, signIn, signOut } = useSession();
+  const { topupBalance, bonusBalance } = useApp();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const isMobile = useIsMobile();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const avatarBtnRef = useRef<HTMLButtonElement>(null);
   const me = auth.status === 'signedIn' ? auth.user : null;
   const { t } = useI18n();
+  const totalWallet = topupBalance + bonusBalance;
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname, location.search, isMobile]);
+
+  useEffect(() => {
+    if (!me) setMenuOpen(false);
+  }, [me]);
+
+  const handleSelectPath = (path: string) => {
+    setMenuOpen(false);
+    navigate(path);
+  };
+
+  const handleSignOut = () => {
+    setMenuOpen(false);
+    void signOut();
+  };
 
   return (
     <header className="eneba-portal-topbar">
-      <Link to="/" style={{ display: 'flex', alignItems: 'center', textDecoration: 'none' }}>
+      <Link to="/" aria-label={t('header.home')} style={{ display: 'flex', alignItems: 'center', textDecoration: 'none' }}>
         <EnebaLogo width={118} height={36} />
       </Link>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, position: 'relative' }}>
         {auth.status === 'loading' ? null : me ? (
           <>
             <span className="eneba-desktop-only" style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>{me.email}</span>
-            <div
+            <button
+              ref={avatarBtnRef}
+              type="button"
+              aria-label={t('header.accountMenu')}
+              aria-haspopup="dialog"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((prev) => !prev)}
               style={{
                 width: 34,
                 height: 34,
@@ -59,7 +93,29 @@ function PortalTopbar() {
               }}
             >
               {initials(me)}
-            </div>
+            </button>
+            {menuOpen && !isMobile && (
+              <DesktopAvatarPopover
+                me={me}
+                totalWallet={totalWallet}
+                triggerRef={avatarBtnRef}
+                onClose={() => setMenuOpen(false)}
+                onSelectPath={handleSelectPath}
+                onSignOut={handleSignOut}
+                t={t}
+              />
+            )}
+            {menuOpen && isMobile && (
+              <MobileAvatarDrawer
+                me={me}
+                totalWallet={totalWallet}
+                triggerRef={avatarBtnRef}
+                onClose={() => setMenuOpen(false)}
+                onSelectPath={handleSelectPath}
+                onSignOut={handleSignOut}
+                t={t}
+              />
+            )}
           </>
         ) : (
           <button
@@ -80,6 +136,7 @@ function PortalMobileNav() {
   const location = useLocation();
   const navigate = useNavigate();
   const { t } = useI18n();
+  const navRef = useRef<HTMLElement>(null);
 
   const items = [
     { id: 'overview', path: '/account', label: t('portal.overview') },
@@ -89,8 +146,15 @@ function PortalMobileNav() {
     { id: 'settings', path: '/settings', label: t('portal.settings') },
   ];
 
+  useEffect(() => {
+    const activeBtn = navRef.current?.querySelector<HTMLButtonElement>('[aria-current="page"]');
+    activeBtn?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  }, [location.pathname]);
+
   return (
-    <div
+    <nav
+      ref={navRef}
+      aria-label={t('portal.myAccount')}
       className="eneba-mobile-only"
       style={{
         backgroundColor: 'var(--color-portal-sidebar)',
@@ -106,6 +170,7 @@ function PortalMobileNav() {
           <button
             key={item.id}
             type="button"
+            aria-current={active ? 'page' : undefined}
             onClick={() => navigate(item.path)}
             style={{
               minHeight: 44,
@@ -123,7 +188,7 @@ function PortalMobileNav() {
           </button>
         );
       })}
-    </div>
+    </nav>
   );
 }
 

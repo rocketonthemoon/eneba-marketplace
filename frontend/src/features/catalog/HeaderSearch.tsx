@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FocusEvent, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FocusEvent, type FormEvent, type KeyboardEvent } from 'react';
 import { useNavigate } from '@/shared/i18n/router';
 import { useI18n } from '@/shared/i18n/i18n';
 import { formatCents } from '@/shared/money/money';
@@ -25,6 +25,7 @@ export function HeaderSearch() {
   const navigate = useNavigate();
   const { t } = useI18n();
   const listboxId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -92,10 +93,11 @@ export function HeaderSearch() {
   };
 
   return (
-    <form role="search" onSubmit={submit} onBlur={handleBlur} style={{ position: 'relative', flex: 1, maxWidth: 550 }}>
+    <form role="search" onSubmit={submit} onBlur={handleBlur} style={{ position: 'relative', flex: 1, maxWidth: 550, minWidth: 0 }}>
       <div className={`eneba-search-box ${focused ? 'eneba-search-box--focused' : ''}`} style={{ width: '100%' }}>
         <SearchIcon size={20} style={{ color: 'var(--color-text)' }} />
         <input
+          ref={inputRef}
           value={query}
           maxLength={MAX_QUERY}
           role="combobox"
@@ -108,13 +110,17 @@ export function HeaderSearch() {
           onKeyDown={handleKeyDown}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t('search.placeholder')}
-          style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--color-text)', fontFamily: 'var(--font-sans)', fontSize: 'var(--fs-16)', fontWeight: 600 }}
+          style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', color: 'var(--color-text)', fontFamily: 'var(--font-sans)', fontSize: 'var(--fs-16)', fontWeight: 600 }}
         />
         {query && (
           <button
             type="button"
             aria-label={t('search.clear')}
-            onClick={() => setQuery('')}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              setQuery('');
+              inputRef.current?.focus();
+            }}
             style={{
               background: 'transparent',
               border: 'none',
@@ -148,6 +154,7 @@ export function HeaderSearch() {
                 type="button"
                 role="option"
                 aria-selected={highlighted}
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => openSuggestion(s.slug)}
                 style={{
                   display: 'flex',
@@ -170,7 +177,7 @@ export function HeaderSearch() {
               </button>
             );
           })}
-          <button type="submit" style={{ padding: '10px 14px', backgroundColor: 'var(--color-bg-section-alt)', border: 'none', color: 'var(--color-yellow)', fontSize: 12, fontWeight: 800, textAlign: 'center' }}>
+          <button type="submit" onMouseDown={(e) => e.preventDefault()} style={{ padding: '10px 14px', backgroundColor: 'var(--color-bg-section-alt)', border: 'none', color: 'var(--color-yellow)', fontSize: 12, fontWeight: 800, textAlign: 'center' }}>
             {t('search.seeAll', { query: trimmed })}
           </button>
         </div>

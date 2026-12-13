@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from '@/shared/i18n/router';
 import { useI18n } from '@/shared/i18n/i18n';
 import { nameOf } from '@/shared/i18n/named';
-import { useDialogFocus } from '../ui/useDialogFocus';
+import { useDialogFocus, useBackdropClose } from '../ui/useDialogFocus';
 import { CATEGORY_MENU_TREE, type CategoryMenuNode } from './categoryMenu';
 import { EnebaLogo } from '../ui/EnebaIcons';
 
 interface CategorySidePanelProps {
   open: boolean;
+  triggerRef?: React.RefObject<HTMLElement | null>;
   onClose: () => void;
 }
 
@@ -133,19 +134,24 @@ function SidePanelMenuList({ items, onSelect }: { items: CategoryMenuNode[]; onS
   );
 }
 
-export function CategorySidePanel({ open, onClose }: CategorySidePanelProps) {
+function clearStack(prev: CategoryMenuNode[]): CategoryMenuNode[] {
+  return prev.length === 0 ? prev : [];
+}
+
+export function CategorySidePanel({ open, triggerRef, onClose }: CategorySidePanelProps) {
   const navigate = useNavigate();
   const { t } = useI18n();
   const [menuStack, setMenuStack] = useState<CategoryMenuNode[]>([]);
   const panelRef = useRef<HTMLElement>(null);
-  useDialogFocus({ open, containerRef: panelRef, isModal: true, onClose });
+  const backdrop = useBackdropClose(onClose);
+  useDialogFocus({ open, containerRef: panelRef, triggerRef, isModal: true, onClose });
 
   const activeParent = menuStack.length > 0 ? menuStack[menuStack.length - 1] : null;
   const activeParentId = activeParent?.id ?? null;
 
   useEffect(() => {
     if (!open) {
-      setMenuStack([]);
+      setMenuStack(clearStack);
       return;
     }
     const target = panelRef.current?.querySelector<HTMLElement>('button');
@@ -155,6 +161,7 @@ export function CategorySidePanel({ open, onClose }: CategorySidePanelProps) {
   if (!open) return null;
 
   const currentItems = activeParent?.children ?? CATEGORY_MENU_TREE;
+  const panelTitle = activeParent ? nameOf(activeParent, t) : t('menu.categories');
 
   const handleItemClick = (node: CategoryMenuNode) => {
     if (node.children?.length) {
@@ -167,7 +174,7 @@ export function CategorySidePanel({ open, onClose }: CategorySidePanelProps) {
 
   return (
     <div
-      onClick={onClose}
+      {...backdrop}
       style={{
         position: 'fixed',
         inset: 0,
@@ -181,8 +188,7 @@ export function CategorySidePanel({ open, onClose }: CategorySidePanelProps) {
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-label={activeParent ? nameOf(activeParent, t) : t('menu.categories')}
-        onClick={(e) => e.stopPropagation()}
+        aria-label={panelTitle}
         style={{
           width: 340,
           maxWidth: '100vw',
