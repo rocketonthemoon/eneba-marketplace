@@ -43,6 +43,7 @@ eneba-marketplace/
 ├── specification/        # Source of truth: specs, user stories, ER
 │   └── UML/              # Activity + sequence diagrams derived from the specs
 ├── changelogs/           # index.html + one pr-<number>.html page per pull request
+├── scripts/              # seed.sh + seed.ps1: run cmd/seed with values from .env.prod (operations.md §4)
 ├── .claude/
 │   └── skills/           # Claude Code skills, vendored and pinned (see skills.md)
 ├── .github/
@@ -79,7 +80,8 @@ backend/
 │       ├── main.go              # go run ./cmd/seed (US-7.3): config, R2 client, DB connection
 │       ├── seed.go              # inserts in one transaction, then the available_count repair
 │       ├── data.go              # the sample catalog, fixed ids and fake key codes
-│       └── cover.go             # placeholder cover PNGs drawn in code
+│       ├── cover.go             # embedded Steam art for games/DLC; placeholder PNGs for gift cards
+│       └── covers/              # <slug>.jpg Steam store art, committed (covers/README.md)
 └── internal/
     ├── auth/                    # Google OAuth, sessions, "who is calling?" middleware
     ├── catalog/                 # product list, search, autocomplete, product detail

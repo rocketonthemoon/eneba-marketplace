@@ -3,20 +3,50 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
+	"embed"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 )
 
-// Cover size: portrait, like a game box.
+// Cover size of the generated placeholder: portrait, like a game box.
 const (
 	coverWidth  = 300
 	coverHeight = 400
 )
 
+// gameArt holds the store art of every game and DLC in the catalog,
+// downloaded once from Steam's store CDN or eneba.com and committed
+// (covers/README.md). The art belongs to its publishers and is used only to
+// show the product.
+//
+//go:embed covers/*.jpg
+var gameArt embed.FS
+
+const maxCoverBytes = 2 << 20 // the 2 MB cover cap of specification/specs.md §4.4
+
+// hasArt reports whether p has committed art: games and DLC do, gift cards
+// get a generated cover.
+func hasArt(p product) bool { return p.productType == "game" || p.productType == "dlc" }
+
+// coverImage returns the cover to upload for p: its committed art for a game
+// or DLC, a generated PNG for a gift card.
+func coverImage(p product) ([]byte, string, error) {
+	if !hasArt(p) {
+		return coverPNG(p.slug), "image/png", nil
+	}
+	body, err := gameArt.ReadFile(artPath(p))
+	if err != nil {
+		return nil, "", fmt.Errorf("cover art for %s: %w", p.slug, err)
+	}
+	return body, "image/jpeg", nil
+}
+
+func artPath(p product) string { return "covers/" + p.slug + ".jpg" }
+
 // coverPNG draws a placeholder cover: a vertical gradient between two
-// colours picked from the slug. It is made in code so the repository ships
-// no third-party artwork, and the same slug always gives the same bytes.
+// colours picked from the slug, so the same slug always gives the same bytes.
 func coverPNG(slug string) []byte {
 	sum := sha256.Sum256([]byte(slug))
 	top := color.RGBA{sum[0], sum[1], sum[2], 255}

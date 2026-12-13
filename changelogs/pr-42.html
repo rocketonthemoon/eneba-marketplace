@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #42 — Seed: real cover art and a 104-product catalog</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #42 — Seed: real cover art and a 104-product catalog</h1>
+  <p class="meta">2026-12-13 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/42">GitHub PR #42</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-42.md"><code>pr-plans/pr-42.md</code></a> · <span class="pill">seed</span> <span class="pill">catalog</span></p>
+
+  <h2>Why</h2>
+  <p>The demo store had 12 products with gradient covers, so it didn't look like a real store and most filters had little or nothing behind them. The seed now fills every filter with real titles and shows real cover art.</p>
+
+  <h2>What changed</h2>
+  <ul>
+    <li><strong>Catalog (<code>backend/cmd/seed/data.go</code>):</strong> 12 → 104 products, including GTA VI, PlayStation, Xbox and Nintendo exclusives, more DLC, subscriptions, game currencies and eGift cards.</li>
+    <li><strong>Cover art (<code>backend/cmd/seed/covers/</code>):</strong> portrait art for all 67 games and DLC, committed and embedded with <code>go:embed</code>. It comes from Steam's store CDN (each app ID checked against Steam's API) or from eneba.com for titles not on Steam and for DLC whose Steam art was a landscape banner. The art belongs to its publishers. Gift cards keep generated covers.</li>
+    <li><strong>Refresh (<code>seed.go</code>):</strong> a re-run updates <code>cover_key</code> and <code>description</code> of products seeded earlier, only when they differ. Prices, stock, keys and orders stay untouched.</li>
+    <li><strong>Specs:</strong> <code>operations.md</code> §5, <code>project-structure.md</code> and US-7.3 describe the committed art.</li>
+  </ul>
+
+  <h2>Coverage</h2>
+  <table>
+    <tr><th>Filter</th><th>Products</th></tr>
+    <tr><td>Product type</td><td>Games 52 · DLC 15 · Gaming eCards 22 · eGift cards 15</td></tr>
+    <tr><td>Platform</td><td>Steam 26 · PlayStation 23 · Xbox 18 · Nintendo 18 · Other 19</td></tr>
+    <tr><td>Genre</td><td>Action 47 · Adventure 33 · RPG 22 · Indie 12 · FPS/TPS 11 · Simulation 10 · Strategy 6</td></tr>
+    <tr><td>Region</td><td>Global 72 · Lithuania 32</td></tr>
+  </table>
+
+  <h2>How a cover gets to the store</h2>
+  <div class="mermaid">
+flowchart LR
+    S["Steam CDN / eneba.com"] -->|"downloaded once"| C["covers/&lt;slug&gt;.jpg in the repo"]
+    C -->|"go:embed"| SEED["cmd/seed"]
+    G["Generated PNG"] -->|"gift cards"| SEED
+    SEED -->|"upload if missing"| R2["Cloudflare R2"]
+    SEED -->|"insert, or refresh cover_key + description"| DB["Postgres products"]
+    R2 -->|"coverUrl"| WEB["Store page"]
+  </div>
+
+  <h2>Checks</h2>
+  <ul>
+    <li><strong>Seed tests:</strong> catalog, art, cover and upload tests pass locally. DB tests need Docker and run in CI.</li>
+    <li><strong>Security:</strong> Sentry security review and <code>/security-review</code> found nothing.</li>
+    <li><strong>Spec compliance:</strong> one stale line in US-7.3, fixed in this PR.</li>
+    <li><strong>Not run locally:</strong> golangci-lint, gitleaks and trivy (not installed). CI runs them.</li>
+  </ul>
+
+  <h2>Push 2: seed scripts</h2>
+  <p>Running the seed meant setting ten variables by hand. Two scripts now read them from <code>.env.prod</code> (or <code>.env</code> for a local database) and run it.</p>
+  <ul>
+    <li><code>scripts/seed.sh [--env-file FILE] [--yes]</code> for Bash, <code>scripts\seed.ps1 [-EnvFile FILE] [-Yes]</code> for PowerShell.</li>
+    <li>Only the seed's variables are read. A value already set in the terminal wins over the file.</li>
+    <li>Before seeding, they show the environment, database host and bucket (no secrets) and ask <code>Seed this database? [y/N]</code>.</li>
+  </ul>
+</main>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>

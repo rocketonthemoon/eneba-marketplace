@@ -6,6 +6,7 @@ import (
 	"image/png"
 	"io"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,16 @@ import (
 )
 
 func TestMain(m *testing.M) { dbtest.Main(m) }
+
+func discounted() int {
+	n := 0
+	for _, p := range catalog {
+		if p.originalPriceCents > p.priceCents {
+			n++
+		}
+	}
+	return n
+}
 
 // Test-only secrets: 32 bytes of 0x01 and 0x02, as in .env.example.
 var testEnv = map[string]string{
@@ -58,7 +69,7 @@ func (b *memBucket) Exists(_ context.Context, key string) (bool, error) {
 func (b *memBucket) Put(_ context.Context, key, contentType string, body []byte) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if contentType != "image/png" {
+	if contentType != "image/png" && contentType != "image/jpeg" {
 		panic("unexpected content type " + contentType)
 	}
 	b.objects[key] = body
@@ -149,7 +160,7 @@ func TestSeedCoversTheCatalogShape(t *testing.T) {
 		{"platforms", `SELECT count(DISTINCT platform) FROM products`, len(platforms)},
 		{"regions", `SELECT count(DISTINCT region) FROM products`, 2},
 		{"key statuses", `SELECT count(DISTINCT status) FROM digital_keys`, 3},
-		{"discounted products", `SELECT count(*) FROM products WHERE original_price_cents > price_cents`, 4},
+		{"discounted products", `SELECT count(*) FROM products WHERE original_price_cents > price_cents`, discounted()},
 		{"products without activation steps", `SELECT count(*) FROM products WHERE jsonb_array_length(activation_steps) = 0`, 0},
 		{"genres in use", `SELECT count(DISTINCT g) FROM products, unnest(genres) AS g`, len(catalogapi.Genres)},
 		{"games and DLC without a genre", `SELECT count(*) FROM products
@@ -167,6 +178,43 @@ func TestSeedCoversTheCatalogShape(t *testing.T) {
 		if got := count(t, conn, c.sql); got != c.want {
 			t.Errorf("%s = %d, want %d", c.name, got, c.want)
 		}
+	}
+}
+
+func TestSeedRefreshesCoverAndDescriptionOfOlderProducts(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	conn := connect(t)
+	vault := testVault(t)
+	if _, err := seed(ctx, seedDeps{conn: conn, vault: vault, logger: quietLogger()}); err != nil {
+		t.Fatal(err)
+	}
+	// What an earlier seed left: a generated .png cover and a short text.
+	if _, err := conn.Exec(ctx, `UPDATE products
+		SET cover_key = 'covers/' || slug || '.png', description = 'old', price_cents = 1
+		WHERE slug IN ('cyberpunk-2077', 'elden-ring')`); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := seed(ctx, seedDeps{conn: conn, vault: vault, logger: quietLogger()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Updated != 2 || res.Products != 0 || res.Keys != 0 {
+		t.Fatalf("run = %+v, want 2 updated and nothing added", res)
+	}
+	if got := count(t, conn, `SELECT count(*) FROM products
+		WHERE slug IN ('cyberpunk-2077', 'elden-ring') AND cover_key LIKE '%.jpg' AND description <> 'old'`); got != 2 {
+		t.Errorf("%d of 2 products got the new cover and description", got)
+	}
+	if got := count(t, conn, `SELECT count(*) FROM products
+		WHERE slug IN ('cyberpunk-2077', 'elden-ring') AND price_cents = 1`); got != 2 {
+		t.Errorf("the refresh changed a price: %d of 2 kept it", got)
+	}
+
+	again, err := seed(ctx, seedDeps{conn: conn, vault: vault, logger: quietLogger()})
+	if err != nil || again.Updated != 0 {
+		t.Fatalf("third run = %+v, %v; want nothing updated", again, err)
 	}
 }
 
@@ -260,7 +308,7 @@ func TestRunWithoutR2InTestSkipsCovers(t *testing.T) {
 		t.Fatalf("run: %v", err)
 	}
 	log := out.String()
-	for _, want := range []string{"R2 is not configured", `"products":12`} {
+	for _, want := range []string{"R2 is not configured", `"products":` + strconv.Itoa(len(catalog))} {
 		if !strings.Contains(log, want) {
 			t.Errorf("log has no %q:\n%s", want, log)
 		}

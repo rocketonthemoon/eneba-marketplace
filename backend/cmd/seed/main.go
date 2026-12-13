@@ -6,9 +6,11 @@
 //	go run ./cmd/seed
 //
 // It reads APP_ENV, DATABASE_URL, the KEY_* secrets and, for covers, the
-// four R2_* variables (specification/operations.md §1). Without R2 it skips
-// the covers in dev and test; production requires R2. Migrations must be
-// applied first (api migrate). Running it again adds nothing.
+// four R2_* variables (specification/operations.md §1). Game and DLC covers
+// are the committed Steam store art in covers/; gift cards get generated ones.
+// Without R2 it skips the covers in dev and test; production requires R2. Migrations must be
+// applied first (api migrate). Running it again adds nothing; it only brings
+// the cover and description of older seeded products up to date.
 package main
 
 import (
