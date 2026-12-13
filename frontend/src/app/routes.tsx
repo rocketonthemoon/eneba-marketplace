@@ -23,7 +23,6 @@ const AccountOverviewPage = lazy(() => account().then((m) => ({ default: m.Accou
 const WalletPage = lazy(() => import('@/deferred/WalletPage').then((m) => ({ default: m.WalletPage })));
 const SettingsPage = lazy(() => account().then((m) => ({ default: m.SettingsPage })));
 const EnebiumPage = lazy(() => import('@/deferred/EnebiumPage').then((m) => ({ default: m.EnebiumPage })));
-const LoadingErrorPage = lazy(() => import('@/shared/ui/LoadingErrorPage').then((m) => ({ default: m.LoadingErrorPage })));
 
 /**
  * Every page, under its language: /en/... or /lt/... (LangGate). A path with
@@ -45,7 +44,6 @@ export function AppRoutes() {
           <Route path="key-reveal" element={<Navigate to="/orders" replace />} />
           <Route path="enebium" element={<EnebiumPage />} />
           <Route path="wallet" element={<WalletPage />} />
-          <Route path="loading-errors" element={<LoadingErrorPage />} />
           <Route element={<RequireAuth />}>
             <Route path="wishlist" element={<WishlistPage />} />
             <Route path="cart" element={<CartPage />} />
