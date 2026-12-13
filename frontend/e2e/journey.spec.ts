@@ -79,11 +79,11 @@ test('a buyer signs in, buys a game with the mock payment and reveals the key', 
 
   await test.step('browse the store and open a product', async () => {
     await page.goto('/en/store?type=game');
-    const card = page.locator('.eneba-card', { hasText: 'Starfall Odyssey' }).first();
+    const card = page.locator('.eneba-card', { hasText: 'Cyberpunk 2077' }).first();
     await card.waitFor();
     await snap(page, '02-store');
     await card.click();
-    await expect(page).toHaveURL(/\/en\/product\/starfall-odyssey$/);
+    await expect(page).toHaveURL(/\/en\/product\/cyberpunk-2077$/);
     await page.getByRole('button', { name: 'Add to cart' }).first().waitFor();
     await snap(page, '03-product');
   });
