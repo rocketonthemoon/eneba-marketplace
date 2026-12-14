@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #54 — Add the exported prompt threads</title>
+<style>
+  :root { --fg:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#15803d; --bg:#ffffff; --soft:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; background:#dcfce7; color: var(--accent); }
+  .mermaid { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  nav.back { font-size:.9rem; margin-bottom: 16px; }
+  nav.back a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="index.html">← All changelogs</a></nav>
+  <h1>PR #54 — Add the exported prompt threads</h1>
+  <p class="meta">2026-12-14 · <a href="https://github.com/rocketonthemoon/eneba-marketplace/pull/54">GitHub PR #54</a> · Plan: <a href="https://github.com/rocketonthemoon/eneba-marketplace/blob/main/pr-plans/pr-54.md"><code>pr-plans/pr-54.md</code></a> · <span class="pill">docs</span></p>
+
+  <h2>Why</h2>
+  <p>This keeps the prompt history that built the project next to the code.</p>
+
+  <h2>What changed</h2>
+  <ul>
+    <li><code>Prompts/</code>: the Claude, Zed and Antigravity prompt threads (1.1 MB).</li>
+    <li><code>.gitleaks.toml</code>: one narrow allowlist entry, documented in <code>specification/skills.md</code> §5.</li>
+  </ul>
+
+  <h2>Secret check</h2>
+  <table>
+    <tr><th>Looked for</th><th>Result</th></tr>
+    <tr><td>Stripe, Google, GitHub, AWS keys, private keys, Render deploy hooks</td><td>None</td></tr>
+    <tr><td>Postgres URLs with a password</td><td>Only the <code>user:password@dpg-xxxx-a</code> placeholder</td></tr>
+    <tr><td>64-character hex strings</td><td>Image digests and checksums</td></tr>
+    <tr><td>32-byte base64 strings</td><td>Only the public fake test secrets (<code>AQEB…</code>, <code>AgIC…</code>, <code>AwMD…</code>)</td></tr>
+    <tr><td>gitleaks</td><td>One false positive on the Render host names, now allowlisted (a file under <code>Prompts/</code> <strong>and</strong> a line with those names). With it, no leaks found</td></tr>
+  </table>
+</main>
+</body>
+</html>
