@@ -136,6 +136,8 @@ Every update follows the same rules as a new install (section 5). Before committ
 
 **Known false positive:** `golang-security/references/secrets.md` contains fake secrets in a "don't do this" example, including AWS's published example key. `.gitleaks.toml` allowlists **only that file**, and the default Gitleaks rules still apply everywhere else.
 
+**Second known false positive:** the exported prompt threads in `Prompts/` contain code that swaps in the Render service host names (`eneba-api-u7y4.onrender.com`), which the generic API-key rule mistakes for a key. The second allowlist entry needs **both**: a file under `Prompts/` **and** a line holding one of those host names. Everything else in `Prompts/` is still scanned.
+
 ---
 
 ## 6. Limits and upgrade path

@@ -6,3 +6,10 @@ useDefault = true
 [[allowlists]]
 description = "Fake example secrets in a vendored skill's 'what not to do' section"
 paths = ['''^\.claude/skills/golang-security/references/secrets\.md$''']
+
+[[allowlists]]
+description = "Render service host names in exported prompt threads (generic-api-key false positive)"
+condition = "AND"
+paths = ['''^Prompts/''']
+regexTarget = "line"
+regexes = ['''eneba-(api|web)-[a-z0-9]{4}\.onrender\.com''']
